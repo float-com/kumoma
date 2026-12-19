@@ -1,4 +1,7 @@
-/* 晨雾微光 × 银杏掠镜。由站内动效开关控制，不再受 Windows 系统动画设置锁死。 */
+/* 云隙破晓 · 画廊级双层错拍对开云幕（1.80s）：
+ * 极细画框与纸纹肌理 → 中轴金缝破晓 → 精密星仪 360° 自绘旋锁 + 遮罩升墨「云|隙」鎏金扫光 →
+ * 十字星芒点亮 → 主云幕与后层鎏金薄纱错拍 75ms 双层视差对开。
+ * 全程零逐帧 filter: blur，支持 Chrome 预渲染冻结（data-arrival="hold"）。 */
 #arrival-veil {
   display: none;
   pointer-events: none;
@@ -20,26 +23,31 @@
   background: transparent;
   pointer-events: auto;
   transition: none;
-  animation: arrival-dissolve 950ms cubic-bezier(0.32, 0, 0.22, 1) both;
 }
-/* 点击跳过时直接平滑淡出，绝不回亮。 */
+[data-arrival='yes'] #arrival-veil {
+  animation:
+    arrival-timeline 1800ms linear both,
+    arrival-release 1ms 1800ms step-end forwards;
+}
 [data-arrival='skip'] .arrival-film {
-  animation: arrival-skip 140ms ease-out both;
+  will-change: opacity;
+  animation: arrival-skip 150ms ease-out both;
 }
-/* 58% 起整层薄纱连同题字一起同步透开，避免先清空文字留下黑屏空档。 */
-@keyframes arrival-dissolve {
-  0%,
-  58% {
+/* 仅在主开场期暂停幕后粒子和星盘，避免争抢首帧，绝不全局开关毛玻璃诱发黑屏。 */
+[data-arrival='yes'] .particles,
+[data-arrival='yes'] .star-field svg,
+[data-arrival='yes'] .character {
+  animation-play-state: paused !important;
+}
+
+@keyframes arrival-timeline {
+  from,
+  to {
     opacity: 1;
-    transform: scale(1);
   }
-  99.99% {
-    visibility: visible;
-    pointer-events: auto;
-  }
+}
+@keyframes arrival-release {
   100% {
-    opacity: 0;
-    transform: scale(1.03);
     visibility: hidden;
     pointer-events: none;
   }
@@ -51,212 +59,880 @@
 }
 
 .arrival-film {
-  --arrival-beam: color-mix(in srgb, var(--ivory) 72%, transparent);
-  --arrival-light: color-mix(in srgb, var(--accent-gold) 25%, transparent);
-  --arrival-shadow: color-mix(in srgb, var(--copper) 12%, transparent);
-  --arrival-orbit: color-mix(in srgb, var(--accent-gold) 72%, var(--tea));
-  --arrival-leaf-tip: color-mix(in srgb, var(--ivory) 45%, var(--accent-gold));
-  --arrival-leaf-gold: color-mix(in srgb, var(--accent-gold), var(--ivory) 13%);
-  --arrival-font: clamp(56px, min(9vw, 15vh), 130px);
+  --arrival-beam: color-mix(in srgb, var(--ivory) 84%, transparent);
+  --arrival-light: color-mix(in srgb, var(--accent-gold) 34%, transparent);
+  --arrival-glow: color-mix(in srgb, var(--accent-amber) 22%, transparent);
+  --arrival-shadow: color-mix(in srgb, var(--deep) 14%, transparent);
+  --arrival-orbit: color-mix(in srgb, var(--deep) 58%, var(--copper));
+  --arrival-orbit-hi: color-mix(in srgb, var(--accent-amber) 68%, var(--deep));
+  --arrival-frame: color-mix(in srgb, var(--deep) 24%, var(--copper));
+  --arrival-seam-core: color-mix(in srgb, var(--accent-amber) 76%, var(--ivory));
+  --arrival-seam-glow: color-mix(in srgb, var(--accent-gold) 44%, transparent);
+  --arrival-silk: color-mix(in srgb, var(--accent-gold) 36%, var(--bg-subtle));
+  --arrival-door-edge: color-mix(in srgb, var(--deep) 16%, transparent);
+  --arrival-leaf-tip: color-mix(in srgb, var(--ivory) 50%, var(--accent-gold));
+  --arrival-leaf-gold: color-mix(in srgb, var(--accent-gold), var(--ivory) 10%);
+  --arrival-sheen-mid: var(--accent-amber);
+  --arrival-sheen-hi: color-mix(in srgb, var(--ivory) 82%, var(--accent-gold));
+  --arrival-font: clamp(64px, min(10vw, 16vh), 142px);
   position: absolute;
   inset: 0;
-  display: grid;
-  place-items: center;
   isolation: isolate;
   overflow: hidden;
-  background:
-    radial-gradient(ellipse 34% 60% at 50% 46%, var(--arrival-beam), transparent),
-    radial-gradient(ellipse 56% 77% at 50% 45%, var(--arrival-light), transparent),
-    radial-gradient(ellipse 75% 75% at center, transparent 47%, var(--arrival-shadow)), var(--bg-canvas);
+  contain: layout style paint;
 }
 [data-theme='dark'] .arrival-film {
-  --arrival-beam: color-mix(in srgb, var(--accent-gold) 9%, transparent);
-  --arrival-light: color-mix(in srgb, var(--copper) 29%, transparent);
-  --arrival-shadow: var(--shade);
-  --arrival-orbit: var(--accent-gold);
+  --arrival-beam: color-mix(in srgb, var(--accent-gold) 16%, transparent);
+  --arrival-light: color-mix(in srgb, var(--copper) 42%, transparent);
+  --arrival-glow: color-mix(in srgb, var(--accent-gold) 28%, transparent);
+  --arrival-shadow: #040200c4;
+  --arrival-orbit: color-mix(in srgb, var(--accent-gold) 86%, var(--ivory));
+  --arrival-orbit-hi: #ffe4ab;
+  --arrival-frame: color-mix(in srgb, var(--accent-gold) 32%, transparent);
+  --arrival-seam-core: #ffefca;
+  --arrival-seam-glow: color-mix(in srgb, var(--accent-amber) 56%, transparent);
+  --arrival-silk: color-mix(in srgb, var(--accent-amber) 24%, #1e1610);
+  --arrival-door-edge: #000000aa;
+  --arrival-sheen-mid: var(--accent-gold);
+  --arrival-sheen-hi: #fffbf2;
 }
 .arrival-film > * {
   pointer-events: none;
 }
-.arrival-haze {
+
+/* ===== 0. 后层鎏金薄纱（比主云幕晚 75ms 错拍对开，留下高级感追光拖尾） ===== */
+.arrival-silk {
   position: absolute;
-  inset: -8%;
-  background:
-    linear-gradient(22deg, transparent 22%, var(--arrival-beam) 28%, transparent 38%),
-    linear-gradient(
-      22deg,
-      transparent 49%,
-      var(--arrival-beam) 55%,
-      transparent 64%,
-      var(--arrival-beam) 68%,
-      transparent 82%
-    ),
-    radial-gradient(ellipse 32% 22% at 14% 64%, var(--arrival-beam), transparent),
-    radial-gradient(ellipse 36% 20% at 84% 83%, var(--arrival-beam), transparent);
-  animation: morning-mist 950ms ease-out both;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  opacity: 0;
+  will-change: transform, opacity;
+  backface-visibility: hidden;
 }
-@keyframes morning-mist {
+.silk-left {
+  left: 0;
+  background: linear-gradient(
+    270deg,
+    var(--arrival-seam-core) 0,
+    var(--arrival-seam-glow) 3px,
+    var(--arrival-silk) 28%,
+    color-mix(in srgb, var(--arrival-silk) 76%, transparent) 100%
+  );
+}
+.silk-right {
+  right: 0;
+  background: linear-gradient(
+    90deg,
+    var(--arrival-seam-core) 0,
+    var(--arrival-seam-glow) 3px,
+    var(--arrival-silk) 28%,
+    color-mix(in srgb, var(--arrival-silk) 76%, transparent) 100%
+  );
+}
+[data-arrival='yes'] .silk-left {
+  animation: silk-open-left 590ms 1165ms cubic-bezier(0.65, 0, 0.25, 1) both;
+}
+[data-arrival='yes'] .silk-right {
+  animation: silk-open-right 590ms 1165ms cubic-bezier(0.65, 0, 0.25, 1) both;
+}
+@keyframes silk-open-left {
+  0% {
+    opacity: 0.66;
+    transform: translate3d(0, 0, 0);
+  }
+  72% {
+    opacity: 0.48;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-105%, 0, 0);
+  }
+}
+@keyframes silk-open-right {
+  0% {
+    opacity: 0.66;
+    transform: translate3d(0, 0, 0);
+  }
+  72% {
+    opacity: 0.48;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(105%, 0, 0);
+  }
+}
+
+/* ===== 1. 前层画廊质感云幕（宣纸/哑光漆肌理 + 极细外画框 + 丁达尔光柱 + 炽金光刃） ===== */
+.arrival-curtain {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.arrival-door {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50.4%;
+  overflow: hidden;
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+}
+.door-left {
+  left: 0;
+  background:
+    radial-gradient(ellipse 74% 62% at 100% 48%, var(--arrival-beam), transparent 72%),
+    radial-gradient(ellipse 116% 80% at 100% 48%, var(--arrival-light), transparent 76%),
+    radial-gradient(ellipse 146% 92% at 100% 50%, transparent 44%, var(--arrival-shadow)), var(--bg-canvas);
+}
+.door-right {
+  right: 0;
+  background:
+    radial-gradient(ellipse 74% 62% at 0% 48%, var(--arrival-beam), transparent 72%),
+    radial-gradient(ellipse 116% 80% at 0% 48%, var(--arrival-light), transparent 76%),
+    radial-gradient(ellipse 146% 92% at 0% 50%, transparent 44%, var(--arrival-shadow)), var(--bg-canvas);
+}
+/* 静态微肌理（纯 CSS 细织宣纸纹，零滤镜开销），消除纯色渐变的塑料感。 */
+.arrival-door-grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.04;
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      currentColor 0,
+      currentColor 1px,
+      transparent 1px,
+      transparent 4px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      currentColor 0,
+      currentColor 1px,
+      transparent 1px,
+      transparent 5px
+    );
+}
+[data-theme='dark'] .arrival-door-grain {
+  opacity: 0.035;
+}
+
+/* 画廊极细边界线：左右两扇拼成完整一圈，对开时从上下正中干净劈开滑走。 */
+.arrival-frame {
+  position: absolute;
+  top: clamp(16px, 2.8vh, 28px);
+  bottom: clamp(16px, 2.8vh, 28px);
+  border-block: 1px solid var(--arrival-frame);
+  opacity: 0;
+  will-change: opacity;
+}
+.door-left .arrival-frame {
+  left: clamp(16px, 2.4vw, 32px);
+  right: 0;
+  border-left: 1px solid var(--arrival-frame);
+}
+.door-right .arrival-frame {
+  right: clamp(16px, 2.4vw, 32px);
+  left: 0;
+  border-right: 1px solid var(--arrival-frame);
+}
+[data-arrival='yes'] .arrival-frame {
+  animation: frame-reveal 520ms 140ms ease-out both;
+}
+@keyframes frame-reveal {
   from {
-    transform: translate3d(-3%, 2%, 0) scale(1.035);
-    opacity: 0.52;
+    opacity: 0;
   }
   to {
-    transform: translate3d(2%, -1%, 0);
-    opacity: 0.88;
+    opacity: 0.56;
   }
 }
-.arrival-hills {
+
+/* 四角克制的画册编目注记 */
+.arrival-meta {
   position: absolute;
-  width: 100%;
-  height: 57%;
-  left: 0;
+  font: 500 10px/1 var(--mono);
+  letter-spacing: 0.24em;
+  color: var(--arrival-orbit);
+  opacity: 0;
+  white-space: nowrap;
+  will-change: opacity, transform;
+}
+.arrival-meta b {
+  color: var(--tea);
+  font-weight: 600;
+}
+.meta-tl {
+  top: clamp(28px, 4.6vh, 44px);
+  left: clamp(30px, 3.8vw, 52px);
+}
+.meta-bl {
+  bottom: clamp(28px, 4.6vh, 44px);
+  left: clamp(30px, 3.8vw, 52px);
+}
+.meta-tr {
+  top: clamp(28px, 4.6vh, 44px);
+  right: clamp(30px, 3.8vw, 52px);
+  font-family: var(--serif);
+  font-size: 11px;
+  letter-spacing: 0.28em;
+}
+.meta-br {
+  bottom: clamp(28px, 4.6vh, 44px);
+  right: clamp(30px, 3.8vw, 52px);
+}
+[data-arrival='yes'] .arrival-meta {
+  animation: meta-fade 480ms 220ms ease-out both;
+}
+@keyframes meta-fade {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 5px, 0);
+  }
+  to {
+    opacity: 0.66;
+    transform: translate3d(0, 0, 0);
+  }
+}
+@media (max-width: 640px) {
+  .arrival-meta {
+    display: none;
+  }
+}
+
+/* 帷幕内缘：立体压影 + 宽幅炽金光刃，拉开瞬间像一道破晓日光横扫全屏。 */
+.arrival-door::before,
+.arrival-door::after {
+  content: '';
+  position: absolute;
+  top: 0;
   bottom: 0;
+  opacity: 0;
+  will-change: opacity;
+}
+.door-left::before {
+  right: 0;
+  width: 16px;
+  background: linear-gradient(270deg, var(--arrival-door-edge), transparent);
+}
+.door-right::before {
+  left: 0;
+  width: 16px;
+  background: linear-gradient(90deg, var(--arrival-door-edge), transparent);
+}
+.door-left::after {
+  right: 0;
+  width: 84px;
+  background: linear-gradient(
+    270deg,
+    var(--arrival-seam-core) 0,
+    var(--arrival-seam-core) 2px,
+    var(--arrival-seam-glow) 6px,
+    transparent 100%
+  );
+}
+.door-right::after {
+  left: 0;
+  width: 84px;
+  background: linear-gradient(
+    90deg,
+    var(--arrival-seam-core) 0,
+    var(--arrival-seam-core) 2px,
+    var(--arrival-seam-glow) 6px,
+    transparent 100%
+  );
+}
+[data-arrival='yes'] .door-left {
+  animation: curtain-open-left 580ms 1120ms cubic-bezier(0.77, 0, 0.175, 1) both;
+}
+[data-arrival='yes'] .door-right {
+  animation: curtain-open-right 580ms 1120ms cubic-bezier(0.77, 0, 0.175, 1) both;
+}
+[data-arrival='yes'] .arrival-door::before,
+[data-arrival='yes'] .arrival-door::after {
+  animation: curtain-rim 740ms 960ms ease-out both;
+}
+@keyframes curtain-open-left {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-104%, 0, 0);
+  }
+}
+@keyframes curtain-open-right {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(104%, 0, 0);
+  }
+}
+@keyframes curtain-rim {
+  0% {
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  84% {
+    opacity: 0.92;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.arrival-door-haze {
+  position: absolute;
+  top: -6%;
+  bottom: -6%;
+  width: 200%;
+  background:
+    linear-gradient(24deg, transparent 18%, var(--arrival-beam) 27%, transparent 38%),
+    linear-gradient(24deg, transparent 48%, var(--arrival-beam) 56%, transparent 67%),
+    linear-gradient(24deg, transparent 74%, var(--arrival-light) 81%, transparent 90%);
+  opacity: 0.78;
+}
+.door-left .arrival-door-haze {
+  left: 0;
+}
+.door-right .arrival-door-haze {
+  left: -100%;
+}
+.arrival-door-hills {
+  position: absolute;
+  bottom: 0;
+  width: 200%;
+  height: 56%;
   color: var(--copper);
-  opacity: 0.19;
-  mask-image: linear-gradient(90deg, black, transparent 50%, black);
+  opacity: 0.21;
+  mask-image: linear-gradient(90deg, black, rgba(0, 0, 0, 0.2) 50%, black);
 }
-[data-theme='dark'] .arrival-hills {
+[data-theme='dark'] .arrival-door-hills {
   color: var(--accent-gold);
-  opacity: 0.12;
+  opacity: 0.16;
 }
+.door-left .arrival-door-hills {
+  left: 0;
+}
+.door-right .arrival-door-hills {
+  left: -100%;
+}
+
+/* ===== 2. 破晓光域（中心曦光晕 + 炽金云隙光刃 + 单道克制扩散金波 + 分幕十字星芒） ===== */
+.arrival-bloom {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(86vw, 760px);
+  height: min(86vw, 760px);
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    var(--arrival-glow) 0%,
+    var(--arrival-light) 34%,
+    transparent 68%
+  );
+  transform: translate3d(-50%, -50%, 0) scale(0.45);
+  opacity: 0;
+  will-change: transform, opacity;
+}
+[data-arrival='yes'] .arrival-bloom {
+  animation: dawn-bloom 1260ms 40ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes dawn-bloom {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(0.45);
+  }
+  44% {
+    opacity: 0.94;
+    transform: translate3d(-50%, -50%, 0) scale(1);
+  }
+  78% {
+    opacity: 0.86;
+    transform: translate3d(-50%, -50%, 0) scale(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(1.28);
+  }
+}
+
+.arrival-rift {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2.5px;
+  background: linear-gradient(
+    180deg,
+    transparent 3%,
+    var(--arrival-seam-glow) 18%,
+    var(--arrival-seam-core) 50%,
+    var(--arrival-seam-glow) 82%,
+    transparent 97%
+  );
+  transform-origin: center;
+  transform: translate3d(-50%, 0, 0) scaleY(0);
+  opacity: 0;
+  will-change: transform, opacity;
+}
+[data-arrival='yes'] .arrival-rift {
+  animation: rift-awake 1180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes rift-awake {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, 0, 0) scaleY(0) scaleX(1);
+  }
+  26% {
+    opacity: 0.94;
+    transform: translate3d(-50%, 0, 0) scaleY(1) scaleX(1.1);
+  }
+  68% {
+    opacity: 0.3;
+    transform: translate3d(-50%, 0, 0) scaleY(1) scaleX(0.65);
+  }
+  89% {
+    opacity: 1;
+    transform: translate3d(-50%, 0, 0) scaleY(1) scaleX(1.8);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, 0, 0) scaleY(1) scaleX(2.4);
+  }
+}
+
+.arrival-ripple {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(max(304px, var(--arrival-font) * 4.4), 90vw, 84vh);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1.4px solid var(--arrival-seam-core);
+  transform: translate3d(-50%, -50%, 0) scale(0.76);
+  opacity: 0;
+  will-change: transform, opacity;
+}
+[data-arrival='yes'] .arrival-ripple {
+  animation: dawn-ripple 760ms 510ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes dawn-ripple {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(0.78);
+  }
+  18% {
+    opacity: 0.72;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(1.74);
+  }
+}
+
+/* 分幕瞬间横向破晓星芒（1010ms 璀璨一闪，点燃左右金刃） */
+.arrival-flare {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(74vw, 760px);
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--arrival-seam-glow) 22%,
+    var(--arrival-seam-core) 50%,
+    var(--arrival-seam-glow) 78%,
+    transparent 100%
+  );
+  transform: translate3d(-50%, -50%, 0) scaleX(0);
+  opacity: 0;
+  will-change: transform, opacity;
+}
+[data-arrival='yes'] .arrival-flare {
+  animation: cross-flare 340ms 1000ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes cross-flare {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scaleX(0.06) scaleY(1);
+  }
+  38% {
+    opacity: 1;
+    transform: translate3d(-50%, -50%, 0) scaleX(1) scaleY(1.5);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scaleX(1.24) scaleY(0.5);
+  }
+}
+
+/* ===== 3. 居中主视觉舞台（双层精密星仪 + 遮罩升墨「云|隙」鎏金扫光 + 细线进度条） ===== */
+.arrival-stage {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  will-change: transform, opacity;
+  opacity: 0;
+}
+[data-arrival='yes'] .arrival-stage {
+  animation: stage-presence 1340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes stage-presence {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  78% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(1.07);
+  }
+}
+
 .arrival-orbit {
   position: absolute;
-  width: min(max(278px, var(--arrival-font) * 4.25), 96vw, 91vh);
-  color: var(--arrival-orbit);
-  animation: morning-halo 800ms cubic-bezier(0.18, 0.68, 0.22, 1) both;
+  width: min(max(308px, var(--arrival-font) * 4.45), 94vw, 88vh);
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+  opacity: 0;
 }
-@keyframes morning-halo {
+.arrival-orbit-outer {
+  color: var(--arrival-orbit);
+}
+.arrival-orbit-mid {
+  color: var(--arrival-orbit-hi);
+}
+[data-arrival='yes'] .arrival-orbit-outer {
+  animation: orbit-lock-outer 680ms 30ms cubic-bezier(0.22, 1.1, 0.36, 1) both;
+}
+[data-arrival='yes'] .orbit-arc {
+  animation: orbit-draw 880ms 50ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+[data-arrival='yes'] .arrival-orbit-mid {
+  animation: orbit-lock-mid 660ms 60ms cubic-bezier(0.22, 1.14, 0.36, 1) both;
+}
+@keyframes orbit-lock-outer {
   from {
-    opacity: 0.08;
-    transform: scale(0.84) rotate(-7deg);
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.8) rotate(-32deg);
   }
   to {
-    opacity: 0.7;
-    transform: scale(1) rotate(0deg);
+    opacity: 0.84;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
   }
 }
+@keyframes orbit-draw {
+  from {
+    stroke-dashoffset: 1358;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes orbit-lock-mid {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(1.18) rotate(38deg);
+  }
+  to {
+    opacity: 0.72;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+}
+
 .arrival-wordmark {
   position: relative;
   display: grid;
   justify-items: center;
   gap: 0.22em;
-  font: 740 var(--arrival-font)/1.2 var(--serif);
-  text-shadow: 0 0.04em 0.21em var(--arrival-light);
+  contain: layout style;
+  font: 760 var(--arrival-font)/1.16 var(--serif);
 }
 .arrival-title {
   position: relative;
   display: block;
 }
 .arrival-name {
-  display: block;
-  letter-spacing: 0.18em;
-  padding-left: 0.18em;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.22em;
   white-space: nowrap;
-  animation: morning-ink 520ms cubic-bezier(0.18, 0.72, 0.2, 1) both;
 }
-@keyframes morning-ink {
-  from {
+/* 画册级基线遮罩：字符从无形基线下顺滑升起，告别普通淡入的廉价感。 */
+.char-mask {
+  display: inline-block;
+  overflow: hidden;
+  padding: 0.04em 0.03em 0.08em;
+  margin: -0.04em -0.03em -0.08em;
+}
+.arrival-char {
+  display: inline-block;
+  will-change: transform, opacity;
+  background: linear-gradient(
+    112deg,
+    var(--text-primary) 40%,
+    var(--arrival-sheen-mid) 46%,
+    var(--arrival-sheen-hi) 50%,
+    var(--arrival-sheen-mid) 54%,
+    var(--text-primary) 60%
+  );
+  background-size: 340% 100%;
+  background-position: 100% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  transform: translate3d(0, 112%, 0);
+}
+[data-arrival='yes'] .char-l {
+  animation:
+    char-rise-l 1220ms 90ms cubic-bezier(0.16, 1, 0.3, 1) both,
+    gold-sheen 660ms 480ms cubic-bezier(0.32, 0, 0.24, 1) both;
+}
+[data-arrival='yes'] .char-r {
+  animation:
+    char-rise-r 1220ms 150ms cubic-bezier(0.16, 1, 0.3, 1) both,
+    gold-sheen 660ms 560ms cubic-bezier(0.32, 0, 0.24, 1) both;
+}
+@keyframes char-rise-l {
+  0% {
     opacity: 0;
-    transform: translate3d(0, 0.12em, 0) scale(0.95);
-    filter: blur(5px);
+    transform: translate3d(0, 112%, 0);
   }
-  70% {
-    filter: blur(0);
+  38% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  80% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-18px, 0, 0);
+  }
+}
+@keyframes char-rise-r {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 112%, 0);
+  }
+  38% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  80% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(18px, 0, 0);
+  }
+}
+@keyframes gold-sheen {
+  from {
+    background-position: 100% 0;
   }
   to {
-    opacity: 1;
-    transform: none;
-    filter: blur(0);
+    background-position: 0% 0;
   }
 }
+
 .arrival-seal {
   position: absolute;
   width: 0.355em;
   bottom: 0.08em;
-  right: calc(100% - 0.04em);
+  right: calc(100% + 0.08em);
   transform-origin: 55% 78%;
-  animation: morning-seal 370ms 180ms cubic-bezier(0.19, 0.7, 0.24, 1) both;
+  opacity: 0;
+  will-change: transform, opacity;
 }
-.arrival-seal svg {
+[data-arrival='yes'] .arrival-seal {
+  animation: morning-seal 390ms 360ms cubic-bezier(0.19, 0.7, 0.24, 1) both;
+}
+.seal-svg {
+  display: block;
+}
+.seal-svg svg {
   width: 100%;
   height: auto;
-  filter: drop-shadow(0 0 2px var(--arrival-light));
 }
-[data-theme='dark'] .arrival-seal svg {
-  filter: brightness(1.32) drop-shadow(0 0 0.5px var(--accent-gold))
-    drop-shadow(0 0 5px var(--arrival-light));
+[data-theme='dark'] .seal-svg svg {
+  filter: brightness(1.32);
+}
+.seal-ring {
+  position: absolute;
+  inset: -16%;
+  border-radius: 6px;
+  border: 1.4px solid var(--accent-vermilion);
+  opacity: 0;
+  will-change: transform, opacity;
+}
+[data-arrival='yes'] .seal-ring {
+  animation: seal-impact 500ms 490ms ease-out both;
+}
+@keyframes seal-impact {
+  0% {
+    opacity: 0.85;
+    transform: scale(0.84);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.72);
+  }
 }
 @keyframes morning-seal {
   from {
     opacity: 0;
-    transform: translateY(-38%) scale(1.25) rotate(-15deg);
+    transform: translate3d(0, -18px, 0) scale(1.26) rotate(-16deg);
   }
   65% {
     opacity: 1;
-    transform: translateY(3%) scale(0.96) rotate(-6deg);
+    transform: translate3d(0, 2px, 0) scale(0.95) rotate(-5deg);
   }
   to {
     opacity: 1;
-    transform: rotate(-7deg);
+    transform: translate3d(0, 0, 0) scale(1) rotate(-7deg);
   }
 }
+
 .arrival-jp {
   position: absolute;
-  top: 10%;
-  left: 104%;
+  top: 8%;
+  left: calc(100% + 0.16em);
   padding-inline: 0.36em 0.12em;
   border-block: 1px solid var(--arrival-orbit);
   color: var(--tea);
   writing-mode: vertical-rl;
-  font-size: max(12px, 0.141em);
+  font-size: max(12px, 0.142em);
   line-height: 1.8;
   letter-spacing: 0.24em;
   white-space: nowrap;
-  animation: morning-script 430ms 105ms ease-out both;
+  opacity: 0;
+  will-change: transform, opacity;
 }
+[data-arrival='yes'] .arrival-jp {
+  animation: morning-script 440ms 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 .arrival-caption {
   display: flex;
-  gap: 0.62em;
+  gap: 0.72em;
   align-items: center;
-  font: 550 clamp(10px, 0.116em, 15px)/1.4 var(--mono);
-  letter-spacing: 0.28em;
+  font: 600 clamp(10px, 0.116em, 15px)/1.4 var(--mono);
+  letter-spacing: 0.3em;
   color: var(--step);
   white-space: nowrap;
-  animation: morning-script 420ms 155ms ease-out both;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+[data-arrival='yes'] .arrival-caption {
+  animation: morning-script 440ms 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 .arrival-caption b {
   color: var(--tea);
-  font-weight: 500;
+  font-weight: 600;
 }
-.arrival-caption::before,
-.arrival-caption::after {
-  content: '';
-  width: 2.1em;
+.arrival-line {
+  display: block;
+  width: 2.8em;
   height: 1px;
+  will-change: transform;
+}
+.line-l {
   background: linear-gradient(90deg, transparent, var(--arrival-orbit));
+  transform-origin: right center;
 }
-.arrival-caption::after {
-  transform: rotate(180deg);
+.line-r {
+  background: linear-gradient(270deg, transparent, var(--arrival-orbit));
+  transform-origin: left center;
 }
+[data-arrival='yes'] .arrival-line {
+  animation: line-draw 460ms 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes line-draw {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* 精致破晓进度微线：在分幕前的 1.02s 内流畅填满，给观者明确的开场节奏预期。 */
+.arrival-meter {
+  position: relative;
+  width: min(148px, 34vw);
+  height: 1.5px;
+  margin-top: 2px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--arrival-orbit) 20%, transparent);
+  opacity: 0;
+}
+.meter-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
+  background: linear-gradient(90deg, var(--accent-amber), var(--arrival-seam-core));
+}
+[data-arrival='yes'] .arrival-meter {
+  animation: meter-show 280ms 160ms ease-out forwards;
+}
+[data-arrival='yes'] .meter-fill {
+  animation: meter-run 920ms 140ms cubic-bezier(0.25, 0.8, 0.25, 1) both;
+}
+@keyframes meter-show {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes meter-run {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
 @keyframes morning-script {
   from {
     opacity: 0;
-    transform: translate3d(0, 7px, 0);
+    transform: translate3d(0, 8px, 0);
   }
   to {
     opacity: 1;
-    transform: none;
+    transform: translate3d(0, 0, 0);
   }
 }
+
 .arrival-skip {
   position: absolute;
-  right: max(4vw, 22px, env(safe-area-inset-right));
-  bottom: max(5vh, 24px, env(safe-area-inset-bottom));
-  font: 500 12px/1.5 var(--sans);
+  left: 50%;
+  bottom: max(clamp(25px, 4.2vh, 40px), env(safe-area-inset-bottom));
+  transform: translate3d(-50%, 0, 0);
+  font: 500 11px/1.5 var(--sans);
   color: var(--step);
-  letter-spacing: 0.08em;
-  opacity: 0.72;
-  animation: morning-hint 120ms 540ms ease-out forwards;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+  opacity: 0.62;
+  will-change: opacity;
+}
+[data-arrival='yes'] .arrival-skip {
+  animation: morning-hint 180ms 960ms ease-out forwards;
 }
 @keyframes morning-hint {
   to {
@@ -268,9 +944,10 @@
   padding: 1px 5px;
   border: 1px solid var(--rule);
   border-radius: 3px;
-  font-size: 11px;
+  font-size: 10px;
   letter-spacing: 0.04em;
 }
+
 .arrival-dust,
 .arrival-drawing {
   position: absolute;
@@ -280,29 +957,34 @@
   position: absolute;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: var(--accent-gold);
-  box-shadow: 0 0 7px 1px var(--accent-gold);
-  animation: morning-mote 880ms var(--glint) ease-out both;
+  background: radial-gradient(circle, var(--arrival-seam-core) 26%, var(--accent-gold) 50%, transparent 74%);
+  opacity: 0;
+  will-change: transform, opacity;
 }
-.arrival-dust i:nth-child(4n) {
+.arrival-dust i.mote-star {
   border-radius: 0;
-  transform: rotate(45deg);
+  clip-path: polygon(50% 0%, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0% 50%, 38% 38%);
+  background: var(--arrival-seam-core);
+}
+[data-arrival='yes'] .arrival-dust i {
+  animation: morning-mote 1180ms var(--glint) ease-out both;
 }
 @keyframes morning-mote {
-  from {
+  0% {
     opacity: 0;
-    translate: -6px var(--lift);
+    transform: translate3d(-6px, var(--lift), 0) scale(0.65);
   }
-  48% {
-    opacity: 0.8;
+  44% {
+    opacity: 0.9;
+    transform: translate3d(4px, 0, 0) scale(1.08);
   }
-  to {
+  100% {
     opacity: 0;
-    translate: 14px -15px;
+    transform: translate3d(16px, -20px, 0) scale(0.75);
   }
 }
 
-/* 三片远中景轻旋，最近的一片沿镜头右下缘快速掠过。 */
+/* 克制的 3 片景深银杏：远/中/近斜掠丁达尔晨光，留出画册级留白。 */
 .arrival-leaf {
   position: absolute;
   top: 0;
@@ -310,90 +992,71 @@
   height: auto;
   overflow: visible;
   transform-origin: 50% 65%;
-  animation: 950ms linear both;
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+  contain: layout style;
   pointer-events: none;
+  opacity: 0;
 }
 .leaf-far {
-  width: clamp(24px, 3vw, 62px);
-  opacity: 0.69;
-  animation-name: ginkgo-far;
+  width: clamp(26px, 3vw, 54px);
+}
+[data-arrival='yes'] .leaf-far {
+  animation: ginkgo-far 1280ms 40ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
 }
 @keyframes ginkgo-far {
-  from {
-    transform: translate(30vw, 6vh) perspective(700px) rotate(-32deg) rotateX(58deg) rotateY(-16deg);
+  0% {
+    opacity: 0;
+    transform: translate3d(26vw, 10vh, 0) rotate(-24deg) scale(0.92);
   }
-  46% {
-    transform: translate(24vw, 19vh) perspective(700px) rotate(-82deg) rotateX(14deg) rotateY(9deg);
+  16% {
+    opacity: 0.62;
   }
-  to {
-    transform: translate(17vw, 24vh) perspective(700px) rotate(-118deg) rotateX(-39deg) rotateY(43deg);
+  100% {
+    opacity: 0.62;
+    transform: translate3d(14vw, 27vh, 0) rotate(-84deg) scale(1);
   }
 }
 .leaf-drift {
-  width: clamp(40px, 5.8vw, 104px);
-  animation-name: ginkgo-drift;
+  width: clamp(42px, 5.2vw, 90px);
+}
+[data-arrival='yes'] .leaf-drift {
+  animation: ginkgo-drift 1280ms 50ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
 }
 @keyframes ginkgo-drift {
-  from {
-    transform: translate(91vw, -3vh) perspective(700px) rotate(96deg) rotateX(-24deg) rotateY(-38deg);
+  0% {
+    opacity: 0;
+    transform: translate3d(86vw, 6vh, 0) rotate(72deg) scale(0.94);
   }
-  42% {
-    transform: translate(74vw, 18vh) perspective(700px) rotate(45deg) rotateX(24deg) rotateY(6deg);
+  16% {
+    opacity: 0.84;
   }
-  73% {
-    transform: translate(70vw, 25vh) perspective(700px) rotate(13deg) rotateX(53deg) rotateY(24deg);
-  }
-  to {
-    transform: translate(71vw, 33vh) perspective(700px) rotate(-23deg) rotateX(32deg) rotateY(53deg);
-  }
-}
-.leaf-turn {
-  width: clamp(54px, 7.7vw, 148px);
-  animation-name: ginkgo-turn;
-}
-@keyframes ginkgo-turn {
-  from {
-    transform: translate(24vw, 35vh) perspective(800px) rotate(51deg) rotateX(-60deg) rotateY(28deg);
-  }
-  36% {
-    transform: translate(13vw, 56vh) perspective(800px) rotate(-19deg) rotateX(-27deg) rotateY(12deg);
-  }
-  67% {
-    transform: translate(9vw, 62vh) perspective(800px) rotate(-66deg) rotateX(12deg) rotateY(-9deg);
-  }
-  to {
-    transform: translate(12vw, 78vh) perspective(800px) rotate(-117deg) rotateX(50deg) rotateY(-26deg);
+  100% {
+    opacity: 0.84;
+    transform: translate3d(68vw, 35vh, 0) rotate(-18deg) scale(1.02);
   }
 }
 .leaf-near {
-  width: clamp(132px, 20vw, 425px);
-  opacity: 0.88;
-  filter: blur(2px);
-  animation-name: ginkgo-sweep;
+  width: clamp(144px, 19vw, 310px);
+}
+[data-arrival='yes'] .leaf-near {
+  animation: ginkgo-sweep 1300ms 50ms cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
 }
 @media (max-width: 560px) {
-  .leaf-turn {
-    left: -10vw;
-  }
   .leaf-near {
     left: 4vw;
   }
 }
 @keyframes ginkgo-sweep {
-  from {
-    transform: translate(117vw, 17vh) perspective(980px) rotate(-94deg) rotateX(-50deg) rotateY(37deg)
-      scale(0.7);
+  0% {
+    opacity: 0;
+    transform: translate3d(106vw, 20vh, 0) rotate(-64deg) scale(0.92);
   }
-  46% {
-    transform: translate(73vw, 54vh) perspective(980px) rotate(-39deg) rotateX(-33deg) rotateY(15deg)
-      scale(0.94);
+  14% {
+    opacity: 0.72;
   }
-  72% {
-    transform: translate(46vw, 83vh) perspective(980px) rotate(16deg) rotateX(18deg) rotateY(-13deg)
-      scale(1.32);
-  }
-  to {
-    transform: translate(0vw, 128vh) perspective(980px) rotate(63deg) rotateX(57deg) rotateY(-38deg)
-      scale(1.65);
+  100% {
+    opacity: 0.72;
+    transform: translate3d(52vw, 108vh, 0) rotate(24deg) scale(1.05);
   }
 }

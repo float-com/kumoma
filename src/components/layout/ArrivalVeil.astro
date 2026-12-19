@@ -2,133 +2,210 @@
 import { site } from '../../config/site'
 import seal from '../../../public/images/placeholders/seal.svg?raw'
 
-// 叶片共用扇形叶脉，四条轨迹分别控制与镜头的距离。
-const leaves = ['far', 'drift', 'turn', 'near']
+// 克制的 3 片景深银杏（远/中/近），保留大片呼吸留白，拒绝贴纸堆砌感。
+const leaves = ['far', 'drift', 'near'] as const
+const doors = ['left', 'right'] as const
+const chars = Array.from(site.name)
 const dust = [
-  [8, 36, 3],
-  [15, 78, 2],
-  [19, 44, 4],
-  [22, 24, 2],
-  [28, 65, 3],
-  [31, 31, 3],
-  [35, 77, 2],
-  [41, 21, 3],
-  [45, 62, 2],
-  [56, 33, 2],
-  [57, 80, 4],
-  [62, 17, 3],
-  [66, 64, 2],
-  [71, 36, 4],
-  [76, 73, 3],
-  [79, 17, 2],
-  [85, 52, 2],
-  [92, 63, 4],
-]
+  [14, 34, 6, false],
+  [22, 68, 7, true],
+  [31, 24, 5, false],
+  [39, 72, 6, false],
+  [48, 22, 7, true],
+  [54, 76, 5, false],
+  [64, 26, 6, false],
+  [73, 66, 7, true],
+  [82, 32, 6, false],
+  [86, 62, 5, false],
+] as const
 ---
 
-{/* 模板不参与布局。只有首页有这段素材，跳过或减少动态时不创建幕布。 */}
+{/* 模板不参与布局。只有首页有这段素材，跳过或关闭站内动效时不创建幕布。 */}
 {
   Astro.url.pathname === '/' && (
     <template id="arrival-template">
       <button id="arrival-veil" type="button" aria-label="跳过云隙开场" data-music-control="">
         <span class="arrival-film" aria-hidden="true">
-          <span class="arrival-haze" />
-          <svg class="arrival-hills" viewBox="0 0 1600 510" preserveAspectRatio="none">
-            <defs>
-              <linearGradient id="mist-ridge" x1="0" y1="0" x2="0" y2="1">
-                <stop stop-color="currentColor" stop-opacity=".52" />
-                <stop offset=".7" stop-color="currentColor" stop-opacity="0" />
-              </linearGradient>
-            </defs>
-            <path
-              fill="url(#mist-ridge)"
-              d="M0 100Q68 64 139 140T263 185C363 152 420 253 512 243S665 319 800 309C990 293 1022 214 1148 228S1344 82 1430 118Q1500 152 1600 36V510H0Z"
-            />
-            <path
-              fill="url(#mist-ridge)"
-              d="M0 138C146 292 173 228 283 250S420 307 512 326 645 374 852 369C1168 363 1267 209 1386 239S1531 156 1600 168V510H0Z"
-            />
-            <path
-              fill="url(#mist-ridge)"
-              d="M0 229C77 220 117 318 194 301S404 411 605 423Q1013 472 1243 374C1396 311 1517 306 1600 246V510H0Z"
-            />
-          </svg>
-          <span class="arrival-dust">
-            {dust.map(([x, y, r], i) => (
-              <i
-                style={`left:${x}%;top:${y}%;width:${r}px;--lift:${12 + (i % 5) * 9}px;--glint:${(i % 6) * 56}ms`}
-              />
+          {/* 0. 后层错拍鎏金薄纱（比主云幕晚 75ms 拉开，形成双层视差追光拖尾） */}
+          <span class="arrival-silk silk-left" />
+          <span class="arrival-silk silk-right" />
+
+          {/* 1. 前层对开云幕：宣纸/漆面微肌理 + 极细画框边界 + 丁达尔斜光 + 远山轮廓 + 炽金光刃 */}
+          <span class="arrival-curtain">
+            {doors.map((side) => (
+              <span class={`arrival-door door-${side}`}>
+                <span class="arrival-door-grain" />
+                <span class="arrival-door-haze" />
+                <svg class="arrival-door-hills" viewBox="0 0 1600 510" preserveAspectRatio="none">
+                  <defs>
+                    <linearGradient id={`mist-ridge-${side}`} x1="0" y1="0" x2="0" y2="1">
+                      <stop stop-color="currentColor" stop-opacity=".56" />
+                      <stop offset=".78" stop-color="currentColor" stop-opacity="0" />
+                    </linearGradient>
+                  </defs>
+                  <path
+                    fill={`url(#mist-ridge-${side})`}
+                    d="M0 100Q68 64 139 140T263 185C363 152 420 253 512 243S665 319 800 309C990 293 1022 214 1148 228S1344 82 1430 118Q1500 152 1600 36V510H0Z"
+                  />
+                  <path
+                    fill={`url(#mist-ridge-${side})`}
+                    d="M0 138C146 292 173 228 283 250S420 307 512 326 645 374 852 369C1168 363 1267 209 1386 239S1531 156 1600 168V510H0Z"
+                  />
+                  <path
+                    fill={`url(#mist-ridge-${side})`}
+                    d="M0 229C77 220 117 318 194 301S404 411 605 423Q1013 472 1243 374C1396 311 1517 306 1600 246V510H0Z"
+                  />
+                </svg>
+                {/* 画廊级极细外框线：随两扇门从正中干净劈开向两侧滑出 */}
+                <span class="arrival-frame" />
+                {side === 'left' ? (
+                  <>
+                    <span class="arrival-meta meta-tl">
+                      <b>NO.01</b> · {site.brand}
+                    </span>
+                    <span class="arrival-meta meta-bl">ATELIER // PORTFOLIO</span>
+                  </>
+                ) : (
+                  <>
+                    <span class="arrival-meta meta-tr" lang="ja">
+                      {site.subtitle}
+                    </span>
+                    <span class="arrival-meta meta-br">EST. 2026</span>
+                  </>
+                )}
+              </span>
             ))}
           </span>
-          <svg class="arrival-orbit" viewBox="-220 -220 440 440" fill="none" stroke="currentColor">
-            <circle r="194" stroke-width=".7" opacity=".47" />
-            <circle r="185" stroke-width="2" stroke-dasharray=".75 7.32" opacity=".55" />
-            <path d="M-201 0a201 201 0 0 1 149-194M201 0A201 201 0 0 1 52 194" opacity=".7" />
-            <path d="M-134 -134l-10 -10m278 278 10 10m-278-10-10 10m278-278 10-10" />
-            <path d="M0-209l4 15-4 15-4-15zM0 187l5 7-5 7-5-7z" fill="currentColor" />
-            <>
-              <circle cx="-194" r="3" fill="currentColor" />
-              <circle cx="194" r="3" fill="currentColor" />
-            </>
-          </svg>
-          <span class="arrival-wordmark">
-            <span class="arrival-title">
-              <span class="arrival-seal" set:html={seal} />
-              <span class="arrival-name">{site.name}</span>
-              <span class="arrival-jp" lang="ja">
-                {site.subtitle}
+
+          {/* 2. 破晓光域：柔和旭日光晕 + 中轴云隙光刃 + 星仪锁止金纹波 + 分幕瞬间十字星芒 */}
+          <span class="arrival-bloom" />
+          <span class="arrival-rift" />
+          <span class="arrival-ripple" />
+          <span class="arrival-flare" />
+
+          {/* 3. 居中主视觉舞台：精密天文星仪旋锁 + 遮罩升墨「云|隙」鎏金扫光 + 篆印 + 精致进度细线 */}
+          <span class="arrival-stage">
+            <span class="arrival-dust">
+              {dust.map(([x, y, r, star], i) => (
+                <i
+                  class={star ? 'mote-star' : undefined}
+                  style={`left:${x}%;top:${y}%;width:${r}px;--lift:${12 + (i % 5) * 9}px;--glint:${70 + (i % 6) * 65}ms`}
+                />
+              ))}
+            </span>
+
+            {/* 外层星仪：古铜/鎏金精密表盘，顺时针旋入 + 360° 轨迹自绘 */}
+            <svg class="arrival-orbit arrival-orbit-outer" viewBox="-232 -232 464 464" fill="none" stroke="currentColor">
+              <circle r="208" stroke-width=".85" opacity=".58" />
+              <circle r="198" stroke-width="2" stroke-dasharray=".9 7.8" opacity=".68" />
+              <circle
+                class="orbit-arc"
+                r="216"
+                stroke-width="1.4"
+                stroke-dasharray="1358"
+                stroke-dashoffset="1358"
+                opacity=".94"
+              />
+              {Array.from({ length: 12 }, (_, i) => (
+                <path
+                  transform={`rotate(${i * 30})`}
+                  d={i % 3 === 0 ? 'M0 -218V-192' : 'M0 -211V-201'}
+                  stroke-width={i % 3 === 0 ? '1.35' : '.75'}
+                  opacity={i % 3 === 0 ? '.88' : '.46'}
+                />
+              ))}
+              <path d="M0-226l5 15-5 15-5-15zM0 196l4.5 11-4.5 11-4.5-11z" fill="currentColor" stroke="none" />
+              <circle cx="-208" r="3.4" fill="currentColor" stroke="none" />
+              <circle cx="208" r="3.4" fill="currentColor" stroke="none" />
+            </svg>
+
+            {/* 内层星环：逆时针精准咬合锁止 */}
+            <svg class="arrival-orbit arrival-orbit-mid" viewBox="-232 -232 464 464" fill="none" stroke="currentColor">
+              <circle r="164" stroke-width=".95" stroke-dasharray="22 10 3 10" opacity=".64" />
+              <circle r="154" stroke-width="4.2" stroke-dasharray="1 9.5" opacity=".42" />
+              <path d="M0-172v14M0 158v14M-172 0h14M158 0h14" stroke-width="1.3" opacity=".82" />
+              <circle cx="0" cy="-164" r="2.6" fill="currentColor" stroke="none" />
+              <circle cx="0" cy="164" r="2.6" fill="currentColor" stroke="none" />
+            </svg>
+
+            <span class="arrival-wordmark">
+              <span class="arrival-title">
+                <span class="arrival-seal">
+                  <i class="seal-ring" />
+                  <span class="seal-svg" set:html={seal} />
+                </span>
+                <span class="arrival-name">
+                  {chars.map((ch, idx) => (
+                    <span class="char-mask">
+                      <span class={`arrival-char ${idx === 0 ? 'char-l' : 'char-r'}`}>{ch}</span>
+                    </span>
+                  ))}
+                </span>
+                <span class="arrival-jp" lang="ja">
+                  {site.subtitle}
+                </span>
+              </span>
+              <span class="arrival-caption">
+                <i class="arrival-line line-l" />
+                <span>
+                  {site.brand} <b>//</b> ATELIER
+                </span>
+                <i class="arrival-line line-r" />
+              </span>
+              <span class="arrival-meter">
+                <i class="meter-fill" />
               </span>
             </span>
-            <span class="arrival-caption">
-              {site.brand} <b>//</b> ATELIER
-            </span>
-          </span>
-          <svg class="arrival-drawing" width="0" height="0">
-            <defs>
-              <linearGradient id="ginkgo-gold" x1=".1" y1="0" x2=".75" y2=".94">
-                <stop stop-color="var(--arrival-leaf-tip)" />
-                <stop offset=".48" stop-color="var(--arrival-leaf-gold)" />
-                <stop offset="1" stop-color="var(--copper)" />
-              </linearGradient>
-              <g id="arrival-ginkgo">
-                <path
-                  d="M59 76Q67 100 91 114"
-                  fill="none"
-                  stroke="var(--copper)"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                />
-                <path
-                  fill="url(#ginkgo-gold)"
-                  d="M60 81C53 73 43 72 33 64 17 56 5 50 3 39Q4 33 11 30 10 23 19 21 21 13 33 14 37 6 47 10 51 4 55 10L61 38Q65 26 68 10 74 4 83 11 91 8 96 17 108 15 110 25 120 27 117 38 108 58 84 67 74 70 60 81Z"
-                />
-                <path
-                  d="M60 79Q51 46 46 10L60 39 68 10Q61 46 60 79M60 79Q42 39 18 22 36 45 60 79M60 79Q74 45 97 18 71 44 60 79"
-                  fill="var(--ivory)"
-                  opacity=".24"
-                />
-                <path
-                  d="M60 79Q32 44 7 35M60 79Q43 45 20 21M60 79Q48 40 34 14M60 79Q55 43 49 10M60 79Q70 30 79 10M60 79Q78 40 96 18M60 79Q87 43 111 26M60 79Q89 52 115 39"
-                  fill="none"
-                  stroke="var(--ivory)"
-                  stroke-width=".8"
-                  opacity=".62"
-                />
-                <path
-                  d="M60 79Q37 48 30 22M60 79Q57 51 60 39M60 79Q73 42 88 14M60 79Q80 55 113 33"
-                  fill="none"
-                  stroke="var(--copper)"
-                  stroke-width=".8"
-                  opacity=".35"
-                />
-              </g>
-            </defs>
-          </svg>
-          {leaves.map((depth) => (
-            <svg class={`arrival-leaf leaf-${depth}`} viewBox="0 0 120 120" fill="none">
-              <use href="#arrival-ginkgo" />
+
+            <svg class="arrival-drawing" width="0" height="0">
+              <defs>
+                <linearGradient id="ginkgo-gold" x1=".1" y1="0" x2=".78" y2=".94">
+                  <stop stop-color="var(--arrival-leaf-tip)" />
+                  <stop offset=".46" stop-color="var(--arrival-leaf-gold)" />
+                  <stop offset="1" stop-color="var(--copper)" />
+                </linearGradient>
+                <g id="arrival-ginkgo">
+                  <path
+                    d="M59 76Q67 100 91 114"
+                    fill="none"
+                    stroke="var(--copper)"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                  />
+                  <path
+                    fill="url(#ginkgo-gold)"
+                    d="M60 81C53 73 43 72 33 64 17 56 5 50 3 39Q4 33 11 30 10 23 19 21 21 13 33 14 37 6 47 10 51 4 55 10L61 38Q65 26 68 10 74 4 83 11 91 8 96 17 108 15 110 25 120 27 117 38 108 58 84 67 74 70 60 81Z"
+                  />
+                  <path
+                    d="M60 79Q51 46 46 10L60 39 68 10Q61 46 60 79M60 79Q42 39 18 22 36 45 60 79M60 79Q74 45 97 18 71 44 60 79"
+                    fill="var(--ivory)"
+                    opacity=".26"
+                  />
+                  <path
+                    d="M60 79Q32 44 7 35M60 79Q43 45 20 21M60 79Q48 40 34 14M60 79Q55 43 49 10M60 79Q70 30 79 10M60 79Q78 40 96 18M60 79Q87 43 111 26M60 79Q89 52 115 39"
+                    fill="none"
+                    stroke="var(--ivory)"
+                    stroke-width=".8"
+                    opacity=".64"
+                  />
+                  <path
+                    d="M60 79Q37 48 30 22M60 79Q57 51 60 39M60 79Q73 42 88 14M60 79Q80 55 113 33"
+                    fill="none"
+                    stroke="var(--copper)"
+                    stroke-width=".8"
+                    opacity=".38"
+                  />
+                </g>
+              </defs>
             </svg>
-          ))}
+
+            {leaves.map((depth) => (
+              <svg class={`arrival-leaf leaf-${depth}`} viewBox="0 0 120 120" fill="none">
+                <use href="#arrival-ginkgo" />
+              </svg>
+            ))}
+          </span>
+
           <span class="arrival-skip">
             点击或按 <kbd>Esc</kbd> 跳过
           </span>
@@ -140,12 +217,13 @@ const dust = [
 
 <script is:inline>
   ;(() => {
-    // 首次渲染在解析首页内容前完成。站内跳转则在 Astro 交换 DOM 的同一帧挂载。
+    // 预渲染或后台标签期间保持在 hold 静态闭幕状态；只有页面真正切到眼前那一帧才启动动画与计时。
     function mount() {
       const template = document.getElementById('arrival-template')
       if (!template) return
       const root = document.documentElement
-      if (!root.dataset.arrival || location.pathname !== '/') {
+      const mode = root.dataset.arrival
+      if ((mode !== 'yes' && mode !== 'hold') || location.pathname !== '/') {
         template.remove()
         delete root.dataset.arrival
         return
@@ -153,9 +231,10 @@ const dust = [
       const veil = template.content.firstElementChild
       const controller = new AbortController()
       const { signal } = controller
-      // 正常由 CSS 的 animationend 收尾。兜底留出少量余量，仍在 1s / 180ms 以内。
-      const timer = window.setTimeout(finish, 980)
+      let timer
       let skipTimer
+      let started = false
+
       function finish() {
         clearTimeout(timer)
         clearTimeout(skipTimer)
@@ -163,15 +242,34 @@ const dust = [
         veil.remove()
         delete root.dataset.arrival
       }
+
+      function start() {
+        if (started) return
+        if (document.prerendering || document.visibilityState === 'hidden') return
+        started = true
+        root.dataset.arrival = 'yes'
+        // 重放参数在页面真正激活后清理一次，防止地址栏预渲染阶段提前抹掉参数。
+        const url = new URL(location.href)
+        if (url.searchParams.get('replay') === '1') {
+          url.searchParams.delete('replay')
+          history.replaceState(history.state, '', url)
+        }
+        // 正常由 CSS 的 animationend 在 1800ms 收尾；兜底定时器留 60ms 余量。
+        timer = window.setTimeout(finish, 1860)
+      }
+
       function skip(event) {
         event.preventDefault()
         event.stopImmediatePropagation()
-        if (root.dataset.arrival !== 'yes') return
+        if (root.dataset.arrival !== 'yes' && root.dataset.arrival !== 'hold') return
+        started = true
+        clearTimeout(timer)
         root.dataset.arrival = 'skip'
-        skipTimer = window.setTimeout(finish, 150)
+        skipTimer = window.setTimeout(finish, 170)
       }
+
       veil.addEventListener('click', skip, { signal })
-      // 在捕获阶段拦住这一次手势，避免它唤醒 BGM、弹出成就或点击下层链接。
+      // 捕获阶段拦截本次手势，避免穿透唤醒 BGM、触发成就或误点下层链接。
       window.addEventListener(
         'pointerdown',
         (event) => {
@@ -198,11 +296,12 @@ const dust = [
       window.addEventListener('pagehide', finish, { signal })
       template.replaceWith(veil)
 
-      // 重放参数只用一次，防止浏览器后退时重复播放。保留其余参数、锚点和路由状态。
-      const url = new URL(location.href)
-      if (url.searchParams.get('replay') === '1') {
-        url.searchParams.delete('replay')
-        history.replaceState(history.state, '', url)
+      if (mode === 'hold' || document.prerendering || document.visibilityState === 'hidden') {
+        root.dataset.arrival = 'hold'
+        document.addEventListener('prerenderingchange', start, { signal })
+        document.addEventListener('visibilitychange', start, { signal })
+      } else {
+        start()
       }
     }
     mount()

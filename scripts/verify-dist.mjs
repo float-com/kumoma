@@ -37,7 +37,9 @@ if (
   !arrival ||
   home.indexOf(arrival) > home.indexOf('<header') ||
   !/<button\b[^>]*id="arrival-veil"[^>]*data-music-control/.test(arrival) ||
-  (arrival.match(/<use\b[^>]*href="#arrival-ginkgo"/g) || []).length !== 4
+  !arrival.includes('arrival-door') ||
+  !arrival.includes('arrival-silk') ||
+  (arrival.match(/<use\b[^>]*href="#arrival-ginkgo"/g) || []).length < 3
 )
   throw Error('首页开场的首帧标记、跳过按钮或银杏图层不完整')
 
