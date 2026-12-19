@@ -1,8 +1,8 @@
-# 云隙 · KUMOMA
+# 云隙 · KUMOMA v3.0
 
 **雲間の光**　写几行代码，画一片会发光的云。
 
-个人作品集、小游戏试玩台、素材库、技术博客、碎碎念时间轴和风铃留言墙。用 Astro 5 生成静态 HTML，用 React 19 实现搜索、弹窗、筛选和对话。FastAPI 单进程提供文章、纸笺、评论、动态和图床服务，SQLite 开启 WAL。线上只需静态文件服务器和一个 Python 进程。配色、纸纹、徽章反光与 HUD 样式采用 CSS 变量和 Tailwind CSS 4。图标来自 Lucide，弹窗使用 Framer Motion，字体与示例媒体全部随站点托管。
+个人作品集、小游戏试玩台、素材库、技术博客、碎碎念时间轴和风铃留言墙。用 Astro 5 生成静态 HTML，用 React 19 实现搜索、弹窗、筛选和对话。FastAPI 单进程提供文章、纸笺、评论、动态、图床、RSS、访问统计与在线备份，SQLite 开启 WAL。线上只需静态文件服务器和一个 Python 进程。配色、纸纹、徽章反光与 HUD 样式采用 CSS 变量和 Tailwind CSS 4。图标来自 Lucide，弹窗使用 Framer Motion，字体与示例媒体全部随站点托管。
 
 [GitHub 主页](https://github.com/float-com) · [项目仓库](https://github.com/float-com/kumoma) · [视觉设计](DESIGN_SPEC.md) · [全栈方案](FULLSTACK_DESIGN_SPEC.md)
 
@@ -17,7 +17,7 @@ Set-Location -LiteralPath 'D:\code\hu-atelier'
 npm run dev:full
 ```
 
-打开 [首页](http://localhost:4321/)、[写作台](http://localhost:4321/studio/) 或 [健康探针](http://localhost:4321/api/health)。终端按 `Ctrl+C` 停止。默认使用前端 4321 和后端 8000，若端口已占用，先检查已有服务。开发服务器仅用于本机。生产页面由 Nginx 或 Caddy 提供。
+打开 [首页](http://localhost:4321/)、[写作台](http://localhost:4321/studio/)、[订阅页](http://localhost:4321/rss/)、[简历](http://localhost:4321/resume/) 或 [健康探针](http://localhost:4321/api/health)。终端按 `Ctrl+C` 停止。默认使用前端 4321 和后端 8000，若端口已占用，先检查已有服务。开发服务器仅用于本机。生产页面由 Nginx 或 Caddy 提供。
 
 ### 首次安装
 
@@ -92,7 +92,7 @@ GitHub 主页与仓库地址已填好。其余个人资料、项目、履历、�
 - `/guestbook/` 和文章页默认允许免登录提交，服务端只保存匿名访客地址的带密钥摘要。纸笺支持琥珀、青瓷、米纸三种纸色。空墙展示四张示例。投递后即时展示，当前可见页面每 30 秒同步一次。离线时明确标为本地预览，重连后可手动切换。旧的本机纸笺永远不会自动上传。
 - 如需额外的 GitHub 讨论区，先为仓库配置 Discussions 和 Giscus，在 `src/config/site.ts` 填写 `giscus.repo`、`repoId`、`category` 和 `categoryId`，再将 `enabled` 改为 `true` 并重新构建。在纸笺页和静态文章下方可使用独立讨论区。
 - `/notes/` 合并站长在线发布和本地配置的动态，按时间倒序列出，支持标签筛选。日期建议使用带时区的 ISO 字符串，首页的「最新碎碎念」会展示最新一条的摘要并链接到时间轴。
-- `/about/#badges` 展示五枚探索徽章和获取提示。进度按浏览器保存，解锁时会出现一次通知。
+- `/about/#badges` 展示六枚探索徽章和获取提示。进度按浏览器保存，解锁时会出现一次通知。Kumo 按访客本地时间切换凌晨、清晨、上午、午后、黄昏和夜晚六段问候。连续轻敲头像五次可解锁「轻叩云扉」和隐藏台词。
 
 ## 游戏卡带与试玩
 
@@ -102,15 +102,26 @@ GitHub 主页与仓库地址已填好。其余个人资料、项目、履历、�
 
 替换为自己的 H5 或 WebGL 游戏时，将入口及资源放入 `public/demos/xiaohutao/`，游戏内资源使用相对路径。多文件版本请另放一个可下载的压缩包，并把项目的 `download` 指向压缩包，更新 `play`、`controls` 和 `screenshots`。
 
+在 `src/config/projects.ts` 为项目填写可选的 `videoUrl`，使用 `public/` 下的本地 MP4 或 WebM 路径。试玩示例的无声实录位于 `public/videos/xiaohutao.webm`。配置 `bilibiliBvid` 时只填以 BV 开头的字母数字编号，访客点击后才会加载 B 站播放器。不配置时隐藏对应区域。
+
+## 简历和 RSS 订阅
+
+- 从关于页右上角进入 [简历视图](http://localhost:4321/resume/)。个人资料、技能、GitHub 和经历来自 `src/config/site.ts`，作品在 `src/config/projects.ts` 填写 `resumeSummary` 后出现在简历中。站点邮箱仍是示例域名时只展示 GitHub。打印时使用浅色 A4 版面，隐藏导航、播放器、粒子和其它装饰。发布前请替换示例资料。
+- 访客从首页、博客或页脚进入 [RSS 订阅引导页](http://localhost:4321/rss/)。可预览文章、复制订阅地址或直接查看 XML。动态接口 `GET /api/rss.xml` 合并静态登记和已发布在线文章，按发布时间倒序排列，同一 Slug 优先在线版。
+- Astro 构建的 `/rss.xml` 仅包含静态文章，输出纯 RSS 2.0，无 XSLT。阅读器通过页面头部发现 `/rss.xml`。使用下方任一生产代理模板时，该地址优先请求动态接口，后端离线时回退到静态文件。开发模式下直接访问 `/api/rss.xml` 测试合并结果。
+
 ## 写作台与在线阅读
 
 从页脚钥匙进入 `/studio/`。登录令牌仅在当前标签页的 `sessionStorage` 中保留，有效期 8 小时。使用共享设备时请点击「退出」。
 
 - **写文章** 支持标题、Slug、摘要、分类、标签、专栏编号、封面与作品关联。Slug 使用汉字、小写英文字母或数字开头，可包含短横线、下划线，最长 96 字符。编辑器和阅读器共享清洗后的 Markdown、按需高亮和 Mermaid。可选暖茶宣纸、深夜灯火、机能简报、手账便签。保存草稿后从文章库继续编辑，发布后无需重建静态站。
+- **导入本地 .md** 可选择一个 UTF-8 文件，或拖入导入区、正文区。优先读取 YAML 中的标题、摘要、分类、标签、系列、作品及封面，缺失时尝试一级标题、文件名和首段。只填入新草稿，确认后再保存或发布。保留原有图片引用，需要批量迁移 CSDN 图片时使用下文的命令行工具。
 - **微动态发布** 可写入标签、心情、内容、链接和配图。这里删除的仅是数据库中的动态。
-- **纸笺 & 图床管理** 支持置顶、取消置顶、删除纸笺、删除评论、管理图片与复制 Markdown。把图片粘贴或拖入编辑区，也可用工具栏选文件。仅接受真实 PNG、JPEG、WebP 或 GIF，每张上限 8 MiB 和 3200 万像素。仅站长能上传、列举、删除图片。**知道图片 URL 的人能够查看原图**，草稿图片同样适用。删除前检查引用。
-- `/blog/` 合并静态文章和已发布在线文章，按日期排序，支持分类、标签和关键词组合筛选。在线文章地址是 `/blog/read/?slug=文章标识`。分享时保留查询参数。RSS 与站点地图由静态构建生成，仅收录静态文章。
-- `/api/posts` 只返回已经发布的在线记录。API 启动时会为公开静态文章登记标题、日期与 Slug，使用空正文作为标志，供点赞和评论引用。开发时读取 `src/content/blog/`，部署时读取 `dist/static-posts.json`。**增删静态文章后重新构建并重启 API**，使两边清单一致。
+- **纸笺 & 图床管理** 支持置顶、取消置顶、删除纸笺、删除评论、管理图片与复制 Markdown。把图片粘贴或拖入编辑区，也可用工具栏选文件。仅接受真实 PNG、JPEG、WebP 或 GIF，每张上限 8 MiB 和 3200 万像素。仅站长能上传、列举、删除图片。**知道图片 URL 的人能够查看已上传文件**，草稿图片同样适用。删除前检查引用。
+- 静态 PNG、JPEG 经方向校正、元数据清理和等比缩放，长边上限为 2048 像素。WebP 使用质量 84、方法 6，仅在小于原图时采用，回退到原格式也会重新编码。多帧 GIF 保留原文件，上传动画前请自行检查隐私。上传返回 `original_size_bytes` 和 `saved_percent`，提示按实际保存体积计算。
+- **看板 & 备份** 提供 7 天访问图、热门文章和作品各前 5 名、首页近况编辑与备份下载。首次启动由后端自动增加 `page_views` 和 `site_settings` 两张表，保留旧内容。
+- `/blog/` 合并静态文章和已发布在线文章，按日期排序，支持分类、标签和关键词组合筛选。在线文章地址是 `/blog/read/?slug=文章标识`。分享时保留查询参数。站点地图随静态构建生成，在线文章可通过动态订阅发现。
+- `/api/posts` 只返回已经发布的在线记录。API 启动时会为公开静态文章登记标题、日期、摘要、分类、标签与 Slug，使用空正文作为标志，供点赞和评论引用。开发时读取 `src/content/blog/`，部署时读取 `dist/static-posts.json`。**增删静态文章后重新构建并重启 API**，使两边清单一致。
 
 保留静态和在线文章共存时，无需导入。要把公开 Markdown 的正文也转为可编辑版本，可在项目根目录运行以下命令。
 
@@ -119,6 +130,13 @@ GitHub 主页与仓库地址已填好。其余个人资料、项目、履历、�
 ```
 
 脚本略过草稿和已存在的在线正文，保留原日期、赞和评论，重复执行不会覆盖在线修改。同一 Slug 在列表中优先链接到在线版本。原静态 URL 仍可打开，直到你移除相应源文件并更新静态站。保留静态源时，删除在线副本会恢复静态入口。改名或转草稿前先移除静态源并重建、重启 API。
+
+### 看板、近况和备份
+
+- `POST /api/metrics/view` 只上报公开页面的路径、类别与标题，写作台和未成功载入的在线文章不计入。按地址摘要与规范化路径在单进程内去重 10 分钟，重启会清空去重记录。访问表按路径与日期聚合，既不写入访客地址也不设置跟踪 Cookie。`GET /api/studio/stats` 需要站长身份，日期按北京时间划分，两个热门榜按累计访问量排序。
+- `GET /api/site-now` 公开当前补给站，未配置时返回空对象。站长提交 `PUT /api/studio/site-now` 可改写 `focus`、`progress`、`game`、`gameProgress`、`anime`、`stars`。两项进度为 0–100 的整数，星级为 1–5。保存后通知同源标签页，其他访客再次打开首页或在可见页下一次刷新时看到新值。服务离线时显示 `site.now` 默认值。
+- `GET /api/studio/backup.zip` 需要站长身份。点击下载会生成 `kumoma-backup-YYYYMMDD.zip`。`kumoma.db` 由 SQLite 原生备份接口创建，`posts/<slug>.md` 从同一快照中导出，包含草稿、原始正文以及带有日期、分类、标签、关联、来源、样式和状态的 YAML。仅登记在数据库中的静态文章正文仍由源码仓库管理。
+- 备份含非公开数据，应私下保存。`.env`、上传目录及静态源码不在压缩包内，请另行保管。恢复前先停止服务，另存旧数据库及配套的 `-wal`、`-shm`，在空目录解压，运行 `sqlite3 kumoma.db "PRAGMA integrity_check;"` 确认返回 `ok`。将 `KUMOMA_DB_PATH` 指向通过校验的快照，恢复对应图床目录、密钥配置及文件权限，再启动服务检查文章和留言。
 
 ## 写静态文章和迁移 CSDN
 
@@ -171,10 +189,14 @@ npm run verify
 
 | 配置项 | 本地默认行为 |
 | --- | --- |
-| `KUMOMA_DB_PATH` | `data/kumoma.db`，启动时创建五张表，开启 WAL 和外键约束 |
+| `KUMOMA_DB_PATH` | `data/kumoma.db`，启动时创建七张表，开启 WAL 和外键约束 |
 | `KUMOMA_UPLOAD_DIR` | `uploads/`，按年月和随机文件名保存图片 |
 | `KUMOMA_STATIC_MANIFEST` | 留空时开发环境读取项目内 Markdown，服务器上填写静态清单绝对路径 |
+| `KUMOMA_SITE_URL` | 建议填写生产站点根地址，须包含协议并与 `site.url` 一致。留空时动态 RSS 使用请求协议与 Host |
+| `KUMOMA_WEBHOOK_URL` | 可选的外部留言提醒地址，默认关闭。建议使用 HTTPS 和专用接收端，保密 URL 中的令牌 |
 | `KUMOMA_CORS_ORIGINS` | 同源代理时留空。跨域调试可填写用逗号分隔的明确来源，含协议和端口 |
+
+纸笺和文章评论的隐藏字段 `website` 默认为空，填入内容会返回 400，拒绝写入和推送。启用提醒后，成功入库的留言通过后台任务发送 JSON，字段为 `title`、`nickname`、`summary`、`time`。仅向配置的公网 HTTP(S) 端点发送，不跟随重定向。解析、连接和读取响应的总时限为 3 秒，失败只记录错误类型。使用外部服务前请确认可以向其传递昵称和留言摘要。
 
 公开留言按纯文本处理。单个地址每分钟分别最多投递 5 条评论、5 张纸笺。每篇文章每个地址 60 秒内可点赞一次。连续 5 次登录失败会触发一分钟内的冷却，429 响应带 `Retry-After`。限流窗口由单个进程维护，重启会清空。若架设额外前置代理，务必配置可信来源，避免所有访客共享同一个限流窗口。
 
@@ -223,10 +245,11 @@ sudo install -m 0644 /opt/kumoma/deploy/nginx.conf.example /etc/nginx/conf.d/kum
 sudoedit /etc/nginx/conf.d/kumoma.conf
 sudo nginx -t && sudo systemctl reload nginx
 curl -fsS https://example.com/api/health
+curl -fsS https://example.com/rss.xml
 ```
 
 已有 HTTPS 入口时合并相应 location 即可。使用 [Caddy 模板](deploy/Caddyfile.example) 时检查 caddy 用户对静态站和上传目录的读取权限。两种模板都按域名根目录部署。
 
 ### 4. 验收与更新
 
-检查首页探针、静态文章互动、写作台上传、在线文章阅读、动态与纸笺。静态资源外的数据库、图床和密钥须独立备份。运行中备份 SQLite 使用 `sqlite3 /var/lib/kumoma/kumoma.db ".backup '/安全备份目录/kumoma.db'"`，避免仅复制 WAL 模式下的主文件。升级后端或更新静态清单后执行 `sudo systemctl restart kumoma-api`。未配置 HTTPS 时请勿通过公网提交管理密码。
+检查首页探针、静态文章互动、写作台上传、在线文章阅读、动态与纸笺。确认动态订阅含在线文章、看板可记录访问、备份可以解压并通过完整性检查。静态资源外的数据库、图床和密钥须独立备份。运行中备份 SQLite 使用 `sqlite3 /var/lib/kumoma/kumoma.db ".backup '/安全备份目录/kumoma.db'"`，避免仅复制 WAL 模式下的主文件。升级后端或更新静态清单后执行 `sudo systemctl restart kumoma-api`。未配置 HTTPS 时请勿通过公网提交管理密码。

@@ -13,7 +13,11 @@ export default defineConfig({
   ],
   vite: {
     server: {
-      proxy: { '/api': 'http://127.0.0.1:8000', '/uploads': 'http://127.0.0.1:8000' },
+      proxy: {
+        // 动态 RSS 根据原请求的 Host 生成指向前端的文章链接。
+        '/api': { target: 'http://127.0.0.1:8000', changeOrigin: false },
+        '/uploads': 'http://127.0.0.1:8000',
+      },
       fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/backend/**', '**/CODEX*_PROMPT.md'] },
       watch: { ignored: ['**/backend/**'] },
     },

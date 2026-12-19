@@ -21,12 +21,28 @@ for (const pathname of [
   '/blog/read/',
   '/static-posts.json',
   '/rss.xml',
+  '/rss/',
+  '/resume/',
   '/sitemap-index.xml',
 ])
   paths.set(pathname, '站点入口')
 
+const feed = await readFile(resolve(root, 'rss.xml'), 'utf8')
+if (
+  files.includes('rss.xsl') ||
+  /xml-stylesheet|rss\.xsl/i.test(feed) ||
+  !/<rss\b[^>]*version="2\.0"/i.test(feed)
+)
+  throw Error('静态订阅必须是纯 RSS 2.0，不能引用旧的 XSL 样式表')
 for (const file of documents) {
   const body = await readFile(resolve(root, file), 'utf8')
+  if (file.endsWith('.html') && !file.startsWith('demos' + sep)) {
+    if (!/<link\b[^>]*type="application\/rss\+xml"[^>]*href="\/rss.xml"/.test(body))
+      throw Error(file + ' 缺少 RSS 自动发现链接')
+    if (!/<a\b[^>]*href="\/rss\/"/.test(body)) throw Error(file + ' 缺少订阅引导入口')
+    if (/<a\b[^>]*href="\/rss\.xml"/.test(body) && file !== 'rss' + sep + 'index.html')
+      throw Error(file + ' 的 RSS 入口应先打开订阅引导页')
+  }
   const page = new URL(file.split(sep).join('/'), base)
   const matcher = file.endsWith('.css')
     ? /url\(\s*["']?([^"'\s)]+)/g
