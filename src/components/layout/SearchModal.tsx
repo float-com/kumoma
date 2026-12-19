@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
 import { ArrowUpRight, Search } from 'lucide-react'
+import { useRemote } from '../../lib/remote'
+import { readUrl } from '../../lib/articles'
+import type { PostSummary } from '../../lib/api'
 import { unlock } from '../../lib/feedback'
 import Dialog from './Dialog'
 import { projects } from '../../config/projects'
@@ -18,7 +21,15 @@ export default function SearchModal({ entries }: { entries: SearchItem[] }) {
   const [open, show] = useState(false)
   const [query, setQuery] = useState('')
   const [active, select] = useState(0)
-  const filtered = [...works, ...entries].filter((e) =>
+  const { data = [] } = useRemote<PostSummary[]>(open ? '/api/posts' : '')
+  const live = data.map((p) => ({
+    title: p.title,
+    type: '博客',
+    keywords: [p.summary, p.category, p.series, ...p.tags].join(' '),
+    href: readUrl(p.slug),
+  }))
+  const local = entries.filter((e) => !data.some((p) => e.href === `/blog/${p.slug}/`))
+  const filtered = [...works, ...live, ...local].filter((e) =>
     `${e.title} ${e.type} ${e.keywords}`.toLowerCase().includes(query.toLowerCase().trim()),
   )
   const close = () => {

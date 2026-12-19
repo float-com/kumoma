@@ -20,9 +20,13 @@ export default function Dialog({
   useEffect(() => {
     const dialog = ref.current!
     dialog.showModal()
+    document.dispatchEvent(new Event('kumoma:dialog'))
     if (variant === 'lightbox' || variant === 'console-modal') unlock('light')
     dialog.querySelector<HTMLElement>('[data-initial]')?.focus()
-    return () => dialog.close()
+    return () => {
+      dialog.close()
+      document.dispatchEvent(new Event('kumoma:dialog'))
+    }
   }, [variant])
   return (
     <dialog
@@ -41,6 +45,7 @@ export default function Dialog({
       >
         <div className="modal-title">
           <h2>{title}</h2>
+          <div className="modal-music" />
           <button className="icon-button" aria-label="关闭弹窗" onClick={close}>
             <X size={21} />
           </button>

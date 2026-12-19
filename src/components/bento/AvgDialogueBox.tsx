@@ -1,26 +1,55 @@
-import { unlock } from '../../lib/feedback'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ChevronsRight, MessageCircleMore } from 'lucide-react'
 import { site } from '../../config/site'
+import { unlock } from '../../lib/feedback'
+
+const reduceMotion = '(prefers-reduced-motion: reduce)'
 
 export default function AvgDialogueBox() {
   const [index, setIndex] = useState(0)
-  const [count, setCount] = useState(Infinity)
+  const [typing, setTyping] = useState(true)
+  const lastLetter = useRef<HTMLSpanElement>(null)
   const line = site.dialogue[index]
-  function next() {
-    setCount(matchMedia('(prefers-reduced-motion: reduce)').matches ? Infinity : 0)
-    if (index + 2 >= site.dialogue.length) unlock('wind')
-    setIndex((i) => (i + 1) % site.dialogue.length)
-  }
+  const letters = Array.from(line)
+
   useEffect(() => {
-    if (count >= line.length) return
-    const timer = setTimeout(() => setCount((c) => c + 1), 45)
-    return () => clearTimeout(timer)
-  }, [line, count])
+    if (!typing) return
+    // 首屏动画可能在 React 接管前就已结束。只跟踪末字，无需逐字设置定时器。
+    const animation = lastLetter.current?.getAnimations()[0]
+    if (!animation) {
+      setTyping(false)
+      return
+    }
+    let current = true
+    const finish = () => {
+      if (current) setTyping(false)
+    }
+    animation.finished.then(finish, finish)
+    return () => {
+      current = false
+    }
+  }, [index, typing])
+
+  function advance() {
+    if (typing) {
+      setTyping(false)
+      return
+    }
+    const next = (index + 1) % site.dialogue.length
+    setIndex(next)
+    setTyping(!matchMedia(reduceMotion).matches)
+    if (next === site.dialogue.length - 1) unlock('wind')
+  }
+
   return (
-    <div className="dialogue">
-      <button onClick={next} className="portrait" aria-label="切换角色台词">
-        <img src={site.avatar} alt="" width="60" height="60" />
+    <div className="dialogue" data-typing={typing}>
+      <button
+        type="button"
+        onClick={advance}
+        className="portrait"
+        aria-label={typing ? '显示完整台词' : '切换角色台词'}
+      >
+        <img key={index} src={site.avatar} alt="" width="60" height="60" />
       </button>
       <div className="words">
         <strong>
@@ -28,13 +57,31 @@ export default function AvgDialogueBox() {
           {site.speaker}
           <span>// {String(index + 1).padStart(2, '0')}</span>
         </strong>
-        <p aria-live="polite" aria-label={line}>
-          {line.slice(0, count)}
+        <p aria-live="polite" aria-atomic="true">
+          <span className="sr-only">{line}</span>
+          <span className="type-line" key={index} aria-hidden="true">
+            {letters.map((letter, i) => (
+              <span
+                key={i}
+                ref={i === letters.length - 1 ? lastLetter : null}
+                style={{ animationDelay: i * 38 + 'ms' }}
+              >
+                {letter}
+              </span>
+            ))}
+          </span>
         </p>
       </div>
-      <button onClick={next} className="next" aria-label="下一句">
-        <span>下一句</span>
-        <ChevronsRight size={20} />
+      <button
+        type="button"
+        onClick={advance}
+        className="dialogue-step"
+        aria-label={typing ? '跳过打字' : '下一句'}
+      >
+        <span className="next">
+          <span>{typing ? '跳过' : '下一句'}</span>
+          <ChevronsRight size={20} />
+        </span>
       </button>
     </div>
   )

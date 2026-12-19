@@ -2,34 +2,57 @@
 import { site } from '../../config/site'
 ---
 
-<span class="status cut" data-status data-health={site.rustHealthCheckUrl} title="未配置实时检测">
+<span
+  class="status cut"
+  data-status
+  data-health={site.healthCheckUrl}
+  title="正在探测云隙后端节点 · Python FastAPI · 2C4G"
+>
   <i></i><span>STANDBY</span>
 </span>
 <script>
   import { onPage } from '../../lib/page'
+  import { api, type Health } from '../../lib/api'
   onPage((signal) => {
     const indicators = document.querySelectorAll<HTMLElement>('[data-status]')
-    const url = indicators[0]?.dataset.health
-    async function check(url: string) {
+    const metrics = document.querySelector<HTMLElement>('[data-metrics]')
+    const endpoint = indicators[0]?.dataset.health
+    if (!endpoint) return
+    let fetching = false
+    async function check() {
+      if (document.hidden || signal.aborted || fetching) return
+      fetching = true
       const start = performance.now()
-      const controller = new AbortController()
-      signal.addEventListener('abort', () => controller.abort())
-      const timeout = window.setTimeout(() => controller.abort(), 4000)
+      let status = 'OFFLINE'
+      let summary = '暂时离线 · 静态浏览'
+      let title = '云隙后端节点 · Python FastAPI · 2C4G'
       try {
-        const res = await fetch(url, { cache: 'no-store', signal: controller.signal })
-        if (!res.ok) throw Error()
-        const ms = Math.round(performance.now() - start)
-        indicators.forEach((el) => {
-          el.classList.add('online')
-          el.title = 'Rust 节点在线'
-          el.querySelector('span')!.textContent = `ONLINE · ${ms} ms`
-        })
+        const info = await api<Health>(endpoint!, { signal, timeout: 4000 })
+        if (info.status !== 'ok') throw Error()
+        status = `ONLINE · ${Math.round(performance.now() - start)} ms`
+        const memory = info.memoryMb === null ? '内存未知' : `${info.memoryMb} MB`
+        summary = `${memory} · ${info.postCount} 篇文章`
+        title += `｜${summary} · ${info.guestbookCount} 张纸笺 · 已运行 ${info.uptimeSeconds} s`
       } catch {
-        indicators.forEach((el) => (el.title = '暂时无法连接，展示静态配置'))
+        title += '｜暂时无法连接'
       } finally {
-        clearTimeout(timeout)
+        fetching = false
+      }
+      if (signal.aborted) return
+      indicators.forEach((el) => {
+        el.classList.toggle('online', status.startsWith('ONLINE'))
+        el.title = title
+        el.querySelector('span')!.textContent = status
+      })
+      if (metrics) {
+        metrics.textContent = summary
+        metrics.title = title
       }
     }
-    if (url) void check(url)
+    void check()
+    const timer = window.setInterval(check, 60000)
+    document.addEventListener('visibilitychange', check, { signal })
+    window.addEventListener('online', check, { signal })
+    signal.addEventListener('abort', () => clearInterval(timer))
   })
 </script>

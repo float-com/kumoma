@@ -1,6 +1,6 @@
 ---
 import { site } from '../../config/site'
-import { Rss, ArrowUp } from 'lucide-react'
+import { Rss, ArrowUp, KeyRound } from 'lucide-react'
 ---
 
 <footer class="wrap footer">
@@ -8,5 +8,6 @@ import { Rss, ArrowUp } from 'lucide-react'
   <span>© {new Date().getFullYear()} {site.name} · {site.brand}</span>
   <a class="ml-auto" href={site.links.repository}>GitHub</a>
   <a href="/rss.xml"><Rss size={14} /> RSS</a>
+  <a href="/studio/" title="写作台" aria-label="打开云隙写作台"><KeyRound size={15} /></a>
   <a href="#top" aria-label="回到顶部"><ArrowUp size={18} /></a>
 </footer>

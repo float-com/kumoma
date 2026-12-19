@@ -1,17 +1,17 @@
 ---
-import { ArrowUpRight, Radio, Rss, TvMinimalPlay, FileText, GitBranch } from 'lucide-react'
+import { ArrowUpRight, Rss, TvMinimalPlay, FileText, GitBranch } from 'lucide-react'
 import BaseLayout from '../layouts/BaseLayout.astro'
 import HeroStage from '../components/bento/HeroStage.astro'
-import RustNodeCard from '../components/bento/RustNodeCard.astro'
+import ApiNodeCard from '../components/bento/ApiNodeCard.astro'
 import SupplyCard from '../components/bento/SupplyCard.astro'
 import CartridgeCard from '../components/bento/CartridgeCard.astro'
 import CredentialsCopy, { CopyValue } from '../components/works/CredentialsCopy'
 import CodeLabel from '../components/layout/CodeLabel.astro'
-import PostList from '../components/blog/PostList'
+import JournalList from '../components/blog/JournalList'
 import { fullstack } from '../config/projects'
 import { assets } from '../config/assets'
 import { site } from '../config/site'
-import { notes } from '../config/notes'
+import { LatestNote } from '../components/journal/NoteFeed'
 import { posts, postInfo } from '../lib/blog'
 const list = (await posts()).slice(0, 3).map(postInfo)
 const portals = [
@@ -26,7 +26,7 @@ const portals = [
   <div class="bento grid grid-cols-12">
     <HeroStage />
     <div class="side-stack">
-      <RustNodeCard />
+      <ApiNodeCard />
       <SupplyCard />
     </div>
     <CartridgeCard />
@@ -81,22 +81,10 @@ const portals = [
       <CodeLabel code="ACT.05 // JOURNAL" />
       <div class="section-head">
         <h2>博客档案柜</h2>
-        {
-          notes.length > 0 && (
-            <a class="latest-note" href="/notes/">
-              <>
-                <Radio size={16} />
-                <strong>最新碎碎念</strong>
-              </>
-              <time datetime={notes[0].date}>{notes[0].date.slice(5, 10).replace('-', '.')}</time>
-              <span>{notes[0].content}</span>
-              <ArrowUpRight size={15} />
-            </a>
-          )
-        }
+        <LatestNote client:visible />
         <a class="more" href="/blog/">全部文章<ArrowUpRight size={16} /></a>
       </div>
-      <PostList posts={list} />
+      <JournalList posts={list} client:visible />
     </section>
   </div>
 </BaseLayout>

@@ -6,8 +6,11 @@ import '../styles/home.css'
 import '../styles/library.css'
 import '../styles/blog.css'
 import '../styles/interaction.css'
+import '../styles/audio.css'
+import AudioCapsule from '../components/layout/AudioCapsule'
 import TopBar from '../components/layout/TopBar.astro'
 import AmbientParticles from '../components/layout/AmbientParticles.astro'
+import MarginHud from '../components/layout/MarginHud.astro'
 import Footer from '../components/layout/Footer.astro'
 import { site, character } from '../config/site'
 
@@ -15,6 +18,7 @@ interface Props {
   title?: string
   description?: string
   image?: string
+  noindex?: boolean
 }
 const { title, description = site.bio, image = character } = Astro.props
 const identity = `${site.name} · ${site.brand}`
@@ -54,6 +58,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site)
     </script>
     <ClientRouter />
     <title>{fullTitle}</title>
+    {Astro.props.noindex && <meta name="robots" content="noindex,nofollow" />}
     <meta name="application-name" content={identity} />
     <meta name="description" content={summary} />
     <meta property="og:site_name" content={identity} />
@@ -74,9 +79,11 @@ const canonical = new URL(Astro.url.pathname, Astro.site)
   <body>
     <a href="#main" class="skip">跳到正文</a>
     <TopBar />
+    <MarginHud />
     <AmbientParticles />
     <main class="wrap" id="main"><slot /></main>
     <Footer />
+    <AudioCapsule client:load transition:persist="player" />
     <FeedbackHud />
     <script>
       import '../lib/motion'

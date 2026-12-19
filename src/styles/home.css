@@ -84,6 +84,11 @@
   width: 0.71em;
   margin: 0.15em 0 0 0.25em;
 }
+[data-theme='dark'] .hero h1 img {
+  --seal-line: color-mix(in srgb, var(--accent-gold) 48%, var(--ivory));
+  filter: drop-shadow(0 0 0.45px var(--seal-line)) drop-shadow(0 0 0.55px var(--accent-gold))
+    drop-shadow(0 0 4px color-mix(in srgb, var(--accent-amber) 38%, transparent));
+}
 .slogan {
   font: 700 clamp(15px, 1.24vw, 17px)/1.75 var(--serif);
   letter-spacing: 0.02em;
@@ -144,6 +149,35 @@
   width: 100%;
   height: 100%;
 }
+.dialogue .portrait {
+  position: relative;
+  z-index: 1;
+  overflow: visible;
+}
+.dialogue .portrait img {
+  border-radius: inherit;
+}
+.words {
+  min-width: 0;
+}
+.dialogue-step {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+/* 让台词与按钮在语义上独立，同时保留整条对话的点击范围。 */
+.dialogue-step::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 9px;
+}
+.dialogue-step:focus-visible {
+  outline: none;
+}
+.dialogue-step:focus-visible::before {
+  outline: 2px solid var(--accent-amber);
+  outline-offset: 2px;
+}
 .words strong,
 .next {
   color: var(--tea);
@@ -158,18 +192,55 @@
   font: 500 11px var(--mono);
   color: var(--text-muted);
 }
-.words p {
+.type-line {
+  display: block;
+  white-space: pre-wrap;
   font-size: 14px;
   min-height: 1.65em;
 }
+.type-line > span {
+  display: inline-block;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dialogue[data-typing='true'] .type-line > span {
+    animation: letter-in 190ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+  .dialogue .portrait img {
+    animation: portrait-pulse 760ms ease-out;
+  }
+}
+@keyframes letter-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.28em) scale(0.91);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-0.035em) scale(1.015);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes portrait-pulse {
+  30% {
+    box-shadow:
+      0 0 0 3px var(--tint),
+      0 0 15px color-mix(in srgb, var(--accent-gold) 55%, transparent);
+  }
+  100% {
+    box-shadow:
+      0 0 0 7px transparent,
+      0 0 20px transparent;
+  }
+}
 .next {
-  margin-left: auto;
   font-size: 12px;
-  flex-shrink: 0;
   min-height: 38px;
   font-weight: 600;
+  transition: transform 0.2s;
 }
-.next:hover {
+.dialogue-step:hover .next {
   transform: translateX(3px);
 }
 .side-stack {
@@ -211,8 +282,21 @@
   font: 600 12px var(--mono);
   color: var(--step);
 }
+.node-metrics {
+  font: 600 11px/1.5 var(--mono);
+  color: var(--step);
+  margin-top: 8px;
+}
+.node .server-img {
+  width: 39%;
+  right: 0.5%;
+  bottom: 12%;
+}
+.node h2 {
+  font-size: clamp(19px, 1.55vw, 24px);
+}
 .node-stack {
-  margin-top: 16px;
+  margin-top: 11px;
   gap: 7px;
 }
 .node-stack span {
@@ -223,16 +307,20 @@
   padding: 4px 8px;
 }
 .node-stack span:first-child {
-  background: linear-gradient(115deg, var(--accent-gold), var(--bg-subtle), var(--accent-gold));
-  color: var(--text-primary);
+  background: linear-gradient(
+    115deg,
+    var(--accent-gold),
+    color-mix(in srgb, var(--accent-gold) 50%, var(--ivory)),
+    var(--accent-gold)
+  );
+  color: var(--deep);
   border-color: var(--accent-gold);
 }
 .now-list {
   display: grid;
   gap: 12px;
 }
-.now-list > div:not(.progress-track),
-.audio-capsule {
+.now-list > div:not(.progress-track) {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -240,16 +328,14 @@
   line-height: 1.4;
   min-height: 22px;
 }
-.now-list > div > svg,
-.audio-capsule > svg {
+.now-list > div > svg {
   width: 17px;
   height: 17px;
   color: var(--tea);
 }
 .now-list b,
 .game-meter,
-.stars,
-.audio-capsule button:first-of-type {
+.stars {
   margin-left: auto;
 }
 .now-list b,
@@ -296,56 +382,6 @@
   display: flex;
   gap: 3px;
   color: var(--accent-gold);
-}
-.audio-capsule {
-  border-top: 1px dashed var(--border-line);
-  padding-top: 11px;
-}
-.waveform {
-  display: inline-flex;
-  gap: 2px;
-  align-items: center;
-  color: var(--accent-amber);
-  height: 19px;
-}
-.waveform i {
-  width: 2px;
-  height: 100%;
-  border-radius: 2px;
-  transform: scaleY(var(--level, 0.14));
-  transition: transform 0.09s ease-out;
-  background: currentColor;
-}
-.audio-capsule[data-playing='false'] .waveform {
-  color: var(--text-muted);
-}
-.top-tools .audio-capsule {
-  border: none;
-  padding: 0;
-  gap: 0;
-}
-.top-tools .audio-capsule > :not(button:first-of-type) {
-  display: none;
-}
-.top-tools .audio-capsule .mini-button {
-  background: transparent;
-  color: var(--tea);
-  width: 33px;
-  height: 36px;
-}
-.top-tools .audio-capsule[data-playing='true'] .mini-button {
-  background: var(--tint);
-  border-radius: 6px;
-}
-.mini-button {
-  height: 28px;
-  width: 28px;
-  border-radius: 50%;
-  background: var(--bg-subtle);
-}
-.audio-capsule .mini-button:first-of-type {
-  background: var(--deep);
-  color: var(--ivory);
 }
 .game,
 .archive {
@@ -394,6 +430,28 @@
   height: 10px;
   background: repeating-linear-gradient(-60deg, var(--accent-gold) 0 5px, transparent 5px 9px);
   clip-path: polygon(63% 0, 100% 0, 90% 100%, 54% 100%);
+}
+[data-theme='dark'] .cartridge {
+  --rim: color-mix(in srgb, var(--accent-gold) 32%, var(--shell));
+  background: linear-gradient(var(--rim), var(--shell) 5px, var(--shell) 95%, var(--deep));
+  box-shadow:
+    inset 0 1px color-mix(in srgb, var(--ivory) 26%, var(--shell)),
+    inset 0 -4px var(--deep),
+    inset 0 0 0 1px var(--rim),
+    0 5px 12px var(--shade);
+}
+[data-theme='dark'] .grip i {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--deep) 0 3px,
+    var(--shell) 3px 4px,
+    var(--rim) 4px 5px,
+    color-mix(in srgb, var(--shell) 89%, var(--ivory)) 5px 8px,
+    var(--shell) 8px 9px
+  );
+  box-shadow:
+    inset 0 2px 3px var(--deep),
+    0 1px var(--rim);
 }
 .cart-content {
   display: grid;
@@ -716,10 +774,10 @@
     gap: 9px;
   }
   .words strong,
-  .words p {
+  .type-line {
     font-size: 12px;
   }
-  .words p {
+  .type-line {
     min-height: 3.3em;
   }
   .next span {
@@ -844,6 +902,16 @@
   }
   .game-info {
     padding-inline: 13px;
+  }
+  .game-info > h2 {
+    font-size: clamp(22px, 6.7vw, 26px);
+    gap: 9px;
+    padding-right: 12px;
+  }
+  .game-info > h2 span {
+    font-size: 12px;
+    padding-left: 8px;
+    white-space: nowrap;
   }
   .game-info .btn {
     font-size: 12px;

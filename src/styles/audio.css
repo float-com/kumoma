@@ -1,0 +1,316 @@
+/* 全站仅保留一枚播放器，唱片本身就是可折叠开关。 */
+.audio-capsule {
+  position: fixed;
+  right: max(20px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  z-index: 12;
+  width: min(358px, calc(100vw - 24px));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px 9px 10px;
+  background: linear-gradient(115deg, var(--tint), color-mix(in srgb, var(--bg-surface) 97%, transparent));
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--rule);
+  border-radius: 38px 12px 12px 38px;
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ivory) 16%, transparent),
+    0 7px 30px var(--shade),
+    0 2px 7px var(--shade);
+  line-height: 1.35;
+}
+.audio-capsule[data-playing='true'] {
+  border-color: color-mix(in srgb, var(--accent-gold) 68%, var(--rule));
+}
+.audio-capsule[data-compact='true'] {
+  border-radius: 50%;
+  width: auto;
+  padding: 7px;
+}
+.audio-capsule[data-compact='true'] > :not(.record-button) {
+  display: none;
+}
+.record-button {
+  position: relative;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+.record-button svg {
+  position: absolute;
+  bottom: -3px;
+  right: -3px;
+  color: var(--deep);
+  background: var(--accent-gold);
+  border-radius: 50%;
+  width: 15px;
+  height: 15px;
+}
+[data-compact='true'] .record-button svg {
+  transform: rotate(180deg);
+}
+.audio-capsule[data-playing='true'] .record-button {
+  animation: record-glow 3.5s ease-in-out infinite alternate;
+}
+@keyframes record-glow {
+  to {
+    box-shadow: 0 0 17px color-mix(in srgb, var(--accent-gold) 55%, transparent);
+  }
+}
+.supply-track {
+  border-top: 1px dashed var(--border-line);
+  padding-top: 13px;
+}
+.supply-track > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font: 600 11px var(--mono);
+  color: var(--step);
+}
+.supply-track i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+.supply-track b,
+body:has(.audio-capsule[data-playing='true']) .supply-track small {
+  display: none;
+}
+body:has(.audio-capsule[data-playing='true']) .supply-track b {
+  display: inline;
+  color: var(--tea);
+}
+body:has(.audio-capsule[data-playing='true']) .supply-track i {
+  background: var(--accent-sage);
+}
+.record {
+  display: block;
+  flex: none;
+  width: 42px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid var(--accent-gold);
+  box-shadow:
+    inset 0 0 0 2px var(--deep),
+    0 2px 4px var(--shade);
+  background:
+    radial-gradient(
+      circle,
+      var(--ivory) 0 5%,
+      var(--deep) 6% 11%,
+      var(--accent-gold) 12% 27%,
+      var(--copper) 28% 32%,
+      transparent 33%
+    ),
+    repeating-radial-gradient(
+      circle,
+      transparent 0 2px,
+      color-mix(in srgb, var(--accent-gold) 26%, transparent) 2px 3px
+    ),
+    conic-gradient(
+      from 12deg,
+      var(--deep),
+      var(--copper) 11%,
+      var(--accent-gold) 15%,
+      var(--deep) 27% 49%,
+      var(--accent-gold) 63%,
+      var(--copper) 67%,
+      var(--deep) 76%
+    );
+  animation: vinyl-spin 7s linear infinite paused;
+}
+@keyframes vinyl-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.audio-capsule[data-playing='true'] .record,
+.music-shortcut .record {
+  animation-play-state: running;
+  box-shadow:
+    inset 0 0 0 2px var(--deep),
+    0 0 0 3px var(--tint),
+    0 0 12px color-mix(in srgb, var(--accent-gold) 46%, transparent);
+}
+.audio-capsule .track {
+  display: grid;
+  gap: 2px;
+  color: var(--text-primary);
+  font: 700 14px/1.35 var(--serif);
+  min-width: 0;
+  flex: 1;
+}
+.track span,
+.track small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.track small {
+  font: 500 11px/1.4 var(--sans);
+  color: var(--step);
+}
+.waveform {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--accent-amber);
+  height: 19px;
+}
+.waveform i {
+  width: 2px;
+  height: 100%;
+  border-radius: 2px;
+  transform: scaleY(var(--level, 0.14));
+  transition: transform 0.09s ease-out;
+  background: currentColor;
+}
+.audio-capsule[data-playing='false'] .waveform {
+  color: var(--text-muted);
+}
+.music-switch,
+.music-shortcut {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  gap: 6px;
+  padding: 0 13px;
+  min-height: 38px;
+  font: 700 13px/1 var(--sans);
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+  color: var(--ivory);
+  background: var(--deep);
+}
+.music-switch {
+  margin-left: auto;
+  box-shadow: inset 0 -2px color-mix(in srgb, var(--accent-gold) 42%, transparent);
+}
+.music-switch svg,
+.music-shortcut svg {
+  color: var(--accent-gold);
+}
+[data-theme='dark'] .music-switch,
+[data-theme='dark'] .music-shortcut {
+  background: var(--bg-subtle);
+  color: var(--accent-gold);
+}
+.audio-capsule[data-playing='true'] .music-switch {
+  color: var(--deep);
+  background: linear-gradient(
+    115deg,
+    color-mix(in srgb, var(--accent-gold) 65%, var(--ivory)),
+    var(--accent-gold)
+  );
+  box-shadow: inset 0 -2px color-mix(in srgb, var(--copper) 55%, transparent);
+}
+.audio-capsule[data-playing='true'] .music-switch svg {
+  color: inherit;
+}
+.music-switch:hover,
+.music-shortcut:hover {
+  filter: brightness(1.09);
+}
+.music-switch:active,
+.music-shortcut:active {
+  transform: translateY(1px);
+}
+.music-switch.cut:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent-vermilion);
+}
+.audio-capsule .chime {
+  width: 34px;
+  height: 36px;
+  border: 1px solid var(--rule);
+  background: var(--bg-surface);
+  color: var(--step);
+}
+.audio-capsule .chime:hover,
+.audio-capsule .chime[aria-pressed='true'] {
+  color: var(--tea);
+  background: var(--tint);
+  border-color: var(--accent-gold);
+}
+.modal-music:empty {
+  display: none;
+}
+.music-shortcut {
+  border-radius: 50px;
+  height: 44px;
+  padding: 0 15px 0 7px;
+  gap: 10px;
+  border: 1px solid var(--accent-gold);
+  box-shadow: 0 4px 16px var(--shade);
+}
+.modal-music {
+  margin-left: auto;
+  flex: none;
+}
+.modal-music .music-shortcut {
+  height: 34px;
+  min-height: 34px;
+  padding-inline: 10px;
+  gap: 6px;
+  font-size: 12px;
+}
+.modal-music .record {
+  display: none;
+}
+.modal-title h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+#feedback-hud {
+  bottom: calc(max(18px, env(safe-area-inset-bottom)) + 76px);
+}
+.footer {
+  padding-bottom: calc(max(18px, env(safe-area-inset-bottom)) + 80px);
+  flex-wrap: wrap;
+}
+html {
+  scroll-padding-bottom: 94px;
+}
+@media (max-width: 530px) {
+  .audio-capsule {
+    width: auto;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    right: max(12px, env(safe-area-inset-right));
+    gap: 8px;
+    padding: 7px 9px;
+  }
+  .audio-capsule .record {
+    width: 36px;
+  }
+  .audio-capsule .music-switch {
+    padding-inline: 10px;
+    font-size: 12px;
+  }
+  .audio-capsule .track {
+    display: none;
+  }
+  .audio-capsule .waveform {
+    gap: 1px;
+  }
+  .brand span {
+    display: none;
+  }
+  .music-shortcut svg {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  .audio-capsule {
+    gap: 6px;
+  }
+  .audio-capsule .music-switch {
+    padding-inline: 8px;
+    gap: 3px;
+  }
+  .footer {
+    gap: 7px;
+  }
+}

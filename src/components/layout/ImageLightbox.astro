@@ -1,33 +1,46 @@
 <dialog class="modal photo-modal" id="photo-modal" aria-label="放大图片">
   <form method="dialog">
-    <button class="icon-button" aria-label="关闭图片">×</button>
+    <div class="photo-tools">
+      <div class="modal-music"></div>
+      <button class="icon-button" aria-label="关闭图片">×</button>
+    </div>
     <p></p>
   </form>
 </dialog>
 <script>
   import { onPage } from '../../lib/page'
-  onPage(() => {
+  onPage((signal) => {
     const dialog = document.querySelector<HTMLDialogElement>('#photo-modal')
     if (!dialog || dialog.dataset.ready) return
     dialog.dataset.ready = 'true'
+    const syncMusic = () => document.dispatchEvent(new Event('kumoma:dialog'))
+    dialog.addEventListener('close', syncMusic)
     const preview = new Image()
     preview.className = 'light-image'
     document.querySelectorAll<HTMLImageElement>('[data-zoom] img').forEach((img) => {
+      if (img.closest('button, a')) return
       const button = document.createElement('button')
       button.className = 'zoom-button'
       button.ariaLabel = '放大图片 ' + img.alt
-      const link = img.closest('a')
-      if (link) return
       img.replaceWith(button)
       button.append(img)
-      button.addEventListener('click', () => {
-        preview.src = img.currentSrc || img.src
-        preview.alt = img.alt
-        dialog.querySelector('p')!.before(preview)
-        dialog.querySelector('p')!.textContent = img.alt
-        dialog.showModal()
-      })
     })
+    document.addEventListener(
+      'click',
+      (e) => {
+        if (!(e.target instanceof Element)) return
+        const img = e.target.closest('[data-zoom] .zoom-button')?.querySelector('img')
+        if (img instanceof HTMLImageElement) {
+          preview.src = img.currentSrc || img.src
+          preview.alt = img.alt
+          dialog.querySelector('p')!.before(preview)
+          dialog.querySelector('p')!.textContent = img.alt
+          dialog.showModal()
+          syncMusic()
+        }
+      },
+      { signal },
+    )
     dialog.addEventListener('click', (e) => {
       if (e.target === dialog) dialog.close()
     })

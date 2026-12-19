@@ -9,6 +9,13 @@
       </svg>
     ))
   }
+  {
+    Array.from({ length: 16 }, (_, i) => (
+      <i
+        style={`left:${(i * 27 + 7) % 99}%;bottom:${((i * 19) % 110) - 8}%;animation-delay:-${i * 2.71}s;animation-duration:${17 + (i % 6) * 2.2}s`}
+      />
+    ))
+  }
 </div>
 <style>
   .particles {
@@ -23,7 +30,35 @@
     position: absolute;
     top: -24px;
     animation: drift linear infinite;
-    opacity: 0.48;
+    opacity: 0.31;
+  }
+  i {
+    position: absolute;
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: currentColor;
+    box-shadow: 0 0 8px 2px currentColor;
+    opacity: 0.22;
+    animation: float-light ease-in-out infinite alternate;
+  }
+  i:nth-of-type(3n) {
+    width: 2px;
+    height: 2px;
+    filter: blur(1px);
+  }
+  @keyframes float-light {
+    0% {
+      opacity: 0.06;
+      transform: translate(-10px, 8vh);
+    }
+    55% {
+      opacity: 0.28;
+    }
+    100% {
+      opacity: 0.12;
+      transform: translate(42px, -18vh);
+    }
   }
   @keyframes drift {
     35% {

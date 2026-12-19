@@ -1,6 +1,5 @@
 ---
 import { Menu, X } from 'lucide-react'
-import AudioCapsule from './AudioCapsule'
 import { navigation, site } from '../../config/site'
 import { assets } from '../../config/assets'
 import { posts, postInfo } from '../../lib/blog'
@@ -49,7 +48,6 @@ const current = Astro.url.pathname.split('/')[1]
     </nav>
     <div class="top-tools">
       <NodeStatus />
-      {current && <AudioCapsule client:load transition:persist="player" />}
       <SearchModal client:load entries={entries} transition:persist="search" />
       <Preferences client:load transition:persist="preferences" />
       <button

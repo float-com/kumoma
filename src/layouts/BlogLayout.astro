@@ -6,6 +6,7 @@ import BaseLayout from './BaseLayout.astro'
 import { postInfo } from '../lib/blog'
 import TocSidebar from '../components/blog/TocSidebar.astro'
 import ReadingProgress from '../components/blog/ReadingProgress.astro'
+import Conversation from '../components/blog/Conversation'
 import GiscusBox from '../components/blog/GiscusBox.astro'
 import CodeCopyEnhancer from '../components/blog/CodeCopyEnhancer.astro'
 import ImageLightbox from '../components/layout/ImageLightbox.astro'
@@ -80,6 +81,7 @@ const { originalUrl, migratedFrom, cover, updatedDate } = post.data
           }
         </div>
       </nav>
+      <Conversation client:visible slug={post.id} />
       <GiscusBox />
     </article>
     <TocSidebar headings={headings} />

@@ -1,0 +1,257 @@
+---
+import { site } from '../../config/site'
+---
+
+<div class="star-field" aria-hidden="true">
+  {
+    [0, 1].map((edge) => (
+      <svg class={edge ? 'south' : 'north'} viewBox="-210 -210 420 420" fill="none" stroke="currentColor">
+        <circle r="200" stroke-dasharray="114 8 18 6 2 6" />
+        <circle r="191" stroke-width="8" stroke-dasharray="0.8 4.2" />
+        <>
+          <circle r="182" />
+          <circle r="148" stroke-dasharray="5 8" />
+        </>
+        <circle r="105" stroke-width=".7" />
+        {Array.from({ length: 24 }, (_, i) => (
+          <path
+            transform={`rotate(${i * 15})`}
+            d={i % 3 === 0 ? 'M0 -204V-145 M-5 -172H5' : 'M0 -198V-178'}
+          />
+        ))}
+        <path d="M0-160V160 M-160 0H160 M-122-122L122 122 M122-122L-122 122" stroke-width=".7" />
+        <path d="M0 -70 9 -10 70 0 9 10 0 70 -9 10 -70 0 -9 -10Z" />
+        <circle cx="0" cy="-148" r="5" fill="currentColor" />
+        <circle cx="105" cy="0" r="3" fill="currentColor" />
+        <circle cx="-74" cy="74" r="6" />
+      </svg>
+    ))
+  }
+</div>
+
+<div class="margin-hud" aria-hidden="true">
+  <div class="ruler">
+    <span>00</span><b class="act-code">ACT.01 // PROFILE</b>
+    <i class="ruler-cursor"></i>
+    <span>100</span>
+  </div>
+  <div class="axis">
+    <i></i>
+    <span>{site.brand} · <b lang="ja">{site.subtitle}</b> // ATELIER</span>
+    <i></i>
+  </div>
+</div>
+
+<style>
+  .star-field,
+  .margin-hud {
+    display: none;
+    pointer-events: none;
+    user-select: none;
+  }
+  @media (min-width: 1480px) {
+    .star-field {
+      position: fixed;
+      inset: 0;
+      overflow: hidden;
+      display: block;
+      color: var(--step);
+      z-index: -1;
+      background:
+        linear-gradient(22deg, transparent 20%, var(--light-ray) 24%, transparent 35%),
+        linear-gradient(
+          22deg,
+          transparent 62%,
+          var(--light-ray) 66%,
+          transparent 72%,
+          var(--light-ray) 79%,
+          transparent 86%
+        );
+      --light-ray: color-mix(in srgb, var(--accent-gold) 4%, transparent);
+    }
+    .star-field svg {
+      position: absolute;
+      width: clamp(340px, 28vw, 610px);
+      opacity: 0.12;
+      animation: orbit 45s linear infinite;
+    }
+    .north {
+      right: -11vw;
+      top: 4vh;
+    }
+    .south {
+      left: -12vw;
+      bottom: -8vh;
+      animation-direction: reverse !important;
+    }
+    @keyframes orbit {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+    .act-code {
+      position: absolute;
+      inset: 50% auto auto 16px;
+      transform: translateY(-50%);
+      writing-mode: vertical-rl;
+      white-space: nowrap;
+      font-size: 9px;
+      opacity: 0.36;
+      color: var(--text-primary);
+    }
+    .margin-hud {
+      position: fixed;
+      display: flex;
+      justify-content: space-between;
+      inset-inline: calc((100% - var(--width)) / 4 - 10px);
+      inset-block: max(125px, 17vh) max(100px, 13vh);
+      color: var(--step);
+      font: 600 10px/1 var(--mono);
+      letter-spacing: 0.12em;
+    }
+    .ruler {
+      position: relative;
+      width: 20px;
+    }
+    .ruler::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      opacity: 0.26;
+      border-left: 1px solid;
+      background:
+        repeating-linear-gradient(currentColor 0 1px, transparent 1px 10px) 0 0 / 5px 100%,
+        repeating-linear-gradient(currentColor 0 1px, transparent 1px 50px) 0 0 / 11px 100%,
+        repeating-linear-gradient(currentColor 0 1px, transparent 1px 100px) 0 0 / 18px 100%;
+      background-repeat: no-repeat;
+    }
+    .ruler span {
+      position: absolute;
+      left: -3px;
+      opacity: 0.34;
+      font-size: 9px;
+    }
+    .ruler span:first-child {
+      bottom: calc(100% + 12px);
+    }
+    .ruler span:last-child {
+      top: calc(100% + 12px);
+    }
+    .ruler-cursor {
+      position: absolute;
+      inset: 0;
+      filter: drop-shadow(0 0 4px var(--accent-gold));
+      transform: translateY(var(--read, 0%));
+      transition: transform 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .ruler-cursor::before {
+      content: '';
+      position: absolute;
+      left: -4px;
+      top: -4px;
+      width: 24px;
+      height: 9px;
+      opacity: 0.36;
+      background: var(--tea);
+      clip-path: polygon(0 44%, 72% 44%, 72% 0, 100% 50%, 72% 100%, 72% 56%, 0 56%);
+    }
+    .axis {
+      display: flex;
+      align-items: center;
+      flex-direction: column;
+      width: 20px;
+      gap: 22px;
+      letter-spacing: 0.24em;
+    }
+    .axis i {
+      position: relative;
+      width: 1px;
+      flex: 1;
+      background: currentColor;
+      opacity: 0.23;
+    }
+    .axis i::before,
+    .axis i::after {
+      content: '';
+      position: absolute;
+      inset: 4px auto auto -5px;
+      width: 11px;
+      height: 1px;
+      background: currentColor;
+    }
+    .axis i::after {
+      top: auto;
+      bottom: 4px;
+    }
+    .axis span {
+      writing-mode: vertical-rl;
+      white-space: nowrap;
+      opacity: 0.36;
+    }
+    .axis b {
+      font: 600 12px/1 var(--serif);
+    }
+  }
+  @media (max-height: 440px) {
+    .margin-hud {
+      inset-block: 110px 48px;
+    }
+    .act-code,
+    .axis span {
+      display: none;
+    }
+  }
+</style>
+
+<script>
+  import { onPage } from '../../lib/page'
+
+  onPage((signal) => {
+    const cursor = document.querySelector<HTMLElement>('.ruler-cursor')!
+    const wide = matchMedia('(min-width: 1480px)')
+    const label = document.querySelector<HTMLElement>('.act-code')!
+    const codes: Record<string, string> = {
+      works: 'ACT.03 // WORKS',
+      assets: 'ACT.04 // ASSETS',
+      blog: 'ACT.05 // JOURNAL',
+      notes: 'LOG.01 // NOTES',
+      guestbook: 'POST.01 // GUESTBOOK',
+      about: 'ACT.01 // PROFILE',
+      studio: 'SYS.02 // STUDIO',
+    }
+    const sections = [
+      ['.hero', 'ACT.01 // PROFILE'],
+      ['.game', 'ACT.03 // WORKS'],
+      ['.vault', 'ACT.04 // ASSETS'],
+      ['.archive', 'ACT.05 // JOURNAL'],
+    ]
+      .map(([selector, text]) => ({ node: document.querySelector('.bento ' + selector), text }))
+      .filter((x) => x.node)
+    const pageCode = codes[location.pathname.split('/')[1]] || 'ACT.01 // PROFILE'
+    const resize = new ResizeObserver(update)
+    function update() {
+      const distance = document.documentElement.scrollHeight - innerHeight
+      const fraction = distance > 0 ? Math.max(0, Math.min(1, scrollY / distance)) : 0
+      const selected = sections
+        .filter(({ node }) => node!.getBoundingClientRect().top <= innerHeight * 0.52)
+        .at(-1)
+      const code = fraction > 0.98 && sections.length ? sections.at(-1)!.text : (selected?.text ?? pageCode)
+      if (label.textContent !== code) label.textContent = code
+      cursor.style.setProperty('--read', (fraction * 100).toFixed(2) + '%')
+    }
+    function sync() {
+      window.removeEventListener('scroll', update)
+      window.removeEventListener('resize', update)
+      resize.disconnect()
+      if (wide.matches && !signal.aborted) {
+        resize.observe(document.body)
+        window.addEventListener('scroll', update, { passive: true })
+        window.addEventListener('resize', update)
+        update()
+      } else cursor.style.removeProperty('--read')
+    }
+    sync()
+    wide.addEventListener('change', sync, { signal })
+    signal.addEventListener('abort', sync)
+  })
+</script>

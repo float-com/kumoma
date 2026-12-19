@@ -2,6 +2,7 @@
 @import '@fontsource-variable/jetbrains-mono';
 @import '@fontsource/barlow-condensed/latin-700.css';
 @import '@fontsource-variable/noto-serif-sc';
+@source not '../../backend';
 
 :root {
   --bg-canvas: #faf4e8;
@@ -29,11 +30,14 @@
   --sans: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', system-ui, sans-serif;
   --gap: 20px;
   --pad: 26px;
-  --width: 1240px;
+  --width: 1380px;
+  --reading-width: 1240px;
+  --skylight: color-mix(in srgb, var(--accent-gold) 15%, transparent);
   --tint: color-mix(in srgb, var(--accent-amber) 8%, var(--bg-surface));
   --rule: color-mix(in srgb, var(--border-line), var(--text-muted) 18%);
 }
-[data-theme='dark'] {
+[data-theme='dark'],
+[data-preset='night'] {
   color-scheme: dark;
   --bg-canvas: #1a1512;
   --bg-surface: #241d18;
@@ -51,6 +55,7 @@
   --step: #c3af9e;
   --shade: #08040155;
   --shell: #634a38;
+  --skylight: color-mix(in srgb, var(--accent-amber) 10%, transparent);
   --tint: color-mix(in srgb, var(--accent-amber) 11%, var(--bg-surface));
   --rule: color-mix(in srgb, var(--border-line), var(--text-muted) 24%);
 }
@@ -83,6 +88,17 @@ body {
   background-size: 24px 24px;
   display: flex;
   flex-direction: column;
+}
+/* 让环境光停留在窗边，长文滚动时仍保留纸张本身的颜色。 */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 68% 76% at 50% 0, var(--skylight), transparent 94%),
+    radial-gradient(ellipse 72% 82% at center, transparent 53%, var(--shade));
 }
 ::selection {
   background: var(--accent-gold);
@@ -148,6 +164,9 @@ img {
 main.wrap {
   margin-block: 30px 44px;
   flex: 1;
+}
+main.wrap:has(> .article-grid, > .detail, .online-reader) {
+  max-width: var(--reading-width);
 }
 .skip {
   position: fixed;
@@ -390,9 +409,8 @@ pre {
   background: var(--accent-gold);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-gold) 16%, transparent);
 }
-.status.online,
-.status.online i {
-  color: var(--accent-sage);
+.status.online {
+  color: color-mix(in srgb, var(--accent-sage) 75%, var(--text-primary));
 }
 .status.online i {
   background: var(--accent-sage);
@@ -402,8 +420,16 @@ pre {
   position: sticky;
   top: 0;
   z-index: 10;
-  background: color-mix(in srgb, var(--bg-surface) 95%, transparent);
   border-bottom: 1px solid var(--border-line);
+}
+/* 模糊层独立绘制，悬浮音乐开关仍能以视口为定位基准。 */
+.topbar::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--bg-surface) 95%, transparent);
   backdrop-filter: blur(14px);
 }
 .top-inner,
@@ -646,10 +672,16 @@ html:has(dialog[open]) {
   text-align: center;
   padding: 15px;
 }
-.photo-modal button {
+.photo-tools {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.photo-tools .icon-button {
   font-size: 23px;
   display: flex;
-  margin-left: auto;
 }
 .photo-modal p {
   font-size: 13px;
@@ -851,6 +883,13 @@ html:has(dialog[open]) {
   }
   .modal-title h2 {
     font-size: 16px;
+    text-wrap: balance;
+  }
+}
+@media (max-width: 350px) {
+  .controls {
+    gap: 5px;
+    padding-inline: 7px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

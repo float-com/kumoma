@@ -1,31 +1,155 @@
 import { useEffect, useRef, useState } from 'react'
-import { Music2, Pause, Play, Volume2, VolumeX } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { Bell, BellRing, Pause, Play, ChevronsRight } from 'lucide-react'
 import { site } from '../../config/site'
 import { notify } from '../../lib/feedback'
 
-// 这个 island 在首页补给站与内页顶栏之间移动。音频和频谱分析器始终只有一份。
+const offKey = 'kumoma-music-off'
+const volume = 0.45
+const fadeTime = 800
+
+function rememberOff(off: boolean) {
+  try {
+    if (off) sessionStorage.setItem(offKey, '1')
+    else sessionStorage.removeItem(offKey)
+  } catch {
+    // 禁用存储的浏览器仍可在站内跳转时保留播放器状态。
+  }
+}
+
+// 原生 dialog 会让页面上其他控件失去交互能力。开关随弹窗移动，音源仍留在原处。
+function useShortcut(playing: boolean) {
+  const [dock, setDock] = useState<HTMLElement | null>(null)
+  useEffect(() => {
+    if (!playing) return
+    const place = () => setDock(document.querySelector<HTMLElement>('dialog[open] .modal-music'))
+    place()
+    document.addEventListener('kumoma:dialog', place)
+    document.addEventListener('astro:after-swap', place)
+    return () => {
+      document.removeEventListener('kumoma:dialog', place)
+      document.removeEventListener('astro:after-swap', place)
+    }
+  }, [playing])
+  return playing ? dock : null
+}
+
+// 首页和内页共用这一个持久化的播放器、音源与频谱分析器。
 export default function AudioCapsule() {
   const audio = useRef<HTMLAudioElement>(null)
+  const [compact, setCompact] = useState(false)
   const synth = useRef<AudioContext | null>(null)
   const analyser = useRef<AnalyserNode | null>(null)
+  const gain = useRef<GainNode | null>(null)
   const bars = useRef<HTMLSpanElement>(null)
+  const firstGesture = useRef<AbortController | null>(null)
+  const fade = useRef(0)
   const [playing, setPlaying] = useState(false)
   const [sound, setSound] = useState(false)
   const [muted, setMuted] = useState(false)
+  const [waiting, setWaiting] = useState(true)
+  const dock = useShortcut(playing)
 
   function getContext() {
     if (!window.AudioContext) return null
-    const context = (synth.current ??= new AudioContext())
-    if (context.state === 'suspended') void context.resume()
-    return context
+    try {
+      const context = (synth.current ??= new AudioContext())
+      if (context.state === 'suspended') void context.resume().catch(() => {})
+      return context
+    } catch {
+      return null
+    }
   }
 
-  useEffect(
-    () => () => {
+  function prepareMeter(el: HTMLAudioElement) {
+    // 未开放跨域访问的远程音源保持原生播放。
+    if (new URL(el.src).origin !== location.origin) return
+    const ctx = getContext()
+    if (!ctx || analyser.current) return
+    const meter = ctx.createAnalyser()
+    meter.fftSize = 1024
+    meter.smoothingTimeConstant = 0.68
+    const output = ctx.createGain()
+    ctx.createMediaElementSource(el).connect(meter).connect(output).connect(ctx.destination)
+    gain.current = output
+    analyser.current = meter
+  }
+
+  async function start(automatic: boolean) {
+    firstGesture.current?.abort()
+    setWaiting(false)
+    const el = audio.current!
+    cancelAnimationFrame(fade.current)
+    try {
+      prepareMeter(el)
+      el.volume = 0
+      // 部分移动浏览器锁定了媒体元素音量，此时用同一音频图的增益节点淡入。
+      const output = el.volume > 0 ? gain.current : null
+      if (output) {
+        output.gain.cancelScheduledValues(output.context.currentTime)
+        output.gain.value = 0
+      }
+      await el.play()
+      if (el.paused || !el.isConnected) return
+      if (!automatic) rememberOff(false)
+      if (output) {
+        const now = output.context.currentTime
+        output.gain.setValueAtTime(0, now)
+        output.gain.linearRampToValueAtTime(volume, now + fadeTime / 1000)
+        return
+      }
+      const begin = performance.now()
+      function ramp(now: number) {
+        if (el.paused) return
+        const t = Math.max(0, Math.min(1, (now - begin) / fadeTime))
+        el.volume = volume * t * t * (3 - 2 * t)
+        if (t < 1) fade.current = requestAnimationFrame(ramp)
+      }
+      fade.current = requestAnimationFrame(ramp)
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return
+      setPlaying(false)
+      if (automatic && error instanceof DOMException && error.name === 'NotAllowedError') return
+      notify('音频暂时不可用', 'warning', '请检查音源后再试。')
+    }
+  }
+
+  function stop() {
+    firstGesture.current?.abort()
+    cancelAnimationFrame(fade.current)
+    audio.current?.pause()
+    setPlaying(false)
+    setWaiting(false)
+    rememberOff(true)
+  }
+
+  useEffect(() => {
+    const first = new AbortController()
+    firstGesture.current = first
+    try {
+      if (sessionStorage.getItem(offKey) === '1') {
+        first.abort()
+        setWaiting(false)
+      }
+    } catch {
+      // 本次访问中仍可随时关闭。
+    }
+    function activate(event: PointerEvent | KeyboardEvent) {
+      if (event.target instanceof Element && event.target.closest('[data-music-control]')) return
+      if (event instanceof PointerEvent && (event.button !== 0 || !event.isPrimary)) return
+      if (event instanceof KeyboardEvent && (event.repeat || event.isComposing)) return
+      void start(true)
+    }
+    const options = { capture: true, passive: true, signal: first.signal }
+    document.addEventListener('pointerdown', activate, options)
+    document.addEventListener('keydown', activate, options)
+    return () => {
+      first.abort()
+      cancelAnimationFrame(fade.current)
       void synth.current?.close()
-    },
-    [],
-  )
+    }
+  }, [])
+
   useEffect(() => {
     if (!sound) return
     function chime(e: MouseEvent) {
@@ -81,32 +205,32 @@ export default function AudioCapsule() {
     }
   }, [playing, muted])
 
-  async function toggle() {
-    const el = audio.current!
-    if (!el.paused) return el.pause()
-    el.volume = 0.45
-    try {
-      // 外部音源若未开放跨域读取，保持原生播放。
-      if (!analyser.current && new URL(el.src).origin === location.origin) {
-        const ctx = getContext()
-        if (ctx) {
-          const meter = ctx.createAnalyser()
-          meter.fftSize = 1024
-          meter.smoothingTimeConstant = 0.68
-          ctx.createMediaElementSource(el).connect(meter).connect(ctx.destination)
-          analyser.current = meter
-        }
-      }
-      await el.play()
-    } catch {
-      notify('音频暂时不可用', 'warning', '请检查音源后再试。')
-    }
-  }
-  const label = playing ? '暂停音乐' : '播放音乐'
+  const label = playing ? '关闭音乐' : '开启音乐'
+  const hint = waiting ? '点击任意处播放' : playing ? '正在播放' : '音乐已关闭'
   return (
-    <div className="audio-capsule" data-playing={playing && !muted}>
-      <Music2 size={16} />
-      <span className="track">{site.now.bgm}</span>
+    <div
+      className="audio-capsule"
+      data-music-control=""
+      data-playing={playing && !muted}
+      data-compact={compact}
+      role="group"
+      aria-label="背景音乐"
+    >
+      <button
+        className="record-button"
+        type="button"
+        aria-label={compact ? '展开音乐控制' : '收起音乐控制'}
+        aria-expanded={!compact}
+        onClick={() => setCompact(!compact)}
+        title={compact ? '展开音乐控制 · ' + hint : '收起音乐控制'}
+      >
+        <span className="record" aria-hidden="true" />
+        <ChevronsRight size={12} aria-hidden="true" />
+      </button>
+      <div className="track">
+        <span>{site.now.bgm}</span>
+        <small>{hint}</small>
+      </div>
       <span className="waveform" ref={bars} aria-hidden="true">
         {Array.from({ length: 7 }, (_, i) => (
           <i key={i} />
@@ -122,25 +246,44 @@ export default function AudioCapsule() {
         onVolumeChange={(e) => setMuted(e.currentTarget.muted || e.currentTarget.volume === 0)}
       />
       <button
-        className="mini-button"
-        onClick={toggle}
-        aria-pressed={playing}
+        type="button"
+        className="music-switch cut"
+        onClick={() => (audio.current?.paused ? void start(false) : stop())}
         aria-label={label}
         title={label + ' · ' + site.now.bgm}
       >
-        {playing ? <Pause size={14} fill="currentColor" /> : <Play size={14} fill="currentColor" />}
+        {playing ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" />}
+        <span>{label}</span>
       </button>
       <button
-        className="mini-button"
+        type="button"
+        className="mini-button chime"
         aria-pressed={sound}
-        title="按键音效"
+        title={(sound ? '关闭' : '开启') + '按键音效'}
         aria-label="按键音效"
         onClick={() => {
           if (getContext()) setSound(!sound)
+          else notify('当前浏览器不支持按键音效', 'warning')
         }}
       >
-        {sound ? <Volume2 size={16} /> : <VolumeX size={16} />}
+        {sound ? <BellRing size={16} /> : <Bell size={16} />}
       </button>
+      {dock &&
+        createPortal(
+          <button
+            type="button"
+            className="music-shortcut"
+            data-music-control=""
+            onClick={stop}
+            aria-label="快捷关闭音乐"
+            title="关闭音乐"
+          >
+            <span className="record" aria-hidden="true" />
+            <span>关闭音乐</span>
+            <Pause size={12} fill="currentColor" />
+          </button>,
+          dock,
+        )}
     </div>
   )
 }

@@ -1,8 +1,7 @@
 ---
-import { Code2, Gamepad2, TvMinimal, Star } from 'lucide-react'
+import { Code2, Disc3, Gamepad2, TvMinimal, Star } from 'lucide-react'
 import { site } from '../../config/site'
 import CodeLabel from '../layout/CodeLabel.astro'
-import AudioCapsule from '../layout/AudioCapsule'
 const { now } = site
 ---
 
@@ -22,6 +21,8 @@ const { now } = site
         >{Array.from({ length: now.stars }, () => <Star size={14} fill="currentColor" />)}</span
       >
     </div>
-    <AudioCapsule client:load transition:persist="player" />
+    <div class="supply-track">
+      <Disc3 />{now.bgm}<span><i></i> BGM <b>播放中</b><small>待机</small></span>
+    </div>
   </div>
 </section>
