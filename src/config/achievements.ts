@@ -9,6 +9,12 @@ export const achievements = [
     detail: '收到了来自远方的信号。',
   },
   { id: 'light', name: '光影拾遗', hint: '试玩游戏，或点开一张素材大图。', detail: '收藏了一片光影。' },
+  {
+    id: 'knock',
+    name: '轻叩云扉',
+    hint: '试着在 Kumo 的头像上敲几下。',
+    detail: '听到了藏在云后的悄悄话。',
+  },
 ] as const
 
 export type AchievementId = (typeof achievements)[number]['id']

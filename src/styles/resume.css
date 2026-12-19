@@ -1,0 +1,209 @@
+.resume-wrap {
+  width: min(100%, 880px);
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+.resume-toolbar,
+.resume-sheet header,
+.resume-work h3 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.resume-toolbar {
+  margin: 0 0 19px;
+}
+.resume-sheet {
+  padding: clamp(24px, 6vw, 69px);
+  line-height: 1.85;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-line);
+  border-top: 4px solid var(--accent-amber);
+  border-radius: 4px;
+  box-shadow: 0 6px 28px var(--shade);
+}
+.resume-sheet h1 {
+  margin: 14px 0 8px;
+  font: 800 clamp(36px, 4.4vw, 52px)/1.25 var(--serif);
+  letter-spacing: 0.06em;
+}
+.resume-sheet address {
+  display: grid;
+  gap: 7px;
+  font: 500 13px/1.6 var(--mono);
+}
+.resume-sheet a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.resume-sheet a:hover,
+.resume-sheet address svg,
+.resume-sheet h3 svg,
+.resume-role {
+  color: var(--tea);
+}
+.resume-role {
+  font-weight: 650;
+}
+.resume-bio {
+  margin-top: 20px;
+  max-width: 46em;
+}
+.resume-sheet h2 {
+  font: 780 20px/1.6 var(--serif);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 31px 0 14px;
+}
+.resume-sheet h2::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--rule);
+}
+.resume-sheet h2 span,
+.resume-year time {
+  font: 600 14px var(--mono);
+  color: var(--tea);
+}
+.resume-skills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px 22px;
+  font-weight: 600;
+}
+.resume-skills li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.resume-skills li::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  background: var(--accent-sage);
+  transform: rotate(45deg);
+}
+.resume-sheet p {
+  text-wrap: pretty;
+}
+.resume-sheet h3 {
+  font-size: 17px;
+  margin-bottom: 3px;
+  color: var(--text-primary);
+  font-weight: 700;
+}
+.resume-work h3 {
+  gap: 4px 14px;
+}
+.resume-work small {
+  font: 500 12px/1.6 var(--mono);
+  color: var(--step);
+}
+.resume-work + .resume-work,
+.resume-year + .resume-year {
+  margin-top: 16px;
+}
+.resume-year {
+  display: grid;
+  grid-template-columns: 60px minmax(0, 1fr);
+  gap: 9px;
+}
+.resume-year time {
+  line-height: 2.1;
+}
+@media screen and (max-width: 530px) {
+  .resume-sheet {
+    font-size: 14px;
+    padding: 23px 19px;
+  }
+  .resume-sheet address {
+    font-size: 12px;
+  }
+  .resume-skills {
+    gap: 8px 13px;
+  }
+  .resume-year {
+    grid-template-columns: 42px minmax(0, 1fr);
+  }
+}
+@page {
+  size: A4;
+  margin: 15mm 17mm;
+}
+@media print {
+  html:has(.resume-sheet) {
+    color-scheme: light;
+    --bg-surface: white;
+    --text-primary: #211b17;
+    --text-body: #332c26;
+    --tea: #733718;
+    --step: #564739;
+    --rule: #c5b8aa;
+    background: white;
+  }
+  body:has(.resume-sheet) {
+    display: block;
+    min-height: auto;
+    padding: 0 !important;
+    margin: 0;
+    background: white;
+  }
+  body:has(.resume-sheet) > :not(main),
+  body:has(.resume-sheet)::before,
+  body:has(.resume-sheet)::after,
+  .resume-toolbar,
+  .resume-sheet svg,
+  .resume-sheet .code-label {
+    display: none !important;
+  }
+  main.wrap:has(.resume-sheet),
+  .resume-wrap,
+  .resume-sheet {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+    border: 0;
+  }
+  .resume-sheet {
+    font-size: 11pt;
+    line-height: 1.72;
+  }
+  .resume-sheet h1 {
+    margin: 0 0 2mm;
+    font-size: 27pt;
+  }
+  .resume-sheet h2 {
+    margin: 7mm 0 3mm;
+    font-size: 14pt;
+    break-after: avoid;
+  }
+  .resume-sheet h3,
+  .resume-role {
+    font-size: 11pt;
+  }
+  .resume-work,
+  .resume-year,
+  .resume-sheet header {
+    break-inside: avoid;
+  }
+  .resume-work + .resume-work,
+  .resume-year + .resume-year,
+  .resume-bio {
+    margin-top: 4.5mm;
+  }
+  .resume-sheet a {
+    color: inherit;
+    text-decoration: none;
+  }
+  .resume-skills li::before {
+    background: none;
+    border: 1px solid currentColor;
+  }
+}

@@ -150,6 +150,7 @@
   height: 100%;
 }
 .dialogue .portrait {
+  touch-action: manipulation;
   position: relative;
   z-index: 1;
   overflow: visible;
@@ -328,7 +329,15 @@
   line-height: 1.4;
   min-height: 22px;
 }
+.now-list .now-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.now-list :is(.stars, .game-meter, b, small) {
+  flex-shrink: 0;
+}
 .now-list > div > svg {
+  flex-shrink: 0;
   width: 17px;
   height: 17px;
   color: var(--tea);

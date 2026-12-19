@@ -1,0 +1,126 @@
+---
+import { CirclePlay, Film } from 'lucide-react'
+import type { Project } from '../../config/projects'
+import { localVideo, bilibiliPlayer } from '../../lib/video'
+interface Props {
+  project: Project
+}
+const { project } = Astro.props
+const video = localVideo(project.videoUrl)
+const player = bilibiliPlayer(project.bilibiliBvid)
+const label = project.name + ' · 演示视频'
+---
+
+{
+  (video || player) && (
+    <section class="demo-video" aria-label={label}>
+      <h2>
+        <Film size={22} />
+        演示视频
+      </h2>
+      <div class="video-stage">
+        {video && (
+          <video controls playsinline preload="metadata" src={video} aria-label={label}>
+            <a href={video}>打开演示视频</a>
+          </video>
+        )}
+        {player && (
+          <button type="button" class="video-launch" data-bvid={project.bilibiliBvid} data-title={label}>
+            <img src={project.cover} alt="" loading="lazy" />
+            <span>
+              <CirclePlay size={44} />
+              点击加载 B 站播放器
+            </span>
+          </button>
+        )}
+      </div>
+    </section>
+  )
+}
+
+<script>
+  import { bilibiliPlayer } from '../../lib/video'
+  import { onPage } from '../../lib/page'
+
+  onPage((signal) => {
+    for (const button of document.querySelectorAll<HTMLButtonElement>('.video-launch[data-bvid]')) {
+      button.addEventListener(
+        'click',
+        () => {
+          const url = bilibiliPlayer(button.dataset.bvid)
+          if (!url) return
+          const iframe = document.createElement('iframe')
+          iframe.src = url
+          iframe.title = button.dataset.title || 'B 站演示视频'
+          iframe.referrerPolicy = 'no-referrer'
+          iframe.allow = 'fullscreen; picture-in-picture'
+          iframe.allowFullscreen = true
+          iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation')
+          button.replaceWith(iframe)
+          iframe.focus()
+        },
+        { signal },
+      )
+    }
+  })
+</script>
+
+<style>
+  .demo-video h2 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-top: 30px;
+  }
+  .demo-video h2 :global(svg) {
+    color: var(--tea);
+  }
+  .video-stage {
+    display: grid;
+    gap: 10px;
+    padding: clamp(5px, 1vw, 10px);
+    margin: 0 auto;
+    max-width: 880px;
+    background: var(--shell);
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    box-shadow:
+      inset 0 2px 1px var(--skylight),
+      0 4px 0 var(--shade);
+  }
+  video,
+  .video-launch,
+  .video-stage :global(iframe) {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16/9;
+    border-radius: 5px;
+    border: 0;
+    overflow: hidden;
+    background: var(--deep);
+  }
+  .video-launch {
+    position: relative;
+    color: var(--ivory);
+  }
+  .video-launch img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0.35;
+  }
+  .video-launch span {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    font-weight: 700;
+    font-size: 14px;
+  }
+  .video-launch:hover :global(svg) {
+    color: var(--accent-gold);
+  }
+</style>

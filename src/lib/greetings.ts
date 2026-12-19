@@ -1,0 +1,10 @@
+export function greeting(hour: number) {
+  if (hour < 5) return '嘘，云朵都睡着了。要不要也歇一会儿？'
+  if (hour < 9) return '早呀！第一束光，刚好落在你的茶杯里。'
+  if (hour < 13) return '上午好，风把银杏叶吹到窗台上啦。'
+  if (hour < 17) return '午后好，来云隙坐坐吧，焙茶刚刚好。'
+  if (hour < 19) return '黄昏啦，快看！云边镶了一圈蜂蜜色。'
+  return '晚上好，窗边那盏小灯，是给你留的。'
+}
+
+export const secretLine = '敲了五下呀！偷偷告诉你，云背后藏着一罐星星。'

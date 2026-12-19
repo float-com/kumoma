@@ -171,6 +171,9 @@
   aspect-ratio: auto;
   max-height: 370px;
 }
+.detail-head .cover[src='/images/demos/autumn.webp'] {
+  filter: sepia(14%);
+}
 .detail-body {
   padding: clamp(26px, 5vw, 68px);
 }

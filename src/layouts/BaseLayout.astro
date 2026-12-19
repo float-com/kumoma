@@ -25,6 +25,8 @@ const identity = `${site.name} · ${site.brand}`
 const fullTitle = title ? `${title} · ${identity}` : identity
 const summary = `${site.name}（${site.brand}）｜${description}`
 const canonical = new URL(Astro.url.pathname, Astro.site)
+const viewPath = canonical.pathname.replace(/\/?$/, '/')
+const track = !['/studio/', '/blog/read/'].includes(viewPath)
 ---
 
 <!doctype html>
@@ -81,12 +83,29 @@ const canonical = new URL(Astro.url.pathname, Astro.site)
     <TopBar />
     <MarginHud />
     <AmbientParticles />
-    <main class="wrap" id="main"><slot /></main>
+    <main
+      class="wrap"
+      id="main"
+      data-view-path={track ? viewPath : undefined}
+      data-view-title={title || site.name}
+    >
+      <slot />
+    </main>
     <Footer />
     <AudioCapsule client:load transition:persist="player" />
     <FeedbackHud />
     <script>
       import '../lib/motion'
+      import { onPage } from '../lib/page'
+      import { recordView } from '../lib/metrics'
+
+      onPage(() => {
+        const main = document.querySelector<HTMLElement>('#main[data-view-path]')
+        if (!main) return
+        const path = main.dataset.viewPath!
+        const kind = /^\/blog\/.+\/$/.test(path) ? 'blog' : /^\/works\/.+\/$/.test(path) ? 'work' : 'page'
+        recordView(path, kind, main.dataset.viewTitle!)
+      })
     </script>
   </body>
 </html>

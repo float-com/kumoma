@@ -1,0 +1,116 @@
+---
+import { ArrowLeft, ArrowUpRight, GitBranch, Mail, Printer } from 'lucide-react'
+import BaseLayout from '../layouts/BaseLayout.astro'
+import { site } from '../config/site'
+import { projects } from '../config/projects'
+import '../styles/resume.css'
+
+const featured = projects.filter((project) => project.resumeSummary)
+const contact = site.links.email && !site.links.email.endsWith('@example.com')
+---
+
+<BaseLayout title="简历" description={site.bio}>
+  <div class="resume-wrap">
+    <div class="resume-toolbar">
+      <a class="more" href="/about/"><ArrowLeft size={16} />关于我</a>
+      <button type="button" class="btn primary cut" data-print-resume>
+        <Printer size={16} />打印 / 保存 PDF
+      </button>
+    </div>
+    <article class="resume-sheet">
+      <header>
+        <div>
+          <div class="code-label"><b>{site.brand}</b><span>//</span> PROFILE</div>
+          <h1>{site.nickname}</h1>
+          <p class="resume-role">{site.tags.join('　/　')}</p>
+        </div>
+        <address>
+          <a href={site.links.github}
+            ><GitBranch size={16} />{site.links.github.replace(/^https?:\/\//, '')}</a
+          >
+          {
+            contact && (
+              <a href={'mailto:' + site.links.email}>
+                <Mail size={16} />
+                {site.links.email}
+              </a>
+            )
+          }
+        </address>
+      </header>
+      <p class="resume-bio">{site.bio}</p>
+      <section>
+        <h2><span>01</span>技能方向</h2>
+        <ul class="resume-skills">
+          {site.skills.map(({ name }) => <li>{name}</li>)}
+        </ul>
+      </section>
+      <section>
+        <h2><span>02</span>代表项目</h2>
+        <div class="resume-work">
+          <h3>
+            <a href={site.links.repository}>{site.name} · 个人网站 <ArrowUpRight size={16} /></a>
+            <small>Astro / React / FastAPI / SQLite</small>
+          </h3>
+          <p>
+            将静态作品集和在线写作台接入同一站点。支持 Markdown 编辑、图片压缩、免登录留言及 SQLite
+            快照备份。
+          </p>
+        </div>
+        {
+          featured.map((project) => (
+            <div class="resume-work">
+              <h3>
+                <a href={'/works/' + project.slug + '/'}>
+                  {project.kind === 'game' ? project.subtitle : project.name}
+                  <ArrowUpRight size={16} />
+                </a>
+                <small>
+                  {[
+                    ...new Set([
+                      project.engine,
+                      ...(project.frontend || []),
+                      ...(project.backend || []),
+                      ...project.tags,
+                    ]),
+                  ]
+                    .filter(Boolean)
+                    .slice(0, 4)
+                    .join(' / ')}
+                </small>
+              </h3>
+              <p>{project.resumeSummary}</p>
+            </div>
+          ))
+        }
+      </section>
+      <section>
+        <h2><span>03</span>开发足迹</h2>
+        {
+          site.timeline.map(([year, name, text]) => (
+            <div class="resume-year">
+              <>
+                <time>{year}</time>
+                <div>
+                  <>
+                    <h3>{name}</h3>
+                    <p>{text}</p>
+                  </>
+                </div>
+              </>
+            </div>
+          ))
+        }
+      </section>
+    </article>
+  </div>
+</BaseLayout>
+
+<script>
+  import { onPage } from '../lib/page'
+  onPage((signal) => {
+    document
+      .querySelector('[data-print-resume]')
+      ?.addEventListener('click', () => window.print(), { signal })
+  })
+</script>

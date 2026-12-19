@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowUpRight, Download } from 'lucide-react'
 import BaseLayout from '../../layouts/BaseLayout.astro'
 import { projects, kinds, type Project } from '../../config/projects'
 import PlayableConsoleModal from '../../components/works/PlayableConsoleModal'
+import DemoVideo from '../../components/works/DemoVideo.astro'
 import CredentialsCopy from '../../components/works/CredentialsCopy'
 import ImageLightbox from '../../components/layout/ImageLightbox.astro'
 import CodeLabel from '../../components/layout/CodeLabel.astro'
@@ -98,6 +99,7 @@ const { p, related } = Astro.props
           </>
         )
       }
+      <DemoVideo project={p} />
       <h2>画面预览</h2>
       <div class="screens" data-zoom>
         {

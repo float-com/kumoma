@@ -1,8 +1,15 @@
 ---
-import { CloudSun, Wind, MoonStar, Radio, Aperture, LockKeyhole } from 'lucide-react'
+import { CloudSun, Wind, MoonStar, Radio, Aperture, DoorOpen, LockKeyhole } from 'lucide-react'
 import { achievements } from '../../config/achievements'
 import CodeLabel from '../layout/CodeLabel.astro'
-const icons = { arrival: CloudSun, wind: Wind, night: MoonStar, signal: Radio, light: Aperture }
+const icons = {
+  arrival: CloudSun,
+  wind: Wind,
+  night: MoonStar,
+  signal: Radio,
+  light: Aperture,
+  knock: DoorOpen,
+}
 ---
 
 <section class="panel badge-cabinet" id="badges" aria-labelledby="badges-title">

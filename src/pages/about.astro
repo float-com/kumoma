@@ -1,5 +1,5 @@
 ---
-import { ArrowUpRight } from 'lucide-react'
+import { ArrowUpRight, FileUser } from 'lucide-react'
 import { site } from '../config/site'
 import BaseLayout from '../layouts/BaseLayout.astro'
 import BadgeCabinet from '../components/bento/BadgeCabinet.astro'
@@ -9,7 +9,9 @@ import CodeLabel from '../components/layout/CodeLabel.astro'
 ---
 
 <BaseLayout title="关于">
-  <PageTitle title="关于我" code="ID.01 // CREATOR" jp={site.subtitle} />
+  <PageTitle title="关于我" code="ID.01 // CREATOR" jp={site.subtitle}>
+    <a class="more" href="/resume/"><FileUser size={16} />简历视图</a>
+  </PageTitle>
   <div class="about-grid">
     <section class="panel bio">
       <div class="flex items-center gap-4">

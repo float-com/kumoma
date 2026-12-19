@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronsRight, MessageCircleMore } from 'lucide-react'
 import { site } from '../../config/site'
+import { greeting, secretLine } from '../../lib/greetings'
 import { unlock } from '../../lib/feedback'
 
 const reduceMotion = '(prefers-reduced-motion: reduce)'
@@ -9,7 +10,13 @@ export default function AvgDialogueBox() {
   const [index, setIndex] = useState(0)
   const [typing, setTyping] = useState(true)
   const lastLetter = useRef<HTMLSpanElement>(null)
-  const line = site.dialogue[index]
+  const [first, setFirst] = useState(site.dialogue[0])
+  const [secret, setSecret] = useState(false)
+  const taps = useRef({ time: 0, count: 0 })
+  useEffect(() => {
+    setFirst(greeting(new Date().getHours()))
+  }, [])
+  const line = secret ? secretLine : index === 0 ? first : site.dialogue[index]
   const letters = Array.from(line)
 
   useEffect(() => {
@@ -28,11 +35,16 @@ export default function AvgDialogueBox() {
     return () => {
       current = false
     }
-  }, [index, typing])
+  }, [line, typing])
 
   function advance() {
     if (typing) {
       setTyping(false)
+      return
+    }
+    if (secret) {
+      setSecret(false)
+      setTyping(!matchMedia(reduceMotion).matches)
       return
     }
     const next = (index + 1) % site.dialogue.length
@@ -41,25 +53,39 @@ export default function AvgDialogueBox() {
     if (next === site.dialogue.length - 1) unlock('wind')
   }
 
+  function knock() {
+    const now = performance.now()
+    const count = now - taps.current.time < 720 ? taps.current.count + 1 : 1
+    taps.current = { time: now, count }
+    if (count === 5) {
+      taps.current.count = 0
+      setSecret(true)
+      setTyping(!matchMedia(reduceMotion).matches)
+      unlock('knock')
+    } else {
+      advance()
+    }
+  }
+
   return (
     <div className="dialogue" data-typing={typing}>
       <button
         type="button"
-        onClick={advance}
+        onClick={knock}
         className="portrait"
         aria-label={typing ? '显示完整台词' : '切换角色台词'}
       >
-        <img key={index} src={site.avatar} alt="" width="60" height="60" />
+        <img key={line} src={site.avatar} alt="" width="60" height="60" />
       </button>
       <div className="words">
         <strong>
           <MessageCircleMore size={15} />
           {site.speaker}
-          <span>// {String(index + 1).padStart(2, '0')}</span>
+          <span>// {secret ? 'EX' : String(index + 1).padStart(2, '0')}</span>
         </strong>
         <p aria-live="polite" aria-atomic="true">
           <span className="sr-only">{line}</span>
-          <span className="type-line" key={index} aria-hidden="true">
+          <span className="type-line" key={line} aria-hidden="true">
             {letters.map((letter, i) => (
               <span
                 key={i}
@@ -74,7 +100,10 @@ export default function AvgDialogueBox() {
       </div>
       <button
         type="button"
-        onClick={advance}
+        onClick={() => {
+          taps.current.count = 0
+          advance()
+        }}
         className="dialogue-step"
         aria-label={typing ? '跳过打字' : '下一句'}
       >
