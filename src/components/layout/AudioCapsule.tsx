@@ -43,6 +43,7 @@ export default function AudioCapsule() {
   const gain = useRef<GainNode | null>(null)
   const bars = useRef<HTMLSpanElement>(null)
   const firstGesture = useRef<AbortController | null>(null)
+  const wanted = useRef(false)
   const fade = useRef(0)
   const [playing, setPlaying] = useState(false)
   const [sound, setSound] = useState(false)
@@ -77,20 +78,29 @@ export default function AudioCapsule() {
 
   async function start(automatic: boolean) {
     firstGesture.current?.abort()
+    wanted.current = true
     setWaiting(false)
     const el = audio.current!
     cancelAnimationFrame(fade.current)
     try {
       prepareMeter(el)
-      el.volume = 0
-      // 部分移动浏览器锁定了媒体元素音量，此时用同一音频图的增益节点淡入。
-      const output = el.volume > 0 ? gain.current : null
+      const output = gain.current
       if (output) {
+        // 用音频图增益节点完成淡入，避免将元素音量设为 0 触发静音态误判。
+        el.volume = 1
+        setMuted(el.muted)
         output.gain.cancelScheduledValues(output.context.currentTime)
         output.gain.value = 0
+      } else {
+        el.volume = 0.01
+        setMuted(el.muted)
       }
       await el.play()
-      if (el.paused || !el.isConnected) return
+      if (!wanted.current || el.paused || !el.isConnected) {
+        if (!wanted.current) el.pause()
+        return
+      }
+      setPlaying(true)
       if (!automatic) rememberOff(false)
       if (output) {
         const now = output.context.currentTime
@@ -100,22 +110,27 @@ export default function AudioCapsule() {
       }
       const begin = performance.now()
       function ramp(now: number) {
-        if (el.paused) return
+        if (!wanted.current || el.paused) return
         const t = Math.max(0, Math.min(1, (now - begin) / fadeTime))
-        el.volume = volume * t * t * (3 - 2 * t)
+        el.volume = 0.01 + (volume - 0.01) * t * t * (3 - 2 * t)
         if (t < 1) fade.current = requestAnimationFrame(ramp)
       }
       fade.current = requestAnimationFrame(ramp)
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') return
+      wanted.current = false
       setPlaying(false)
-      if (automatic && error instanceof DOMException && error.name === 'NotAllowedError') return
+      if (automatic && error instanceof DOMException && error.name === 'NotAllowedError') {
+        setWaiting(true)
+        return
+      }
       notify('音频暂时不可用', 'warning', '请检查音源后再试。')
     }
   }
 
   function stop() {
     firstGesture.current?.abort()
+    wanted.current = false
     cancelAnimationFrame(fade.current)
     audio.current?.pause()
     setPlaying(false)
@@ -248,7 +263,7 @@ export default function AudioCapsule() {
       <button
         type="button"
         className="music-switch cut"
-        onClick={() => (audio.current?.paused ? void start(false) : stop())}
+        onClick={() => (playing ? stop() : void start(false))}
         aria-label={label}
         title={label + ' · ' + site.now.bgm}
       >

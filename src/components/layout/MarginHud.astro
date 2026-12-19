@@ -55,7 +55,7 @@ import { site } from '../../config/site'
       inset: 0;
       overflow: hidden;
       display: block;
-      color: var(--step);
+      color: color-mix(in srgb, var(--accent-amber) 34%, var(--step));
       z-index: -1;
       background:
         linear-gradient(22deg, transparent 20%, var(--light-ray) 24%, transparent 35%),
@@ -67,13 +67,20 @@ import { site } from '../../config/site'
           var(--light-ray) 79%,
           transparent 86%
         );
-      --light-ray: color-mix(in srgb, var(--accent-gold) 4%, transparent);
+      --light-ray: color-mix(in srgb, var(--accent-gold) 7%, transparent);
+    }
+    :global([data-theme='dark']) .star-field {
+      --light-ray: color-mix(in srgb, var(--accent-amber) 6%, transparent);
     }
     .star-field svg {
       position: absolute;
       width: clamp(340px, 28vw, 610px);
-      opacity: 0.12;
+      opacity: 0.22;
       animation: orbit 45s linear infinite;
+    }
+    :global([data-theme='dark']) .star-field svg {
+      opacity: 0.28;
+      filter: drop-shadow(0 0 10px color-mix(in srgb, var(--accent-gold) 20%, transparent));
     }
     .north {
       right: -11vw;
@@ -96,8 +103,8 @@ import { site } from '../../config/site'
       writing-mode: vertical-rl;
       white-space: nowrap;
       font-size: 9px;
-      opacity: 0.36;
-      color: var(--text-primary);
+      opacity: 0.68;
+      color: var(--tea);
     }
     .margin-hud {
       position: fixed;
@@ -117,7 +124,7 @@ import { site } from '../../config/site'
       content: '';
       position: absolute;
       inset: 0;
-      opacity: 0.26;
+      opacity: 0.44;
       border-left: 1px solid;
       background:
         repeating-linear-gradient(currentColor 0 1px, transparent 1px 10px) 0 0 / 5px 100%,
@@ -128,7 +135,7 @@ import { site } from '../../config/site'
     .ruler span {
       position: absolute;
       left: -3px;
-      opacity: 0.34;
+      opacity: 0.56;
       font-size: 9px;
     }
     .ruler span:first-child {
@@ -140,7 +147,7 @@ import { site } from '../../config/site'
     .ruler-cursor {
       position: absolute;
       inset: 0;
-      filter: drop-shadow(0 0 4px var(--accent-gold));
+      filter: drop-shadow(0 0 6px var(--accent-gold));
       transform: translateY(var(--read, 0%));
       transition: transform 0.48s cubic-bezier(0.22, 1, 0.36, 1);
     }
@@ -151,8 +158,8 @@ import { site } from '../../config/site'
       top: -4px;
       width: 24px;
       height: 9px;
-      opacity: 0.36;
-      background: var(--tea);
+      opacity: 0.85;
+      background: var(--accent-amber);
       clip-path: polygon(0 44%, 72% 44%, 72% 0, 100% 50%, 72% 100%, 72% 56%, 0 56%);
     }
     .axis {
@@ -168,7 +175,7 @@ import { site } from '../../config/site'
       width: 1px;
       flex: 1;
       background: currentColor;
-      opacity: 0.23;
+      opacity: 0.38;
     }
     .axis i::before,
     .axis i::after {
@@ -186,10 +193,11 @@ import { site } from '../../config/site'
     .axis span {
       writing-mode: vertical-rl;
       white-space: nowrap;
-      opacity: 0.36;
+      opacity: 0.56;
     }
     .axis b {
       font: 600 12px/1 var(--serif);
+      color: var(--tea);
     }
   }
   @media (max-height: 440px) {
