@@ -18,6 +18,22 @@ server {
     gzip_min_length 1024;
     gzip_types text/css application/javascript application/json application/xml application/rss+xml image/svg+xml;
 
+    # 阅读器发现的稳定地址。上游不可用时只在此路径回退到 Astro 生成的静态订阅。
+    location = /rss.xml {
+        proxy_pass http://127.0.0.1:8000/api/rss.xml;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 2s;
+        proxy_read_timeout 5s;
+        proxy_intercept_errors on;
+        error_page 404 500 502 503 504 = @rss_static;
+    }
+    location @rss_static {
+        types { application/rss+xml xml; }
+        try_files /rss.xml =404;
+    }
+
     # 保留 /api 前缀。若有前置 CDN，需先按其可信网段设置 real_ip。
     location ^~ /api/ {
         proxy_pass http://127.0.0.1:8000;

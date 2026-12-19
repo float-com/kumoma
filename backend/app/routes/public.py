@@ -1,11 +1,13 @@
 from time import monotonic
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, Response
 
 from ..db import DB, as_post, public_entry, public_post, require, timestamp
-from ..metrics import memory_mb
-from ..models import Comment, Paper, Slug
+from ..feed import feed_xml
+from ..metrics import memory_mb, record_view
+from ..models import Comment, PageView, Paper, SiteNow, Slug
 from ..security import limit
+from ..webhook import schedule
 
 router = APIRouter(prefix="/api", tags=["公开"])
 
@@ -20,6 +22,22 @@ def health(request: Request, conn: DB):
         "status": "ok", "uptimeSeconds": int(monotonic() - request.app.state.started),
         "memoryMb": memory_mb(), **dict(counts),
     }
+
+
+@router.get("/rss.xml")
+def rss(request: Request, conn: DB):
+    return Response(feed_xml(request, conn), media_type="application/rss+xml; charset=utf-8")
+
+
+@router.post("/metrics/view")
+def count_view(body: PageView, request: Request, conn: DB):
+    return {"counted": record_view(request, conn, body)}
+
+
+@router.get("/site-now")
+def site_now(conn: DB):
+    row = conn.execute("SELECT value_json FROM site_settings WHERE key='now'").fetchone()
+    return SiteNow.model_validate_json(row[0]) if row else {}
 
 
 @router.get("/posts")
@@ -63,14 +81,18 @@ def comments(slug: Slug, conn: DB):
 
 
 @router.post("/posts/{slug}/comments", status_code=201)
-def comment(slug: Slug, body: Comment, request: Request, conn: DB):
+def comment(slug: Slug, body: Comment, request: Request, conn: DB, tasks: BackgroundTasks):
+    if body.website:
+        raise HTTPException(400, "请检查留言表单")
     visitor = limit(request, "comment", 5)
     with conn:
         row = conn.execute("""
             INSERT INTO post_comments(post_slug,nickname,content,ip_hash,created_at)
             SELECT slug,?,?,?,? FROM posts WHERE slug=? AND status='published' RETURNING *
         """, (body.nickname, body.content, visitor, timestamp(), slug)).fetchone()
-        return public_entry(require(row))
+        entry = public_entry(require(row))
+    schedule(tasks, request.app.state.settings.webhook_url, entry, f"云隙 · 新文章评论 / {slug}")
+    return entry
 
 
 @router.get("/notes")
@@ -86,11 +108,15 @@ def guestbook(conn: DB):
 
 
 @router.post("/guestbook", status_code=201)
-def write_paper(body: Paper, request: Request, conn: DB):
+def write_paper(body: Paper, request: Request, conn: DB, tasks: BackgroundTasks):
+    if body.website:
+        raise HTTPException(400, "请检查留言表单")
     visitor = limit(request, "paper", 5)
     with conn:
         row = conn.execute("""
             INSERT INTO guestbook(nickname,mood,paper_style,content,ip_hash,created_at)
             VALUES (?,?,?,?,?,?) RETURNING *
         """, (body.nickname, body.mood, body.paper_style, body.content, visitor, timestamp())).fetchone()
-        return public_entry(row)
+        entry = public_entry(row)
+    schedule(tasks, request.app.state.settings.webhook_url, entry, "云隙 · 收到新纸笺")
+    return entry

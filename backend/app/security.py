@@ -15,6 +15,11 @@ class RateLimiter:
         self.lock = Lock()
 
     def take(self, key: tuple, maximum: int, seconds: int = 60):
+        wait = self.try_take(key, maximum, seconds)
+        if wait:
+            raise HTTPException(429, f"操作过于频繁，请在 {wait} 秒后再试", headers={"Retry-After": str(wait)})
+
+    def try_take(self, key: tuple, maximum: int, seconds: int) -> int:
         with self.lock:
             now = monotonic()
             bucket = self.events.setdefault(key, deque())
@@ -24,9 +29,9 @@ class RateLimiter:
             while bucket and bucket[0] <= now - seconds:
                 bucket.popleft()
             if len(bucket) >= maximum:
-                wait = max(1, math.ceil(seconds - now + bucket[0]))
-                raise HTTPException(429, f"操作过于频繁，请在 {wait} 秒后再试", headers={"Retry-After": str(wait)})
+                return max(1, math.ceil(seconds - now + bucket[0]))
             bucket.append(now)
+            return 0
 
     def clear(self, key: tuple):
         with self.lock:

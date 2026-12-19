@@ -1,9 +1,9 @@
 import html
 import re
 from typing import Annotated, Literal
-from urllib.parse import urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, TypeAdapter, field_validator, model_validator
 
 Slug = Annotated[str, StringConstraints(pattern=r"^[a-z0-9\p{Han}][a-z0-9\p{Han}_-]{0,95}$")]
 Tag = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=32)]
@@ -73,6 +73,7 @@ class Note(Form):
 
 
 class Comment(Form):
+    website: Annotated[str, StringConstraints(strip_whitespace=False)] = ""
     nickname: str = Field(min_length=1, max_length=24)
     content: str = Field(min_length=1, max_length=600)
 
@@ -93,3 +94,41 @@ class Paper(Comment):
 
 class Pin(Form):
     is_pinned: bool
+
+
+class SiteNow(Form):
+    focus: str = Field(min_length=1, max_length=64)
+    progress: int = Field(strict=True, ge=0, le=100)
+    game: str = Field(min_length=1, max_length=64)
+    gameProgress: int = Field(strict=True, ge=0, le=100)
+    anime: str = Field(min_length=1, max_length=64)
+    stars: int = Field(strict=True, ge=1, le=5)
+
+
+_slug = TypeAdapter(Slug)
+
+
+class PageView(Form):
+    path: str = Field(min_length=1, max_length=1280)
+    kind: Literal["blog", "work", "page"]
+    title: str = Field(min_length=1, max_length=180, pattern=r"^[^\x00-\x1f\x7f]+$")
+
+    @model_validator(mode="after")
+    def canonical_path(self):
+        # 仅保留公开路由和在线文章标识，拒绝任意查询参数、外部链接与管理页。
+        if self.kind == "page" and self.path in {
+            "/", "/blog/", "/works/", "/notes/", "/assets/", "/about/",
+            "/resume/", "/rss/", "/guestbook/",
+        }:
+            return self
+        if self.kind == "blog" and self.path.startswith("/blog/read/?slug="):
+            slug = unquote(self.path.removeprefix("/blog/read/?slug="))
+            self.path = "/blog/read/?slug=" + quote(_slug.validate_python(slug))
+            return self
+        prefix = {"blog": "/blog/", "work": "/works/"}.get(self.kind)
+        if prefix and self.path.startswith(prefix):
+            slug = unquote(self.path.removeprefix(prefix).removesuffix("/"))
+            if slug != "read" or self.kind != "blog":
+                self.path = prefix + quote(_slug.validate_python(slug)) + "/"
+                return self
+        raise ValueError("请使用公开页面的站内路径")

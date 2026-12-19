@@ -34,7 +34,11 @@ def registry(settings: Settings) -> list[dict] | None:
         return json.loads(settings.manifest.read_text("utf-8"))
     if settings.sources and settings.sources.is_dir():
         return [
-            {"slug": slug, "title": meta["title"], "date": iso_date(meta["pubDate"])}
+            {
+                "slug": slug, "title": meta["title"], "date": iso_date(meta["pubDate"]),
+                "summary": meta.get("summary", ""), "category": meta.get("category", ""),
+                "tags": meta.get("tags", []),
+            }
             for slug, meta, _ in documents(settings.sources)
         ]
     built = ROOT.parent / "dist/static-posts.json"

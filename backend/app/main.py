@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import mimetypes
 from time import monotonic
 
 from fastapi import FastAPI, Request
@@ -9,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import Settings
 from .db import initialize
+from .media import FORMATS
 from .routes import auth, public, studio
 from .security import RateLimiter
 
@@ -29,6 +31,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     api.state.settings = settings
     api.state.limiter = RateLimiter()
+    api.state.view_limits = RateLimiter(capacity=16384)
 
     @api.exception_handler(RequestValidationError)
     async def validation_error(_: Request, error: RequestValidationError):
@@ -61,6 +64,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
     for module in (public, auth, studio):
         api.include_router(module.router)
+    # 部分 Windows 主机尚未注册 WebP，保证响应与实际入库格式一致。
+    for ext, (mime, _, _) in FORMATS.items():
+        mimetypes.add_type(mime, ext)
     api.mount("/uploads", StaticFiles(directory=settings.uploads, check_dir=False), name="uploads")
     return api
 

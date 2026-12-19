@@ -1,11 +1,15 @@
+from pathlib import Path
 import sqlite3
 
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse
 
 from ..auth import require_admin
+from ..backup import backup_dir, create_backup
 from ..db import DB, as_post, insert_post, post_values, public_entry, require, timestamp, update_post
 from ..media import remove_file, save_upload
-from ..models import Note, Pin, Post, Slug
+from ..metrics import stats, today
+from ..models import Note, Pin, Post, SiteNow, Slug
 
 router = APIRouter(prefix="/api/studio", dependencies=[Depends(require_admin)], tags=["写作台"])
 
@@ -131,3 +135,27 @@ def remove_media(id: int, request: Request, conn: DB):
     with conn:
         row = require(conn.execute("DELETE FROM media_assets WHERE id=? RETURNING url", (id,)).fetchone())
         remove_file(request.app.state.settings.uploads, row["url"])
+
+
+@router.get("/stats")
+def dashboard(conn: DB):
+    return stats(conn)
+
+
+@router.put("/site-now")
+def set_now(body: SiteNow, conn: DB):
+    with conn:
+        conn.execute("""
+            INSERT INTO site_settings(key,value_json,updated_at) VALUES('now',?,?)
+            ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json, updated_at=excluded.updated_at
+        """, (body.model_dump_json(), timestamp()))
+    return body
+
+
+@router.get("/backup.zip")
+def backup(conn: DB, folder: Path = Depends(backup_dir, scope="request")):
+    archive = create_backup(conn, folder)
+    return FileResponse(
+        archive, media_type="application/zip", filename=f"kumoma-backup-{today():%Y%m%d}.zip",
+        headers={"Cache-Control": "no-store"},
+    )

@@ -19,6 +19,8 @@ class Settings:
     manifest: Path | None = None
     sources: Path | None = None
     production: bool = False
+    site_url: str = ""
+    webhook_url: str = ""
 
     @classmethod
     def load(cls) -> "Settings":
@@ -43,4 +45,6 @@ class Settings:
             manifest=(ROOT / manifest).resolve() if manifest else None,
             sources=ROOT.parent / "src/content/blog",
             production=production,
+            site_url=(env.get("KUMOMA_SITE_URL") or "").strip(),
+            webhook_url=(env.get("KUMOMA_WEBHOOK_URL") or "").strip(),
         )

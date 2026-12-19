@@ -40,6 +40,15 @@ CREATE TABLE IF NOT EXISTS media_assets (
     id INTEGER PRIMARY KEY, filename TEXT NOT NULL, url TEXT NOT NULL UNIQUE,
     mime_type TEXT NOT NULL, size_bytes INTEGER NOT NULL, created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS page_views (
+    path TEXT NOT NULL, day TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('blog','work','page')),
+    title TEXT NOT NULL, views INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (path, day)
+);
+CREATE TABLE IF NOT EXISTS site_settings (
+    key TEXT PRIMARY KEY, value_json TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS views_by_day ON page_views(day);
 CREATE INDEX IF NOT EXISTS published ON posts(status, created_at DESC);
 CREATE INDEX IF NOT EXISTS conversation ON post_comments(post_slug, id DESC);
 CREATE INDEX IF NOT EXISTS pinned ON guestbook(is_pinned DESC, id DESC);
