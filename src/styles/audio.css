@@ -281,6 +281,40 @@ body:has(.audio-capsule[data-playing='true']) .supply-track i {
 html {
   scroll-padding-bottom: 94px;
 }
+@media (max-width: 640px) {
+  /* 首帧也只显示唱片，避免等待客户端接管时闪出整条控件。 */
+  .audio-capsule[data-adaptive='true'],
+  .audio-capsule[data-compact='true'] {
+    width: auto;
+    padding: 2px;
+    right: max(1px, env(safe-area-inset-right));
+    bottom: max(16px, env(safe-area-inset-bottom));
+    border-radius: 50%;
+  }
+  .audio-capsule[data-adaptive='true'] > :not(.record-button) {
+    display: none;
+  }
+  .audio-capsule[data-adaptive='true'] .record-button svg {
+    transform: rotate(180deg);
+  }
+  .audio-capsule .record {
+    width: 36px;
+  }
+  /* 收起时只占用页面与纸卡的右侧留白，纵向点按区仍有 44px。 */
+  .audio-capsule:is([data-adaptive='true'], [data-compact='true']) .record {
+    width: 28px;
+  }
+  .audio-capsule:is([data-adaptive='true'], [data-compact='true']) .record-button::before {
+    content: '';
+    position: absolute;
+    inset: -8px -3px;
+  }
+  .audio-capsule:is([data-adaptive='true'], [data-compact='true']) .record-button svg {
+    right: -2px;
+    width: 12px;
+    height: 12px;
+  }
+}
 @media (max-width: 530px) {
   .audio-capsule {
     width: auto;
@@ -288,9 +322,6 @@ html {
     right: max(12px, env(safe-area-inset-right));
     gap: 8px;
     padding: 7px 9px;
-  }
-  .audio-capsule .record {
-    width: 36px;
   }
   .audio-capsule .music-switch {
     padding-inline: 10px;

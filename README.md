@@ -2,7 +2,7 @@
 
 **雲間の光**　写几行代码，画一片会发光的云。
 
-个人作品集、小游戏试玩台、素材库、技术博客、碎碎念时间轴和风铃留言墙。用 Astro 5 生成静态 HTML，用 React 19 实现搜索、弹窗、筛选和对话。FastAPI 单进程提供文章、纸笺、评论、动态、图床、RSS、访问统计与在线备份，SQLite 开启 WAL。线上只需静态文件服务器和一个 Python 进程。配色、纸纹、徽章反光与 HUD 样式采用 CSS 变量和 Tailwind CSS 4。图标来自 Lucide，弹窗使用 Framer Motion，字体与示例媒体全部随站点托管。
+在线简历、个人作品集、小游戏试玩台、素材库、技术博客、碎碎念时间轴和风铃留言墙。用 Astro 5 生成静态 HTML，用 React 19 实现搜索、弹窗、筛选和对话。FastAPI 单进程提供文章、纸笺、评论、动态、图床、RSS、访问统计与在线备份，SQLite 开启 WAL。线上只需静态文件服务器和一个 Python 进程。配色、纸纹、徽章反光与 HUD 样式采用 CSS 变量和 Tailwind CSS 4。图标来自 Lucide，弹窗使用 Framer Motion，字体与示例媒体全部随站点托管。
 
 [GitHub 主页](https://github.com/float-com) · [项目仓库](https://github.com/float-com/kumoma) · [视觉设计](DESIGN_SPEC.md) · [全栈方案](FULLSTACK_DESIGN_SPEC.md)
 
@@ -47,8 +47,8 @@ npm run dev:full
 | --- | --- |
 | `npm run check` | 检查 Astro 和 TypeScript |
 | `npm run build` | 生成静态站、RSS 和站点地图至 `dist/` |
-| `npm run verify` | 构建后检查站内引用和静态资源是否存在 |
-| `npm test` | 测试在线文章合并与筛选、系列、作品关联、纸笺解析、动态、徽章与 CSDN 迁移 |
+| `npm run verify` | 构建后巡检导航、简历入口与首屏静默状态、站内链接和静态资源 |
+| `npm test` | 测试简历配置、项目链接、音频策略、在线文章合并与筛选、系列、作品关联、纸笺解析、动态、徽章与 CSDN 迁移 |
 | `npm run preview` | 查看上一次构建的纯静态产物，完整联调用 `dev:full` |
 
 后端测试会在独立临时目录创建数据库和图床。项目根目录中执行以下命令。
@@ -72,6 +72,7 @@ GitHub 主页与仓库地址已填好。其余个人资料、项目、履历、�
 | 文件 | 可修改内容 |
 | --- | --- |
 | [src/config/site.ts](src/config/site.ts) | 昵称、简介、标签、立绘与头像、台词、补给站、六维技能、经历、友链、GitHub/B 站/CSDN/邮箱、节点参数、RSS 和 Giscus |
+| [src/config/resume.ts](src/config/resume.ts) | 网页简历的身份与联系方式、教育、荣誉、技能、项目经历、开发足迹和原版 PDF 路径 |
 | [src/config/projects.ts](src/config/projects.ts) | 游戏、Rust 系统、前后端分离项目和工具的介绍、分类、截图、亮点、复盘、下载与试玩地址 |
 | [src/config/assets.ts](src/config/assets.ts) | 素材名称、分类、图片、音频、格式、尺寸、授权与下载 |
 | [src/config/notes.ts](src/config/notes.ts) | 碎碎念正文、发布时间、标签和心情，可选配图与链接。请为每条动态设置唯一的 `id` |
@@ -81,8 +82,8 @@ GitHub 主页与仓库地址已填好。其余个人资料、项目、履历、�
 
 - 静态媒体统一放在 `public/`，配置使用从 `/` 开始的路径。例如 `public/images/avatar/me.webp` 写成 `/images/avatar/me.webp`。
 - 站点看板少女「云隙 · Kumo」的立绘和头像分别为 `public/images/avatar/kumo.webp`、`public/images/avatar/kumo-icon.webp`。清空 `site.character` 会切换到 `public/images/placeholders/kumo.svg` 矢量纸偶。更换图片时同步修改素材的格式与尺寸。`site.stage` 指向云光与银杏背景，印章为 `public/images/placeholders/seal.svg`。
-- `site.now.audio` 指向一段 16 秒的本地示例旋律。首次点击或按键后，音乐在约 800 毫秒内淡入。若浏览器限制播放，可点击「开启音乐」。点击「关闭音乐」后，当前标签页的 `sessionStorage` 会记住选择，刷新和站内切页均保持关闭，直到手动开启。铃铛独立控制按键音效，默认关闭。
-- 全站右下角的黑胶按钮能收起或展开播放器，主开关直接控制音乐，补给站同步显示播放状态。进入搜索、图片或试玩弹窗后也能快捷关闭。Kumo 说话时点击头像或台词按钮显示全句，再点切换。减少动态效果时直接显示完整台词，星轨、粒子、唱片和频谱停止动画。
+- `site.now.audio` 指向一段 16 秒的本地示例旋律。普通页面首次点击或按键后，音乐在约 800 毫秒内淡入。简历、导航抽屉、搜索操作和播放器自身的点击不会自动唤醒音乐。若浏览器限制播放，可点击「开启音乐」。点击「关闭音乐」后，当前标签页的 `sessionStorage` 会记住选择，刷新和站内切页均保持关闭，直到手动开启。铃铛独立控制按键音效，默认关闭。
+- 全站右下角的黑胶按钮能收起或展开播放器。宽度不超过 640px 时默认收起，主开关直接控制音乐，补给站同步显示播放状态。进入搜索、图片或试玩弹窗后也能快捷关闭。Kumo 说话时点击头像或台词按钮显示全句，再点切换。减少动态效果时直接显示完整台词，星轨、粒子、唱片和频谱停止动画。
 - 目前首页取第一个 `game` 和 `fullstack` 项目，替换时保留两类各至少一个。给每个作品设置唯一的 `slug`。只有配置 `url` 的项目才会显示外部体验入口。演示账号属于公开页面内容，只填写可公开的体验凭据，勿填真实账号密码或密钥。
 - `site.healthCheckUrl` 默认为 `/api/health`。首页 SYS.01 与顶栏共享 FastAPI 探针，每次切页、重新联网或页面重新可见时探测，停留期间每分钟更新。在线状态只在得到正常响应后显示。延迟为浏览器往返耗时，内存为进程工作集，2C4G 是目标主机配置。Rust 作品保留为架构练习。
 - `Ctrl+K` 或 `Cmd+K` 打开全站搜索，用方向键选择，回车跳转，Esc 关闭。博客页支持分类、标签与关键词组合筛选。复制功能建议在 localhost 或 HTTPS 上使用。
@@ -106,7 +107,23 @@ GitHub 主页与仓库地址已填好。其余个人资料、项目、履历、�
 
 ## 简历和 RSS 订阅
 
-- 从关于页右上角进入 [简历视图](http://localhost:4321/resume/)。个人资料、技能、GitHub 和经历来自 `src/config/site.ts`，作品在 `src/config/projects.ts` 填写 `resumeSummary` 后出现在简历中。站点邮箱仍是示例域名时只展示 GitHub。打印时使用浅色 A4 版面，隐藏导航、播放器、粒子和其它装饰。发布前请替换示例资料。
+### 维护在线简历
+
+从顶栏「简历」、首页「在线简历」、关于页或 Ctrl+K 搜索「求职」「履历」「PDF」均可打开 [在线简历](http://localhost:4321/resume/)。直接打开或从其他页面进入时会暂停音乐和按键音效，收起唱片。需要音乐时主动展开并点击「开启音乐」。普通页面之间切换仍会继续播放。
+
+- 编辑 [src/config/resume.ts](src/config/resume.ts)。将 PDF 的各项内容分别填入 `name`、`headline`、`intro`、`meta`、`education`、`awards`、`skillGroups`、`experiences` 和 `timeline`。邮箱为空时隐藏邮件与复制操作。关于页共用荣誉数据。核实学校、名次和日期后再将 `sample` 改为 `false`。
+- `experiences[].projectSlug` 对应 [src/config/projects.ts](src/config/projects.ts) 里的 `slug`。关联后会生成详情入口，并复用作品的 `play` 试玩弹窗、`url` 或 `sourceUrl`。用经历自己的 `demoUrl` 和 `sourceUrl` 可以覆盖链接或展示独立项目。找不到对应作品时构建会报错。
+- 「打印 / 保存 PDF」调用系统打印框，使用浅色 A4 样式，保留项目与联系方式，隐藏导航、动效和操作按钮。建议在打印对话框中关掉浏览器自带的页眉和页脚。增加经历后请检查分页。
+
+### 提供原版 PDF 下载
+
+1. 仅选用可以公开的简历。直接放入 `public/` 的文件都会被打包发布，即使下载按钮未开启。
+2. 在项目根目录执行 `New-Item -ItemType Directory -Force -Path .\public\files`，将 PDF 复制到 `public/files/resume.pdf`。
+3. 在 [src/config/resume.ts](src/config/resume.ts) 中将 `pdfUrl: ''` 改为 `pdfUrl: '/files/resume.pdf'`，地址不含 `public`。执行 `npm run build` 和 `npm run verify` 后，工具栏显示「下载原版 PDF」。这份文件独立于浏览器打印版。
+4. 如需撤下，清空 `pdfUrl` 并移走 `public/files/resume.pdf`，然后重新构建和发布。首次配置前只显示打印按钮。
+
+### 订阅博客
+
 - 访客从首页、博客或页脚进入 [RSS 订阅引导页](http://localhost:4321/rss/)。可预览文章、复制订阅地址或直接查看 XML。动态接口 `GET /api/rss.xml` 合并静态登记和已发布在线文章，按发布时间倒序排列，同一 Slug 优先在线版。
 - Astro 构建的 `/rss.xml` 仅包含静态文章，输出纯 RSS 2.0，无 XSLT。阅读器通过页面头部发现 `/rss.xml`。使用下方任一生产代理模板时，该地址优先请求动态接口，后端离线时回退到静态文件。开发模式下直接访问 `/api/rss.xml` 测试合并结果。
 
@@ -253,3 +270,31 @@ curl -fsS https://example.com/rss.xml
 ### 4. 验收与更新
 
 检查首页探针、静态文章互动、写作台上传、在线文章阅读、动态与纸笺。确认动态订阅含在线文章、看板可记录访问、备份可以解压并通过完整性检查。静态资源外的数据库、图床和密钥须独立备份。运行中备份 SQLite 使用 `sqlite3 /var/lib/kumoma/kumoma.db ".backup '/安全备份目录/kumoma.db'"`，避免仅复制 WAL 模式下的主文件。升级后端或更新静态清单后执行 `sudo systemctl restart kumoma-api`。未配置 HTTPS 时请勿通过公网提交管理密码。
+
+### 5. 从 Windows 一键更新
+
+[deploy/deploy.ps1](deploy/deploy.ps1) 适用于已按上文初始化的 Linux 主机。前端在 Windows 本地构建，2 核 4 GB 服务器无需安装 Node.js。第一次使用前请把占位域名和示例资料替换好，确认本地已执行 `npm ci` 并安装 Windows OpenSSH 客户端、`tar.exe`。
+
+- 服务器需要 Bash、GNU tar、coreutils、flock、curl、Nginx 和 systemd。`WebRoot`、`BackendRoot/app`、`BackendRoot/requirements.txt`、`BackendRoot/.venv` 和服务应已就绪。站点目录和虚拟环境使用真实目录，末级分别为 `dist`、`backend` 和 `.venv`。Nginx 与 systemd 模板中的目录、服务名和端口要与脚本一致。
+- SSH 发布账号须可在 `dist` 的父目录和 `backend` 下创建和替换文件，并能更新虚拟环境。请为这个账号单独配置必要的非交互式 `sudo -n` 权限，覆盖 `nginx -t`、`systemctl is-active --quiet nginx`、`systemctl restart kumoma-api` 和 `systemctl is-active --quiet kumoma-api`。应用的 `.env`、数据库和上传目录继续由服务账号管理。
+- 先手动用 SSH 核对服务器主机指纹并配置密钥或 ssh-agent。脚本要求已信任的主机和免交互认证。主机与用户名可用参数或本机环境变量传入，勿将真实密钥或密码写进仓库。
+
+先只构建和检查压缩包。命令会输出临时文件路径，不发起 SSH 连接。
+
+```powershell
+.\deploy\deploy.ps1 -PackageOnly
+```
+
+准备好服务器后，在项目根目录执行下列命令。示例中的域名、用户和私钥路径须换成本机设置。使用 ssh-agent 时可省略 `-IdentityFile`。
+
+```powershell
+$env:KUMOMA_DEPLOY_HOST = 'your-host.example'
+$env:KUMOMA_DEPLOY_USER = 'your-deploy-user'
+.\deploy\deploy.ps1 -SshPort 22 -IdentityFile "$HOME\.ssh\id_ed25519"
+```
+
+也可以直接传 `-ServerHost`、`-ServerUser`，或覆盖默认参数 `-WebRoot /var/www/kumoma/dist`、`-BackendRoot /opt/kumoma/backend`、`-ApiService kumoma-api`、`-ApiPort 8000`。Windows PowerShell 限制脚本执行时，可在检查脚本后使用 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy\deploy.ps1 -PackageOnly` 做本地演练。
+
+脚本执行 `npm run build` 与 `npm run verify`，只传输 `dist/`、`backend/app/` 的 Python 文件、`backend/requirements.txt` 与临时发布助手 [deploy/release.sh](deploy/release.sh)。服务器核对 SHA256 并加锁，先检查 Nginx，依赖变更时才备份虚拟环境并安装。切换版本后重启 API，检查 `/api/health` 的状态、服务活动状态并复查 Nginx。未改动 Nginx 配置时无需重载。
+
+安装或检查失败会返回非零退出码，并尝试恢复已切换的应用、依赖清单、虚拟环境和静态文件。如果恢复未完成，按终端提示检查保留的临时目录及 `journalctl -u kumoma-api`。发布前为新旧文件和虚拟环境预留空间。文件回滚不撤销数据库写入，仍需单独备份 SQLite 和图床。

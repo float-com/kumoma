@@ -1,6 +1,9 @@
 // 构建后检查静态站内部链接和资源。在 CI 中也能执行，无需浏览器或联网。
 import { readFile, readdir, stat } from 'node:fs/promises'
 import { resolve, relative, sep } from 'node:path'
+import { navigation } from '../src/config/site.ts'
+import { resume } from '../src/config/resume.ts'
+import { resumePdf } from '../src/lib/resume.ts'
 
 const root = resolve('dist')
 const home = await readFile(resolve(root, 'index.html'), 'utf8')
@@ -27,6 +30,31 @@ for (const pathname of [
 ])
   paths.set(pathname, '站点入口')
 
+// 入口和静默态必须存在于静态 HTML，避免依赖 React 加载后才生效。
+for (const [, href] of navigation) paths.set(href, '主导航')
+const heroResume = home.match(/<a\b[^>]*\bhero-resume\b[^>]*>[\s\S]*?<\/a>/)?.[0]
+if (!heroResume?.includes('href="/resume/"') || !heroResume.includes('在线简历'))
+  throw Error('首页 Hero 缺少在线简历按钮')
+const cv = await readFile(resolve(root, 'resume/index.html'), 'utf8')
+for (const id of ['education', 'honors', 'skills', 'projects', 'timeline']) {
+  if (!cv.includes(`<section id="${id}"`) || !cv.includes(`href="#${id}"`))
+    throw Error('简历目录链接或栏目缺失 ' + id)
+}
+const player = cv.match(/<div\b[^>]*data-music-control[^>]*>/)?.[0] || ''
+if (
+  !player.includes('data-compact="true"') ||
+  !player.includes('data-playing="false"') ||
+  cv.includes('点击任意处播放') ||
+  !cv.includes('data-print-resume')
+)
+  throw Error('请检查简历首屏的静默、折叠及打印入口')
+const pdf = resumePdf(resume.pdfUrl)
+const download = cv.match(/<a\b[^>]*data-download-resume[^>]*>/)?.[0]
+if (pdf ? !download?.includes(`href="${pdf}"`) || !download.includes(' download') : download)
+  throw Error('原版 PDF 下载入口与简历配置不一致')
+if (pdf && (await readFile(resolve(root, '.' + pdf))).toString('ascii', 0, 5) !== '%PDF-')
+  throw Error('原版简历必须为有效 PDF 文件')
+
 const feed = await readFile(resolve(root, 'rss.xml'), 'utf8')
 if (
   files.includes('rss.xsl') ||
@@ -37,6 +65,13 @@ if (
 for (const file of documents) {
   const body = await readFile(resolve(root, file), 'utf8')
   if (file.endsWith('.html') && !file.startsWith('demos' + sep)) {
+    const nav = body.match(/<nav\b[^>]*id="main-navigation"[^>]*>([\s\S]*?)<\/nav>/)?.[1] || ''
+    if (
+      (nav.match(/href="\/resume\/"/g) || []).length !== 1 ||
+      !body.includes('简历 resume PDF 求职 履历') ||
+      !body.includes('在线简历')
+    )
+      throw Error(file + ' 的简历导航或搜索入口不完整')
     if (!/<link\b[^>]*type="application\/rss\+xml"[^>]*href="\/rss.xml"/.test(body))
       throw Error(file + ' 缺少 RSS 自动发现链接')
     if (!/<a\b[^>]*href="\/rss\/"/.test(body)) throw Error(file + ' 缺少订阅引导入口')
