@@ -478,7 +478,7 @@ pre {
 .top-inner nav {
   white-space: nowrap;
   height: 100%;
-  gap: clamp(17px, 2.1vw, 32px);
+  gap: clamp(16px, 1.8vw, 30px);
 }
 .top-inner nav a {
   position: relative;
@@ -487,6 +487,18 @@ pre {
   height: 100%;
   font-weight: 600;
   font-size: 15px;
+}
+.top-inner nav a[href='/resume/'] {
+  color: var(--tea);
+  gap: 6px;
+}
+.top-inner nav a[href='/resume/']::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  transform: rotate(45deg);
+  background: var(--accent-gold);
+  box-shadow: 0 0 0 2px var(--tint);
 }
 .top-inner nav a[aria-current] {
   color: var(--tea);
@@ -716,7 +728,7 @@ html:has(dialog[open]) {
     gap: 17px;
   }
 }
-@media (max-width: 1100px) {
+@media (max-width: 1175px) {
   .top-tools .status {
     display: none;
   }
@@ -737,6 +749,11 @@ html:has(dialog[open]) {
   }
   .top-inner nav a {
     font-size: 14px;
+  }
+}
+@media (min-width: 821px) and (max-width: 900px) {
+  .brand span {
+    display: none;
   }
 }
 .nav-toggle {
@@ -781,6 +798,8 @@ html:has(dialog[open]) {
     left: 0;
     width: 100%;
     height: auto;
+    max-height: calc(100dvh - 60px);
+    overflow-y: auto;
     gap: 6px;
     padding: 12px max(16px, 4vw) 18px;
     border-block: 1px solid var(--border-line);

@@ -5,7 +5,9 @@ import Dialog from '../layout/Dialog'
 
 export default function PlayableConsoleModal({
   game,
+  label = '启动试玩控制台',
 }: {
+  label?: string
   game: Pick<Project, 'name' | 'play' | 'controls'>
 }) {
   const [open, setOpen] = useState(false)
@@ -30,7 +32,7 @@ export default function PlayableConsoleModal({
     <>
       <button className="btn primary cut" disabled={!ready} onClick={() => setOpen(true)}>
         <Play size={16} fill="currentColor" />
-        启动试玩控制台
+        {label}
       </button>
       {open && (
         <Dialog variant="console-modal" close={() => setOpen(false)} title={`${game.name} · 试玩控制台`}>

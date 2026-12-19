@@ -569,15 +569,31 @@
     display: none;
   }
   .editor-panel {
-    padding: 19px 14px;
+    padding: 19px;
+  }
+  .studio :is(input, textarea, select) {
+    font-size: 16px;
+    scroll-margin-block: 8px;
+  }
+  .studio .desk-header > .more {
+    margin-right: 20px;
+    min-height: 40px;
+  }
+  .desk-tabs button {
+    min-height: 44px;
   }
   .editor-heading .actions {
-    gap: 8px;
+    gap: 6px;
+    width: 100%;
+    justify-content: space-between;
+  }
+  .editor-heading .actions > * {
+    min-height: 42px;
   }
   .editor-heading .btn {
-    padding-inline: 11px;
+    padding-inline: 9px;
     font-size: 12px;
-    gap: 6px;
+    gap: 5px;
   }
   .editor-tools > div {
     width: 100%;

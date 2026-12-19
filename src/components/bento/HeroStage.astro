@@ -1,5 +1,5 @@
 ---
-import { ArrowUpRight, BookOpen, Boxes, CodeXml, Gamepad2, Layers3 } from 'lucide-react'
+import { ArrowUpRight, BookOpen, Boxes, CodeXml, FileUser, Gamepad2, Layers3 } from 'lucide-react'
 import { site, character } from '../../config/site'
 import AvgDialogueBox from './AvgDialogueBox'
 import CodeLabel from '../layout/CodeLabel.astro'
@@ -41,6 +41,7 @@ const icons = [Gamepad2, Boxes, CodeXml]
       <a href="/works/" class="btn primary cut"><Layers3 size={17} />进入作品库<ArrowUpRight size={16} /></a
       >
       <a href="/blog/" class="btn outline"><BookOpen size={17} />阅读博客</a>
+      <a href="/resume/" class="btn cut hero-resume"><FileUser size={17} />在线简历</a>
     </div>
   </div>
   <AvgDialogueBox client:load />

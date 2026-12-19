@@ -2,6 +2,8 @@
 import { ArrowUpRight, FileUser } from 'lucide-react'
 import { site } from '../config/site'
 import BaseLayout from '../layouts/BaseLayout.astro'
+import { resume } from '../config/resume'
+import HonorBadges from '../components/bento/HonorBadges.astro'
 import BadgeCabinet from '../components/bento/BadgeCabinet.astro'
 import RpgRadarCard from '../components/bento/RpgRadarCard.astro'
 import PageTitle from '../components/layout/PageTitle.astro'
@@ -10,7 +12,7 @@ import CodeLabel from '../components/layout/CodeLabel.astro'
 
 <BaseLayout title="关于">
   <PageTitle title="关于我" code="ID.01 // CREATOR" jp={site.subtitle}>
-    <a class="more" href="/resume/"><FileUser size={16} />简历视图</a>
+    <a class="more" href="/resume/"><FileUser size={16} />在线简历</a>
   </PageTitle>
   <div class="about-grid">
     <section class="panel bio">
@@ -40,6 +42,14 @@ import CodeLabel from '../components/layout/CodeLabel.astro'
       }
     </section>
     <RpgRadarCard />
+    <section class="panel col-span-full">
+      <CodeLabel code="CV.02 // HONORS" />
+      <div class="flex flex-wrap items-center gap-x-5 gap-y-2 mt-3 mb-5">
+        <h2>竞赛与荣誉{resume.sample && <small>示例资料</small>}</h2>
+        <a class="more" href="/resume/#honors">查看完整简历<ArrowUpRight size={16} /></a>
+      </div>
+      <HonorBadges compact />
+    </section>
     <BadgeCabinet />
     <section class="panel">
       <CodeLabel code="SYS.03 // BUILT WITH" />

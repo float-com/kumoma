@@ -47,7 +47,7 @@ def feed_xml(request: Request, conn: sqlite3.Connection) -> bytes:
 
     add(channel, "title", "云隙 · KUMOMA 技术博客")
     add(channel, "link", origin + "/")
-    add(channel, "description", "来自云隙（KUMOMA）的独立游戏、Rust 与全栈开发手记。")
+    add(channel, "description", "来自云隙（KUMOMA）的Python、Java、C++ 与独立游戏开发手记。")
     add(channel, "language", "zh-CN")
     for post in sorted(posts.values(), key=lambda p: iso_date(p["date"]), reverse=True):
         item = ET.SubElement(channel, "item")

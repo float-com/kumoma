@@ -7,7 +7,6 @@ export interface Project {
   name: string
   subtitle: string
   summary: string
-  resumeSummary?: string
   cover: string
   screenshots: { src: string; alt: string }[]
   tags: string[]
@@ -17,6 +16,7 @@ export interface Project {
   engine?: string
   videoUrl?: string
   bilibiliBvid?: string
+  sourceUrl?: string
   play?: string
   download?: string
   controls?: [string, string][]
@@ -29,8 +29,6 @@ export interface Project {
 export const projects: Project[] = [
   {
     slug: 'xiaohutao',
-    resumeSummary:
-      '用 Canvas 实现果实掉落、碰撞判定和接取反馈。键盘、鼠标和触屏共用坐标系，移动距离按帧间隔计算。',
     kind: 'game',
     name: '小胡桃',
     subtitle: '秋日拾果记',
@@ -40,6 +38,7 @@ export const projects: Project[] = [
     version: '0.1',
     cover: '/images/demos/autumn.webp',
     play: '/demos/xiaohutao/index.html',
+    sourceUrl: 'https://github.com/float-com/kumoma/blob/main/public/demos/xiaohutao/index.html',
     videoUrl: '/videos/xiaohutao.webm',
     download: '/demos/xiaohutao/index.html',
     controls: [
@@ -65,8 +64,6 @@ export const projects: Project[] = [
   },
   {
     slug: 'rust-node',
-    resumeSummary:
-      '围绕 2 核 4 GB 服务器设计部署练习，通过反向代理分发静态文件和 API 请求，用健康探针区分服务响应与离线状态。',
     kind: 'rust',
     name: 'Rust 节点实验',
     subtitle: '2C4G 架构练习',
@@ -121,8 +118,7 @@ export const projects: Project[] = [
   },
   {
     slug: 'ink-porter',
-    resumeSummary:
-      '批量整理 CSDN 导出的 Markdown，提取文章元数据并归档插图。识别代码围栏和引用式图片，重复运行时保留已有文章。',
+    sourceUrl: 'https://github.com/float-com/kumoma/blob/main/scripts/migrate-csdn.mjs',
     kind: 'tool',
     name: '墨迹搬运工',
     subtitle: 'Markdown 迁移工具',

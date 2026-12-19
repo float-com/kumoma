@@ -1,0 +1,164 @@
+---
+import { Trophy, Medal, Gamepad2 } from 'lucide-react'
+import { resume } from '../../config/resume'
+interface Props {
+  compact?: boolean
+}
+const { compact = false } = Astro.props
+const emblems = { trophy: Trophy, medal: Medal, game: Gamepad2 }
+---
+
+<ul class:list={['honor-badges', { compact }]} aria-label={resume.sample ? '竞赛与荣誉示例' : '竞赛与荣誉'}>
+  {
+    resume.awards.map((award) => {
+      const Icon = emblems[award.emblem ?? 'medal']
+      return (
+        <li class="foil cut" data-tone={award.tone}>
+          <span class="emblem" aria-hidden="true">
+            <Icon size={22} strokeWidth={1.8} />
+          </span>
+          <div>
+            <small>{award.year}</small>
+            <strong>{award.result}</strong>
+            <span>{award.title}</span>
+          </div>
+        </li>
+      )
+    })
+  }
+</ul>
+<style>
+  .honor-badges {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr));
+    gap: 10px;
+  }
+  li {
+    --metal: var(--accent-gold);
+    --ink: var(--tea);
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+    gap: 10px;
+    padding: 16px;
+    border-block: 1px solid color-mix(in srgb, var(--metal) 52%, var(--border-line));
+    background:
+      repeating-linear-gradient(
+        125deg,
+        transparent 0 6px,
+        color-mix(in srgb, var(--metal) 6%, transparent) 6px 7px
+      ),
+      linear-gradient(
+        140deg,
+        color-mix(in srgb, var(--metal) 21%, var(--bg-surface)),
+        color-mix(in srgb, var(--metal) 5%, var(--bg-surface))
+      );
+    box-shadow: inset 3px 0 var(--metal);
+  }
+  li[data-tone='sage'] {
+    --metal: var(--accent-sage);
+    --ink: color-mix(in srgb, var(--metal) 80%, var(--text-primary));
+  }
+  .emblem {
+    display: grid;
+    place-items: center;
+    width: 42px;
+    aspect-ratio: 1;
+    flex: none;
+    background: color-mix(in srgb, var(--metal) 20%, var(--bg-surface));
+    color: var(--ink);
+    border: 1px solid var(--metal);
+    box-shadow: inset 0 0 0 3px var(--bg-surface);
+    border-radius: 50%;
+  }
+  li div {
+    display: grid;
+    gap: 3px;
+    font-size: 12px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+  small {
+    color: var(--ink);
+    font: 650 12px/1.5 var(--mono);
+    position: absolute;
+    top: 15px;
+    right: 13px;
+  }
+  strong {
+    font-size: 16px;
+  }
+  @media screen {
+    .compact {
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+      gap: 12px;
+    }
+    .compact li {
+      flex-direction: row;
+      align-items: center;
+      padding: 10px 14px;
+    }
+    .compact strong {
+      font-size: 14px;
+    }
+    .compact li div {
+      gap: 1px;
+      padding-right: 36px;
+    }
+    .compact .emblem {
+      width: 36px;
+    }
+  }
+  @media screen and (max-width: 590px) {
+    .honor-badges {
+      grid-template-columns: 1fr;
+    }
+    li {
+      flex-direction: row;
+      align-items: center;
+      padding: 12px 14px;
+      gap: 16px;
+    }
+    li div {
+      padding-right: 36px;
+    }
+    small {
+      top: 12px;
+    }
+  }
+  @media print {
+    .honor-badges {
+      display: block;
+    }
+    li {
+      display: block;
+      padding: 0;
+      border: 0;
+      box-shadow: none;
+      clip-path: none;
+      background: none;
+    }
+    li + li {
+      margin-top: 1.5mm;
+    }
+    li div {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 0 3mm;
+      font: inherit;
+    }
+    .emblem,
+    li::after {
+      display: none;
+    }
+    small {
+      position: static;
+      font-size: 9pt;
+      color: inherit;
+    }
+    strong {
+      font-size: inherit;
+    }
+  }
+</style>

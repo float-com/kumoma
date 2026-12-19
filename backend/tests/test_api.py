@@ -353,6 +353,10 @@ class API(unittest.TestCase):
             root = ET.fromstring(response.content)
             self.assertEqual((root.tag, root.get("version")), ("rss", "2.0"))
             self.assertEqual(root.findtext("channel/language"), "zh-CN")
+            description = root.findtext("channel/description")
+            for topic in ("Python", "Java", "C++", "独立游戏"):
+                self.assertIn(topic, description)
+            self.assertNotIn("Rust", description)
             items = root.findall("channel/item")
             self.assertEqual(len(items), 4)
             dates = [parsedate_to_datetime(item.findtext("pubDate")) for item in items]

@@ -1,116 +1,253 @@
 ---
-import { ArrowLeft, ArrowUpRight, GitBranch, Mail, Printer } from 'lucide-react'
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  ChevronDown,
+  CodeXml,
+  Copy,
+  Download,
+  FileUser,
+  GitBranch,
+  GraduationCap,
+  Mail,
+  MapPin,
+  Play,
+  Printer,
+} from 'lucide-react'
 import BaseLayout from '../layouts/BaseLayout.astro'
-import { site } from '../config/site'
+import HonorBadges from '../components/bento/HonorBadges.astro'
+import PlayableConsoleModal from '../components/works/PlayableConsoleModal'
+import { resume, skillLevels } from '../config/resume'
 import { projects } from '../config/projects'
+import { experienceLinks, resumePdf } from '../lib/resume'
 import '../styles/resume.css'
 
-const featured = projects.filter((project) => project.resumeSummary)
-const contact = site.links.email && !site.links.email.endsWith('@example.com')
+const { name, headline, intro, meta, education, skillGroups, experiences, timeline } = resume
+const pdf = resumePdf(resume.pdfUrl)
+const sections = [
+  ['education', '教育背景'],
+  ['honors', '竞赛与荣誉'],
+  ['skills', '核心技能'],
+  ['projects', '代表项目'],
+  ['timeline', '开发足迹'],
+]
 ---
 
-<BaseLayout title="简历" description={site.bio}>
+<BaseLayout title="在线简历" description={name + ' · ' + headline + '。' + intro}>
   <div class="resume-wrap">
     <div class="resume-toolbar">
       <a class="more" href="/about/"><ArrowLeft size={16} />关于我</a>
-      <button type="button" class="btn primary cut" data-print-resume>
-        <Printer size={16} />打印 / 保存 PDF
-      </button>
+      <div class="actions">
+        {
+          pdf && (
+            <a class="btn outline" href={pdf} download data-download-resume>
+              <Download size={16} />
+              下载原版 PDF
+            </a>
+          )
+        }
+        <button type="button" class="btn cut" data-print-resume><Printer size={16} />打印 / 保存 PDF</button
+        >
+      </div>
     </div>
-    <article class="resume-sheet">
-      <header>
+    <article class="resume-sheet" aria-labelledby="resume-name">
+      <header class="resume-identity">
         <div>
-          <div class="code-label"><b>{site.brand}</b><span>//</span> PROFILE</div>
-          <h1>{site.nickname}</h1>
-          <p class="resume-role">{site.tags.join('　/　')}</p>
+          <div class="resume-label">
+            <FileUser size={15} /> 在线简历 <span aria-hidden="true">// KUMOMA</span>
+            {resume.sample && <small>示例资料</small>}
+          </div>
+          <div class="resume-name">
+            <h1 id="resume-name">{name}</h1>
+            <img src="/images/placeholders/seal.svg" alt="" width="35" height="35" />
+          </div>
+          <p class="resume-role">{headline}</p>
+          <p class="resume-intro">{intro}</p>
         </div>
         <address>
-          <a href={site.links.github}
-            ><GitBranch size={16} />{site.links.github.replace(/^https?:\/\//, '')}</a
-          >
+          <span><MapPin size={16} />{meta.location}</span>
+          <span><GraduationCap size={16} />{meta.status}</span>
           {
-            contact && (
-              <a href={'mailto:' + site.links.email}>
-                <Mail size={16} />
-                {site.links.email}
+            meta.github && (
+              <a href={meta.github} target="_blank" rel="noopener noreferrer">
+                <GitBranch size={16} />
+                {meta.github.replace(/^https?:\/\//, '')}
+                <ArrowUpRight size={14} />
               </a>
+            )
+          }
+          {
+            meta.email && (
+              <span class="resume-contact">
+                <a href={'mailto:' + meta.email} data-email>
+                  <Mail size={16} />
+                  {meta.email}
+                </a>
+                <button
+                  class="icon-button"
+                  type="button"
+                  aria-label="复制邮箱"
+                  title="复制邮箱"
+                  data-copy-resume
+                >
+                  <Copy size={15} />
+                </button>
+              </span>
             )
           }
         </address>
       </header>
-      <p class="resume-bio">{site.bio}</p>
-      <section>
-        <h2><span>01</span>技能方向</h2>
-        <ul class="resume-skills">
-          {site.skills.map(({ name }) => <li>{name}</li>)}
-        </ul>
-      </section>
-      <section>
-        <h2><span>02</span>代表项目</h2>
-        <div class="resume-work">
-          <h3>
-            <a href={site.links.repository}>{site.name} · 个人网站 <ArrowUpRight size={16} /></a>
-            <small>Astro / React / FastAPI / SQLite</small>
-          </h3>
-          <p>
-            将静态作品集和在线写作台接入同一站点。支持 Markdown 编辑、图片压缩、免登录留言及 SQLite
-            快照备份。
-          </p>
-        </div>
+      <nav class="resume-index" aria-label="简历目录">
         {
-          featured.map((project) => (
-            <div class="resume-work">
-              <h3>
-                <a href={'/works/' + project.slug + '/'}>
-                  {project.kind === 'game' ? project.subtitle : project.name}
-                  <ArrowUpRight size={16} />
-                </a>
-                <small>
-                  {[
-                    ...new Set([
-                      project.engine,
-                      ...(project.frontend || []),
-                      ...(project.backend || []),
-                      ...project.tags,
-                    ]),
-                  ]
-                    .filter(Boolean)
-                    .slice(0, 4)
-                    .join(' / ')}
-                </small>
-              </h3>
-              <p>{project.resumeSummary}</p>
-            </div>
+          sections.map(([id, title], index) => (
+            <a href={'#' + id}>
+              <span>0{index + 1}</span>
+              {title}
+            </a>
           ))
         }
-      </section>
-      <section>
-        <h2><span>03</span>开发足迹</h2>
-        {
-          site.timeline.map(([year, name, text]) => (
-            <div class="resume-year">
-              <>
-                <time>{year}</time>
-                <div>
-                  <>
-                    <h3>{name}</h3>
-                    <p>{text}</p>
-                  </>
+      </nav>
+      <div class="resume-content">
+        <div class="resume-academics">
+          <section id="education">
+            <h2><span>01</span>教育背景</h2>
+            {
+              education.map(({ school, period, degree, focus }) => (
+                <div class="resume-school">
+                  <span class="resume-period">{period}</span>
+                  <h3>{school}</h3>
+                  <b>{degree}</b>
+                  <p>{focus}</p>
                 </div>
-              </>
-            </div>
-          ))
-        }
-      </section>
+              ))
+            }
+          </section>
+          <section id="honors">
+            <h2><span>02</span>竞赛与荣誉</h2>
+            <HonorBadges />
+          </section>
+        </div>
+        <section id="skills">
+          <h2><span>03</span>核心技能</h2>
+          <div class="resume-skills">
+            {
+              skillGroups.map(({ title, skills }) => (
+                <div>
+                  <h3>{title}</h3>
+                  <ul>
+                    {skills.map((skill) => (
+                      <li>
+                        <span>{skill.name}</span>
+                        <span class="skill-meter" aria-hidden="true">
+                          {skillLevels.map((_, i) => (
+                            <i class:list={{ filled: i <= skillLevels.indexOf(skill.level) }} />
+                          ))}
+                        </span>
+                        <small>{skill.level}</small>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))
+            }
+          </div>
+        </section>
+        <section id="projects">
+          <h2><span>04</span>代表项目</h2>
+          {
+            experiences.map((item) => {
+              const { project, demo, source, detail } = experienceLinks(item, projects)
+              return (
+                <div class="resume-project">
+                  <div class="resume-project-head">
+                    <h3>{item.title}</h3>
+                    <div class="resume-links">
+                      {project?.play && !item.demoUrl ? (
+                        <PlayableConsoleModal
+                          client:load
+                          label="在线体验"
+                          game={{ name: project.name, play: project.play, controls: project.controls }}
+                        />
+                      ) : (
+                        demo && (
+                          <a class="btn cut" href={demo} target="_blank" rel="noopener noreferrer">
+                            <Play size={13} fill="currentColor" />
+                            在线体验
+                          </a>
+                        )
+                      )}
+                      {detail && (
+                        <a href={detail}>
+                          <ArrowUpRight size={15} />
+                          看详情
+                        </a>
+                      )}
+                      {source && (
+                        <a href={source} target="_blank" rel="noopener noreferrer">
+                          <CodeXml size={15} />
+                          源码
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                  <div class="resume-stack">
+                    <span class="resume-period">{item.period}</span>
+                    <b>{item.role}</b>
+                    <span>{item.stack.join(' / ')}</span>
+                  </div>
+                  <p>{item.summary}</p>
+                  {item.highlights.length > 0 && (
+                    <details>
+                      <summary>
+                        实现细节
+                        <ChevronDown size={14} />
+                      </summary>
+                      <ul>
+                        {item.highlights.map((line) => (
+                          <li>{line}</li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                </div>
+              )
+            })
+          }
+        </section>
+        <section id="timeline">
+          <h2><span>05</span>开发足迹</h2>
+          <ol class="resume-timeline">
+            {
+              timeline.map(({ year, event }) => (
+                <li>
+                  <>
+                    <time>{year}</time>
+                    <p>{event}</p>
+                  </>
+                </li>
+              ))
+            }
+          </ol>
+        </section>
+      </div>
     </article>
   </div>
 </BaseLayout>
 
 <script>
   import { onPage } from '../lib/page'
+  import { copyText, unlock } from '../lib/feedback'
   onPage((signal) => {
-    document
-      .querySelector('[data-print-resume]')
-      ?.addEventListener('click', () => window.print(), { signal })
+    const sheet = document.querySelector('.resume-wrap')
+    if (!sheet) return
+    sheet.querySelector('[data-print-resume]')?.addEventListener('click', () => window.print(), { signal })
+    sheet.querySelector('[data-copy-resume]')?.addEventListener(
+      'click',
+      async () => {
+        const link = sheet.querySelector('[data-email]')
+        if (link?.textContent && (await copyText(link.textContent.trim(), '邮箱', link))) unlock('signal')
+      },
+      { signal },
+    )
   })
 </script>
