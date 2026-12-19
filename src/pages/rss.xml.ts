@@ -6,6 +6,7 @@ export async function GET() {
   return rss({
     ...site.rss,
     site: site.url,
+    stylesheet: '/rss.xsl',
     customData: '<language>zh-CN</language>',
     items: (await posts()).map((post) => ({
       title: post.data.title,

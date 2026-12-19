@@ -1,5 +1,5 @@
 ---
-import { NotebookPen } from 'lucide-react'
+import { Feather, NotebookPen } from 'lucide-react'
 import BaseLayout from '../layouts/BaseLayout.astro'
 import ImageLightbox from '../components/layout/ImageLightbox.astro'
 import PageTitle from '../components/layout/PageTitle.astro'
@@ -10,7 +10,10 @@ import '../styles/journal.css'
 <BaseLayout title="碎碎念" description="云隙的微动态时间流，记下游戏手感、Rust 与搭站日常里的小发现。">
   <div class="notes-wrap">
     <PageTitle title="碎碎念" code="LOG.01 // MICRO NOTES" jp="ひとりごと">
-      <a class="more" href="/guestbook/"><NotebookPen size={16} /> 去写纸笺</a>
+      <div class="actions">
+        <a class="more" href="/studio/"><Feather size={15} /> 发动态</a>
+        <a class="more" href="/guestbook/"><NotebookPen size={16} /> 去写纸笺</a>
+      </div>
     </PageTitle>
     <NoteFeed client:load />
   </div>

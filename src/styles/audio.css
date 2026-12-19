@@ -268,8 +268,15 @@ body:has(.audio-capsule[data-playing='true']) .supply-track i {
   bottom: calc(max(18px, env(safe-area-inset-bottom)) + 76px);
 }
 .footer {
-  padding-bottom: calc(max(18px, env(safe-area-inset-bottom)) + 80px);
+  padding-bottom: calc(max(18px, env(safe-area-inset-bottom)) + 28px);
+  padding-right: max(0px, calc(396px - max(4vw, (100vw - var(--width)) / 2)));
   flex-wrap: wrap;
+}
+@media (max-width: 760px) {
+  .footer {
+    padding-right: 0;
+    padding-bottom: calc(max(18px, env(safe-area-inset-bottom)) + 80px);
+  }
 }
 html {
   scroll-padding-bottom: 94px;
