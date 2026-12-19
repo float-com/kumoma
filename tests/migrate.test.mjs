@@ -8,7 +8,7 @@ import { parse } from 'yaml'
 
 // 所有导入都在单独的临时目录运行，图床使用本地替身，绝不改动本人文章。
 async function fixture(t, source) {
-  const cwd = await mkdtemp(join(tmpdir(), 'hu-atelier-test-'))
+  const cwd = await mkdtemp(join(tmpdir(), 'kumoma-test-'))
   t.after(() => rm(cwd, { recursive: true, force: true }))
   await mkdir(join(cwd, 'input'))
   await writeFile(join(cwd, 'input/Sample Post.md'), source)

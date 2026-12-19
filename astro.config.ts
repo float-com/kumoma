@@ -13,7 +13,7 @@ export default defineConfig({
       tailwindcss(),
       {
         // Vite 开发模式下 public 目录不会自动查找 index.html，和静态托管保持一致。
-        name: 'atelier-demo-index',
+        name: 'kumoma-demo-index',
         configureServer(server) {
           server.middlewares.use((req, _res, next) => {
             req.url = req.url?.replace(/^(\/demos\/[\w-]+\/)(?=\?|$)/, '$1index.html')

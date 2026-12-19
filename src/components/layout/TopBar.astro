@@ -1,28 +1,24 @@
 ---
 import { navigation, site } from '../../config/site'
-import { projects } from '../../config/projects'
 import { assets } from '../../config/assets'
 import { posts, postInfo } from '../../lib/blog'
 import SearchModal from './SearchModal'
 import Preferences from './Preferences'
 import NodeStatus from './NodeStatus.astro'
 const entries = [
-  ...projects.map((p) => ({
-    title: p.name,
-    type: '作品',
-    href: `/works/${p.slug}/`,
-    keywords: [p.subtitle, p.summary, ...p.tags].join(' '),
+  ...(await posts()).map(postInfo).map((p) => ({
+    title: p.title,
+    type: '博客',
+    href: p.href,
+    keywords: [p.category, p.summary, ...p.tags].join(' '),
   })),
-  ...(await posts())
-    .map(postInfo)
-    .map((p) => ({
-      title: p.title,
-      type: '博客',
-      href: p.href,
-      keywords: [p.category, p.summary, ...p.tags].join(' '),
-    })),
   ...assets.map((a) => ({ title: a.name, type: '素材', href: `/assets/#${a.id}`, keywords: a.category })),
-  ...navigation.map(([title, href]) => ({ title, type: '页面', href, keywords: href })),
+  ...navigation.map(([title, href]) => ({
+    title,
+    type: '页面',
+    href,
+    keywords: href === '/' ? [site.name, site.brand, site.subtitle, href].join(' ') : href,
+  })),
 ]
 const current = Astro.url.pathname.split('/')[1]
 ---
@@ -31,7 +27,7 @@ const current = Astro.url.pathname.split('/')[1]
   <div class="wrap top-inner">
     <a class="brand" href="/" title={site.name + '首页'}>
       <img src="/images/placeholders/seal.svg" alt="" width="37" height="37" />
-      <strong>{site.brand}</strong><span>// v2.0</span>
+      <strong>{site.brand}</strong><span lang="ja">{site.subtitle}</span>
     </a>
     <nav aria-label="主导航">
       {

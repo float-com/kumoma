@@ -14,8 +14,8 @@ export interface Asset {
 
 export const assets: Asset[] = [
   {
-    id: 'walnut',
-    name: '茶屋看板娘',
+    id: 'kumo',
+    name: site.speaker,
     category: '立绘插画',
     image: character,
     format: site.character ? 'WebP' : 'SVG',
@@ -24,7 +24,7 @@ export const assets: Asset[] = [
   },
   {
     id: 'hud',
-    name: '茶色对话界面',
+    name: '云隙对话界面',
     category: 'UI 组件',
     image: '/images/placeholders/hud.svg',
     format: 'SVG',

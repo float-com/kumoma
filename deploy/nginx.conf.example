@@ -6,7 +6,7 @@ server {
     # ssl_certificate     /etc/letsencrypt/live/example.com/fullchain.pem;
     # ssl_certificate_key /etc/letsencrypt/live/example.com/privkey.pem;
     server_name example.com;
-    root /var/www/hu-atelier/dist;
+    root /var/www/kumoma/dist;
     index index.html;
 
     gzip on;

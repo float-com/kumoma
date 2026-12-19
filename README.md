@@ -1,8 +1,12 @@
-# 胡桃工坊 · HU-ATELIER
+# 云隙 · KUMOMA
+
+**雲間の光**　写几行代码，画一片会发光的云。
 
 个人作品集、小游戏试玩台、素材库和技术博客。用 Astro 5 生成静态 HTML，用 React 19 实现搜索、弹窗、筛选和对话。配色、纸纹、徽章反光与 HUD 样式采用 CSS 变量和 Tailwind CSS 4。图标来自 Lucide，弹窗使用 Framer Motion，字体与示例媒体全部随站点托管。
 
-[GitHub 主页](https://github.com/float-com) · [项目仓库](https://github.com/float-com/hu-atelier) · [设计文档](DESIGN_SPEC.md)
+[GitHub 主页](https://github.com/float-com) · [项目仓库](https://github.com/float-com/kumoma) · [设计文档](DESIGN_SPEC.md)
+
+项目名为 `kumoma`，Git 远程地址为 `https://github.com/float-com/kumoma.git`。本地目录名可与项目名不同。
 
 ## 在本地打开
 
@@ -38,14 +42,16 @@ GitHub 主页与仓库地址已填好。其余个人资料、项目、履历、�
 | [src/styles/global.css](src/styles/global.css) | 日夜主题、纸张和机能元素的公共变量 |
 
 - 静态媒体统一放在 `public/`，配置使用从 `/` 开始的路径。例如 `public/images/avatar/me.webp` 写成 `/images/avatar/me.webp`。
-- 默认的松鼠少女立绘与头像在 `public/images/avatar/`。清空 `site.character` 会切换到 `public/images/placeholders/tea-girl.svg` 矢量纸偶。更换图片时同步修改素材的格式与尺寸。`site.stage` 控制纸灯笼背景。
+- 站点看板少女「云隙 · Kumo」的立绘和头像分别为 `public/images/avatar/kumo.webp`、`public/images/avatar/kumo-icon.webp`。清空 `site.character` 会切换到 `public/images/placeholders/kumo.svg` 矢量纸偶。更换图片时同步修改素材的格式与尺寸。`site.stage` 指向云光与银杏背景，印章为 `public/images/placeholders/seal.svg`。
 - `site.now.audio` 指向一段 16 秒的本地示例旋律。音乐和风铃反馈默认都关闭，点击补给站播放键或音效键开启。顶栏可切换日夜、银杏落叶。系统启用减少动态效果时自动隐藏落叶。
 - 目前首页取第一个 `game`、`rust` 和 `fullstack` 项目，替换时保留三类各至少一个。给每个作品设置唯一的 `slug`。只有配置 `url` 的项目才会显示外部体验入口。演示账号属于公开页面内容，只填写可公开的体验凭据，勿填真实账号密码或密钥。
 - `rustHealthCheckUrl` 默认留空，此时显示 `STANDBY`。按下方模板部署后可填 `/rust-api/health`。浏览器每次加载页面探测一次，2xx 响应显示 `ONLINE` 与往返耗时，4 秒超时或失败时保持待机。容量参数是配置值。跨域接口需要在服务端允许相应来源。
 - Giscus 默认关闭。如需评论，先为仓库配置 Discussions 与 Giscus，填入 `giscus.repo`、`repoId`、`category`、`categoryId` 并启用 `enabled`。启用后评论由第三方提供。
 - `Ctrl+K` 或 `Cmd+K` 打开全站搜索，用方向键选择，回车跳转，Esc 关闭。博客页支持分类、标签与关键词组合筛选。复制功能建议在 localhost 或 HTTPS 上使用。
 
-## 小胡桃试玩
+## 游戏卡带与试玩
+
+首页用副标题「秋日拾果记」展示精选试玩，游戏正式名称由 `src/config/projects.ts` 提供。看板角色和游戏角色各自独立。
 
 从首页、作品集或 `/works/xiaohutao/` 点击「启动试玩控制台」。按方向键、A/D 或触屏拖动接住 12 颗胡桃。空格暂停，R 重开。也可以单独打开或下载 [public/demos/xiaohutao/index.html](public/demos/xiaohutao/index.html) 离线试玩。
 
@@ -57,7 +63,7 @@ GitHub 主页与仓库地址已填好。其余个人资料、项目、履历、�
 
 ```yaml
 ---
-title: 我的第一篇工坊手记
+title: 我的第一篇云隙手记
 pubDate: 2026-12-19
 category: 游戏开发
 tags: [Canvas, 交互]
@@ -84,7 +90,7 @@ npm run verify
 
 ## 2 核 4 GB 服务器部署
 
-1. 在本机或 CI 完成构建和资源检查。把 `dist/` **里面的文件**上传到服务器 `/var/www/hu-atelier/dist/`。该目录应直接包含 `index.html`、`_astro/`、`demos/`、`rss.xml` 等，服务器无需运行开发服务器或 Node.js。
+1. 在本机或 CI 完成构建和资源检查。把 `dist/` **里面的文件**上传到服务器 `/var/www/kumoma/dist/`。该目录应直接包含 `index.html`、`_astro/`、`demos/`、`rss.xml` 等，服务器无需运行开发服务器或 Node.js。
 2. 使用已有 Rust 服务的实际监听地址。示例为 `127.0.0.1:8080`，先确认在本机直连 `/health` 能返回预期响应。
 3. 选择 [Nginx 模板](deploy/nginx.conf.example) 或 [Caddy 模板](deploy/Caddyfile.example)，替换域名、静态目录和后端端口，合并进现有配置。两个模板都会将 `/rust-api/health` 转到上游 `/health`。如果后端本身包含前缀，请相应修改转发规则。
 4. 域名解析生效后，Caddy 模板可自动管理 HTTPS。Nginx 模板默认启用 HTTP，独立提供 HTTPS 时配置实际证书路径并启用 443。检查新配置成功后再重载对应服务。

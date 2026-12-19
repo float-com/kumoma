@@ -283,7 +283,8 @@
         canvas.focus()
       }
       window.addEventListener('keydown', (e) => {
-        if (e.code === 'Escape' && parent !== window) parent.postMessage('close-xiaohutao', location.origin)
+        if (e.code === 'Escape' && parent !== window)
+          parent.postMessage('kumoma:close-demo', location.origin)
         if (!['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD', 'Space', 'KeyR'].includes(e.code)) return
         e.preventDefault()
         if (!e.repeat && e.code === 'Space') toggle()

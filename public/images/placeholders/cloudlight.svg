@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 500" width="660" height="500">
+  <title>雲間の光 · 云隙与银杏</title>
+  <defs>
+    <linearGradient id="sky" x1=".6" y1="0" x2=".44" y2="1">
+      <stop stop-color="#F5CB75"/><stop offset=".38" stop-color="#FFE8AB"/>
+      <stop offset=".68" stop-color="#FFF9E2"/><stop offset="1" stop-color="#E9C27B"/>
+    </linearGradient>
+    <radialGradient id="light">
+      <stop stop-color="#FFFDF8"/><stop offset=".47" stop-color="#FFF6D9"/>
+      <stop offset=".95" stop-color="#FFE5A3" stop-opacity="0"/>
+    </radialGradient>
+    <g id="ginkgo">
+      <path d="M0 0Q-10 -13 -29 -16Q-34 -22 -29 -24Q-30 -31 -22 -31Q-20 -38 -14 -35Q-8 -42 -4 -37L-2 -24L1 -37Q4 -42 11 -37Q20 -39 20 -33Q29 -33 28 -26Q34 -21 29 -16Q12 -15 0 0Z"/>
+      <path d="M0 0Q-2 8 3 16" stroke="currentColor" stroke-width="1.6" fill="none"/>
+      <path d="M0 0Q-12 -23 -25 -25M0 0L-14 -34M0 0Q8 -24 21 -30M0 0Q3 -24 8 -34" fill="none" stroke="#FFF6D9" stroke-width="1.3" opacity=".62"/>
+    </g>
+    <path id="cloud" d="M0 47Q6 33 34 37Q41 16 77 25Q91 -6 126 6Q148 7 156 29Q169 21 181 32Q199 28 208 40L283 47Z"/>
+    <path id="glint" d="M0 -10Q1 -1 8 0Q1 1 0 10Q-1 1 -8 0Q-1 -1 0 -10Z"/>
+  </defs>
+  <rect width="660" height="500" fill="url(#sky)"/>
+  <ellipse cx="356" cy="154" rx="306" ry="241" fill="url(#light)"/>
+  <g fill="#FFFDF8" opacity=".81">
+    <use href="#cloud" transform="translate(14 67) scale(1.3 .9)"/>
+    <use href="#cloud" transform="translate(60 184) scale(1.4 .6)"/>
+    <use href="#cloud" transform="translate(453 83) scale(1.16 .9)"/>
+    <use href="#cloud" transform="translate(527 183) scale(.94 .66)"/>
+    <use href="#cloud" transform="translate(337 236) scale(1.5 .85)"/>
+    <rect x="556" y="138" width="152" height="4" rx="2"/>
+    <rect x="113" y="120" width="200" height="3" rx="1.5"/>
+    <rect x="63" y="127" width="151" height="2" rx="1"/>
+  </g>
+  <g fill="#FFFDF8" opacity=".45">
+    <path d="M425 0H494L154 451H14Z"/><path d="M512 0H524L236 451H181Z"/>
+    <path d="M580 0H605L416 450H319Z"/>
+  </g>
+  <g fill="none" stroke="#D9983C">
+    <circle cx="384" cy="222" r="191" stroke-width="1.2" opacity=".65"/>
+    <circle cx="384" cy="222" r="199" stroke-dasharray="1.2 7" stroke-width="4" opacity=".6"/>
+    <path d="M278 43L268 26M494 47L507 30M181 222H167M586 222H600" stroke-width="2"/>
+    <path d="M121 182Q128 167 148 177Q153 164 171 171M195 144Q203 138 212 145Q216 137 227 137" stroke="#9C692F" stroke-width="2.3" opacity=".72"/>
+  </g>
+  <path d="M0 368Q69 276 155 315Q259 265 347 341L541 299Q624 242 660 263V500H0" fill="#F3CF82"/>
+  <path d="M0 365Q118 335 178 375Q229 342 303 352Q510 401 660 286V500H0" fill="#C4BD81"/>
+  <path d="M0 428Q210 340 345 392Q448 402 537 368Q610 327 660 327V500H0" fill="#839871"/>
+  <path d="M0 403Q97 355 271 401Q375 434 498 389Q621 347 660 387V500H0" fill="#537B60"/>
+  <g stroke="#FFF5D4" fill="none" stroke-linecap="round">
+    <path d="M578 285Q602 284 662 269M488 314Q614 321 692 281M65 306Q174 332 262 300" stroke-width="4"/>
+    <path d="M477 328Q602 334 672 304M143 329Q187 341 272 327" stroke-width="2"/>
+  </g>
+  <g fill="none" stroke="#96602E" stroke-linecap="round">
+    <path d="M668 -10Q590 29 504 8L436 -3M659 101Q613 52 624 4" stroke-width="5"/>
+    <path d="M581 14L546 41M504 7L472 20M603 12L597 42M662 23L633 45M642 80L645 108" stroke-width="2"/>
+  </g>
+  <use href="#ginkgo" color="#B06829" transform="translate(601 65) rotate(172) scale(1.25)" fill="#E89521"/>
+  <use href="#ginkgo" color="#B06829" transform="translate(581 23) rotate(195) scale(0.75)" fill="#FFCA43"/>
+  <use href="#ginkgo" color="#B06829" transform="translate(624 55) rotate(156) scale(0.8)" fill="#D06C1E"/>
+  <use href="#ginkgo" color="#B06829" transform="translate(513 34) rotate(188) scale(0.97)" fill="#E8A12A"/>
+  <use href="#ginkgo" color="#B06829" transform="translate(562 9) rotate(143) scale(1.2)" fill="#E6AD39"/>
+  <use href="#ginkgo" color="#B06829" transform="translate(644 122) rotate(195) scale(1.06)" fill="#F1B42A"/>
+  <use href="#ginkgo" color="#B06829" transform="translate(675 86) rotate(248) scale(0.96)" fill="#E89521"/>
+  <use href="#ginkgo" color="#B06829" transform="translate(632 23) rotate(220) scale(1)" fill="#FFCA43"/>
+  <use href="#ginkgo" color="#B06829" transform="translate(468 10) rotate(174) scale(0.7)" fill="#D06C1E"/>
+  <use href="#ginkgo" color="#B06829" transform="translate(543 56) rotate(142) scale(0.74)" fill="#E8A12A"/>
+  <use href="#ginkgo" color="#B06829" transform="translate(472 27) rotate(132) scale(0.67)" fill="#E6AD39"/>
+  <use href="#ginkgo" color="#B06829" transform="translate(648 41) rotate(129) scale(1.46)" fill="#F1B42A"/>
+  <use href="#ginkgo" color="#B06829" transform="translate(575 38) rotate(190) scale(0.98)" fill="#E89521"/>
+  <use href="#ginkgo" color="#B06829" transform="translate(628 108) rotate(145) scale(0.68)" fill="#FFCA43"/>
+  <use href="#ginkgo" color="#B06829" transform="translate(611 10) rotate(155) scale(0.89)" fill="#D06C1E"/>
+  <use href="#ginkgo" color="#B06829" transform="translate(201 61) rotate(86) scale(0.77)" fill="#E8A12A"/>
+  <use href="#ginkgo" color="#B06829" transform="translate(167 165) rotate(31) scale(0.78)" fill="#E6AD39"/>
+  <use href="#ginkgo" color="#B06829" transform="translate(228 257) rotate(-32) scale(0.46)" fill="#F1B42A"/>
+  <use href="#ginkgo" color="#B06829" transform="translate(151 302) rotate(57) scale(0.85)" fill="#E89521"/>
+  <use href="#ginkgo" color="#B06829" transform="translate(575 219) rotate(-55) scale(0.87)" fill="#FFCA43"/>
+  <use href="#ginkgo" color="#B06829" transform="translate(506 320) rotate(44) scale(0.68)" fill="#D06C1E"/>
+  <use href="#ginkgo" color="#B06829" transform="translate(638 298) rotate(227) scale(1.13)" fill="#E8A12A"/>
+  <use href="#ginkgo" color="#B06829" transform="translate(566 372) rotate(50) scale(0.83)" fill="#E6AD39"/>
+  <use href="#ginkgo" color="#B06829" transform="translate(646 426) rotate(-55) scale(0.94)" fill="#F1B42A"/>
+  <g fill="#FFFDF8">
+    <use href="#glint" x="185" y="239"/><use href="#glint" x="549" y="176"/>
+    <use href="#glint" x="584" y="308"/><use href="#glint" x="220" y="87"/>
+    <use href="#glint" x="595" y="103"/><use href="#glint" x="628" y="183"/>
+    <use href="#glint" x="156" y="355"/><use href="#glint" x="280" y="52"/>
+  </g>
+</svg>

@@ -3,7 +3,11 @@ import { Play, Maximize, RotateCcw, ExternalLink } from 'lucide-react'
 import type { Project } from '../../config/projects'
 import Dialog from '../layout/Dialog'
 
-export default function PlayableConsoleModal({ game }: { game: Project }) {
+export default function PlayableConsoleModal({
+  game,
+}: {
+  game: Pick<Project, 'name' | 'play' | 'controls'>
+}) {
   const [open, setOpen] = useState(false)
   const [ready, setReady] = useState(false)
   const [session, restart] = useState(0)
@@ -14,7 +18,7 @@ export default function PlayableConsoleModal({ game }: { game: Project }) {
       if (
         e.origin === location.origin &&
         e.source === frame.current?.contentWindow &&
-        e.data === 'close-xiaohutao'
+        e.data === 'kumoma:close-demo'
       )
         setOpen(false)
     }

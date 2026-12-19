@@ -4,7 +4,7 @@ import { Moon, Sparkles, Sun } from 'lucide-react'
 function save(key: string, value: string) {
   document.documentElement.setAttribute('data-' + key, value)
   try {
-    localStorage.setItem('hu-' + key, value)
+    localStorage.setItem('kumoma-' + key, value)
   } catch {
     /* 无存储权限时仅本页生效 */
   }

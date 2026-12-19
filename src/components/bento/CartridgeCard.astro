@@ -1,6 +1,7 @@
 ---
 import { ArrowUpRight, Download, Gamepad2 } from 'lucide-react'
 import { flagship } from '../../config/projects'
+import { site } from '../../config/site'
 import CodeLabel from '../layout/CodeLabel.astro'
 import PlayableConsoleModal from '../works/PlayableConsoleModal'
 const url = `/works/${flagship.slug}/`
@@ -12,33 +13,31 @@ const url = `/works/${flagship.slug}/`
     <a class="more" href="/works/">全部作品<ArrowUpRight size={16} /></a>
   </div>
   <div class="cartridge">
-    <div class="grip"><span>HU-ATELIER</span><i></i><b></b></div>
+    <div class="grip"><span>{site.brand}</span><i></i><b></b></div>
     <div class="cart-content">
       <a class="art" href={url}>
-        <img
-          src={flagship.cover}
-          alt={flagship.name + ' · ' + flagship.subtitle}
-          width="1512"
-          height="672"
-        />
+        <img src={flagship.cover} alt={flagship.subtitle + ' · 游戏封面'} width="1512" height="672" />
         {flagship.version && <span class="version cut">DEMO v{flagship.version}</span>}
       </a>
       <div class="game-info">
         <span class="jp" aria-hidden="true" lang="ja">作品記録</span>
-        <h2><a href={url}>{flagship.name}</a><span>{flagship.subtitle}</span></h2>
+        <h2><a href={url}>{flagship.subtitle}</a><span>精选试玩</span></h2>
         <div class="tags">
           {flagship.tags.map((tag) => <span class="chip foil">{tag}</span>)}
           <span class="engine"><Gamepad2 size={15} />{flagship.engine}</span>
         </div>
         <p>{flagship.summary}</p>
         <div class="actions">
-          <PlayableConsoleModal game={flagship} client:load />
+          <PlayableConsoleModal
+            game={{ name: flagship.subtitle, play: flagship.play, controls: flagship.controls }}
+            client:load
+          />
           {
             flagship.download && (
               <a
                 class="btn outline"
                 href={flagship.download}
-                download={flagship.download.endsWith('.html') ? flagship.name + '.html' : true}
+                download={flagship.download.endsWith('.html') ? flagship.slug + '.html' : true}
               >
                 <Download size={17} />
                 下载

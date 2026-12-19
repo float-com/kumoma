@@ -3,17 +3,24 @@ import { readFile, readdir, stat } from 'node:fs/promises'
 import { resolve, relative, sep } from 'node:path'
 
 const root = resolve('dist')
-const base = new URL('https://atelier.invalid/')
+const home = await readFile(resolve(root, 'index.html'), 'utf8')
+const base = new URL(home.match(/<link rel="canonical" href="([^"]+)"/)?.[1] ?? 'https://kumoma.invalid/')
 const paths = new Map()
-const documents = (await readdir(root, { recursive: true })).filter((f) => /\.(html|css)$/.test(f))
+const files = await readdir(root, { recursive: true })
+const documents = files.filter((f) => /\.(html|css|svg)$/.test(f))
+for (const file of files) {
+  if (/(^|[\\/])(?:CODEX_PROMPT\.md|\.env[^\\/]*)$/i.test(file)) {
+    throw Error(`构建目录中有不应公开的文件 ${file}`)
+  }
+}
 for (const pathname of ['/index.html', '/rss.xml', '/sitemap-index.xml']) paths.set(pathname, '站点入口')
 
 for (const file of documents) {
   const body = await readFile(resolve(root, file), 'utf8')
   const page = new URL(file.split(sep).join('/'), base)
-  const matcher = file.endsWith('.html')
-    ? /\s(?:href|src|poster|component-url|renderer-url)="([^"]+)"/g
-    : /url\(\s*["']?([^"'\s)]+)/g
+  const matcher = file.endsWith('.css')
+    ? /url\(\s*["']?([^"'\s)]+)/g
+    : /(?:\s(?:href|xlink:href|src|poster|component-url|renderer-url)|property="og:image" content)="([^"]+)"/g
   for (const [, raw] of body.matchAll(matcher)) {
     const url = new URL(raw, page)
     if (url.origin !== base.origin) continue
@@ -33,5 +40,7 @@ for (const [url, from] of paths) {
     missing++
   }
 }
-console.log(`检查了 ${documents.length} 个 HTML/CSS 文件、${paths.size} 个站内地址，缺失 ${missing} 个。`)
+console.log(
+  `检查了 ${documents.length} 个 HTML/CSS/SVG 文件、${paths.size} 个站内地址，缺失 ${missing} 个。`,
+)
 if (missing) process.exitCode = 1

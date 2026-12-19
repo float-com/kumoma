@@ -34,9 +34,9 @@
 }
 .character {
   position: absolute;
-  right: -1%;
+  right: -2%;
   top: 4%;
-  width: 53%;
+  width: 52%;
   height: 110%;
   object-fit: contain;
   object-position: center top;
@@ -72,7 +72,7 @@
   margin: 36px 0 12px;
   font-weight: 900;
   letter-spacing: -0.045em;
-  font-size: clamp(38px, 3.7vw, 51px);
+  font-size: clamp(38px, 3.55vw, 49px);
   white-space: nowrap;
 }
 .hero h1 em {
@@ -535,9 +535,6 @@
   .hero {
     padding: 30px 28px 24px;
   }
-  .hero h1 {
-    font-size: 40px;
-  }
   .hero .jp {
     right: 10px;
   }
@@ -564,10 +561,7 @@
     padding: 34px;
   }
   .hero h1 {
-    font-size: 48px;
-  }
-  .character {
-    width: 53%;
+    font-size: min(5.2vw, 48px);
   }
   .side-stack {
     grid-column: span 12;
@@ -608,9 +602,6 @@
   }
 }
 @media (max-width: 860px) {
-  .hero h1 {
-    font-size: 39px;
-  }
   .hero .slogan {
     font-size: 14px;
   }

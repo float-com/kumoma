@@ -11,7 +11,7 @@ example: true
 
 两颗核心、4 GB 内存，既想放一个个人站，又要留空间给 Rust 服务。我的切入点是把部署分成两个动作。前端构建只在开发机或 CI 上完成，服务器每次收到的只有静态目录和一个已经编译好的程序。
 
-> 这是工坊的迁移演示文章。下面的路径、用户和程序名用于说明部署过程，使用前请按自己的机器调整。
+> 这是云隙的迁移演示文章。下面的路径、用户和程序名用于说明部署过程，使用前请按自己的机器调整。
 
 ## 先画一张请求路线图
 
@@ -23,7 +23,7 @@ example: true
 
 ## 单独确认程序能运行
 
-先在与目标 Linux 架构和运行库兼容的环境里执行 `cargo build --release`。Windows 生成的 exe 不能直接当作 Linux 程序使用。把产物放进 `/opt/atelier/bin/` 后，先在前台启动，确认应用监听的是 `127.0.0.1:8080`。
+先在与目标 Linux 架构和运行库兼容的环境里执行 `cargo build --release`。Windows 生成的 exe 不能直接当作 Linux 程序使用。把产物放进 `/opt/kumoma/bin/` 后，先在前台启动，确认应用监听的是 `127.0.0.1:8080`。
 
 ```bash
 curl --fail --show-error --silent http://127.0.0.1:8080/health
@@ -33,17 +33,17 @@ curl --fail --show-error --silent http://127.0.0.1:8080/health
 
 ### 交给 systemd 管理
 
-假设服务用户 `atelier` 已存在且能读取程序与配置，可以从下面的服务单元开始，把文件保存为 `/etc/systemd/system/atelier.service`。
+假设服务用户 `kumoma` 已存在且能读取程序与配置，可以从下面的服务单元开始，把文件保存为 `/etc/systemd/system/kumoma.service`。
 
 ```ini
 [Unit]
-Description=Atelier API
+Description=KUMOMA API
 After=network.target
 
 [Service]
-User=atelier
-WorkingDirectory=/opt/atelier
-ExecStart=/opt/atelier/bin/atelier-api
+User=kumoma
+WorkingDirectory=/opt/kumoma
+ExecStart=/opt/kumoma/bin/kumoma-api
 Restart=on-failure
 RestartSec=4
 Environment=RUST_LOG=info
@@ -56,8 +56,8 @@ WantedBy=multi-user.target
 
 ```bash
 sudo systemctl daemon-reload
-sudo systemctl enable --now atelier.service
-journalctl -u atelier.service -n 30 --no-pager
+sudo systemctl enable --now kumoma.service
+journalctl -u kumoma.service -n 30 --no-pager
 ```
 
 ## 最后接上入口
@@ -78,4 +78,4 @@ location /rust-api/ {
 
 我会把空闲时的常驻内存、一次典型请求期间的峰值和访问时延分别记下来。再用同一份请求样本逐步提高并发，观察内存能否回落。连接池大小和缓存容量都和业务相关，先保留基线，下一次改动才有可比的依据。
 
-工坊顶栏的毫秒数还包含访客到服务器之间的网络时间。定位后端性能问题时，把它和本机直连的结果并排看，通常比盯着单个数字更有用。
+云隙顶栏的毫秒数还包含访客到服务器之间的网络时间。定位后端性能问题时，把它和本机直连的结果并排看，通常比盯着单个数字更有用。

@@ -14,7 +14,10 @@ interface Props {
   image?: string
 }
 const { title, description = site.bio, image = character } = Astro.props
-const fullTitle = title ? `${title} · ${site.name}` : `${site.name} · ${site.brand}`
+const identity = `${site.name} · ${site.brand}`
+const fullTitle = title ? `${title} · ${identity}` : identity
+const summary = `${site.name}（${site.brand}）｜${description}`
+const canonical = new URL(Astro.url.pathname, Astro.site)
 ---
 
 <!doctype html>
@@ -25,16 +28,25 @@ const fullTitle = title ? `${title} · ${site.name}` : `${site.name} · ${site.b
     <script is:inline>
       try {
         const root = document.documentElement
-        root.dataset.theme = localStorage.getItem('hu-theme') || 'light'
-        root.dataset.particles = localStorage.getItem('hu-particles') || 'on'
+        root.dataset.theme = localStorage.getItem('kumoma-theme') || 'light'
+        root.dataset.particles = localStorage.getItem('kumoma-particles') || 'on'
       } catch {}
     </script>
     <title>{fullTitle}</title>
-    <meta name="description" content={description} />
+    <meta name="application-name" content={identity} />
+    <meta name="description" content={summary} />
+    <meta property="og:site_name" content={identity} />
+    <meta property="og:locale" content="zh_CN" />
+    <meta
+      property="og:type"
+      content={Astro.url.pathname.startsWith('/blog/') && Astro.params.slug ? 'article' : 'website'}
+    />
+    <meta property="og:url" content={canonical} />
     <meta property="og:title" content={fullTitle} />
-    <meta property="og:description" content={description} />
+    <meta property="og:description" content={summary} />
     <meta property="og:image" content={new URL(image, Astro.site)} />
-    <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />
+    <meta property="og:image:alt" content={image === character ? site.speaker : fullTitle} />
+    <link rel="canonical" href={canonical} />
     <link rel="icon" type="image/svg+xml" href="/images/placeholders/seal.svg" />
     <link rel="alternate" type="application/rss+xml" title={site.rss.title} href="/rss.xml" />
   </head>

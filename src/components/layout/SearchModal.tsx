@@ -1,14 +1,23 @@
 import { useEffect, useState } from 'react'
 import { ArrowUpRight, Search } from 'lucide-react'
 import Dialog from './Dialog'
+import { projects } from '../../config/projects'
 
 export type SearchItem = { title: string; type: string; keywords: string; href: string }
+
+// 作品索引由搜索组件和作品集共享，避免把所有游戏名称写入每一页的顶栏 HTML。
+const works: SearchItem[] = projects.map((p) => ({
+  title: p.name,
+  type: '作品',
+  href: `/works/${p.slug}/`,
+  keywords: [p.subtitle, p.summary, ...p.tags].join(' '),
+}))
 
 export default function SearchModal({ entries }: { entries: SearchItem[] }) {
   const [open, show] = useState(false)
   const [query, setQuery] = useState('')
   const [active, select] = useState(0)
-  const filtered = entries.filter((e) =>
+  const filtered = [...works, ...entries].filter((e) =>
     `${e.title} ${e.type} ${e.keywords}`.toLowerCase().includes(query.toLowerCase().trim()),
   )
   const close = () => {

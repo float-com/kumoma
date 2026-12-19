@@ -12,13 +12,13 @@ const icons = [Gamepad2, Boxes, CodeXml]
     <img class="character" src={character} alt="" width="1024" height="1280" fetchpriority="high" />
   </div>
   <div class="hero-copy">
-    <CodeLabel code="ACT.01 // ATELIER PROFILE" jp="アトリエ通信" />
+    <CodeLabel code={`ACT.01 // ${site.brand} PROFILE`} jp={site.subtitle} />
     <h1>
       你好，我是<em>{site.nickname}</em><img
         src="/images/placeholders/seal.svg"
         width="35"
         height="35"
-        alt="胡桃印章"
+        alt={site.name + '印章'}
       />
     </h1>
     <p class="slogan">{site.slogan}</p>

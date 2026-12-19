@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 224 176" fill="none">
-<title>胡桃节点 · 等距机柜</title>
+<title>云隙节点 · 等距机柜</title>
 <defs>
   <pattern id="grid" width="40" height="20" patternUnits="userSpaceOnUse"><path d="M0 0L40 20M40 0L0 20" stroke="#C8904F" stroke-width=".7" opacity=".5"/></pattern>
   <g id="layer" stroke="#773E1D" stroke-width="2" stroke-linejoin="round">

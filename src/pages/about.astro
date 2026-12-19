@@ -8,14 +8,15 @@ import CodeLabel from '../components/layout/CodeLabel.astro'
 ---
 
 <BaseLayout title="关于">
-  <PageTitle title="关于我" code="ID.01 // CREATOR" jp="工房日誌" />
+  <PageTitle title="关于我" code="ID.01 // CREATOR" jp={site.subtitle} />
   <div class="about-grid">
     <section class="panel bio">
       <div class="flex items-center gap-4">
-        <img class="portrait" width="72" height="72" src={site.avatar} alt="看板娘" />
+        <img class="portrait" width="72" height="72" src={site.avatar} alt={site.speaker} />
         <div>
           <h2>{site.nickname}</h2><a class="more" href={site.links.github}
-            >GitHub<ArrowUpRight size={15} /></a>
+            >GitHub<ArrowUpRight size={15} /></a
+          >
         </div>
       </div>
       <p>{site.bio}</p>
@@ -38,7 +39,7 @@ import CodeLabel from '../components/layout/CodeLabel.astro'
     <RpgRadarCard />
     <section class="panel">
       <CodeLabel code="SYS.03 // BUILT WITH" />
-      <h2>工坊技术栈</h2>
+      <h2>{site.name}技术栈</h2>
       <p>
         Astro 负责静态页面和文章构建。交互部分使用 React 与 TypeScript，配合 Tailwind CSS、Lucide 和 Framer
         Motion。

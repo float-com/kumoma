@@ -431,20 +431,23 @@ pre {
 .brand {
   gap: 10px;
   color: var(--text-primary);
+  white-space: nowrap;
 }
 .brand strong {
   font: 700 29px/1 var(--condensed);
-  letter-spacing: 0.035em;
+  letter-spacing: 0.085em;
 }
 .brand img,
 .footer img {
   transform: rotate(-5deg);
 }
 .brand span {
-  font: 500 12px var(--mono);
-  color: var(--text-muted);
-  align-self: flex-end;
-  padding-bottom: 2px;
+  font: 600 13px/1.35 var(--serif);
+  letter-spacing: 0.16em;
+  color: var(--step);
+  border-left: 1px solid var(--rule);
+  padding-left: 12px;
+  margin-left: 2px;
 }
 .top-inner nav {
   height: 100%;
@@ -665,7 +668,10 @@ html:has(dialog[open]) {
     --gap: 16px;
   }
   .brand span {
-    display: none;
+    font-size: 12px;
+    letter-spacing: 0.1em;
+    padding-left: 8px;
+    margin-left: 0;
   }
   .top-tools .status {
     margin-right: 0;
@@ -727,6 +733,11 @@ html:has(dialog[open]) {
   }
   .brand strong {
     font-size: 24px;
+  }
+  .brand span {
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    padding-left: 7px;
   }
   .top-tools {
     gap: 1px;
