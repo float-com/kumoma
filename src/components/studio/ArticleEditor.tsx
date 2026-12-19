@@ -6,6 +6,7 @@ import {
   Code2,
   Eye,
   FilePlus2,
+  FileUp,
   GitFork,
   Heading2,
   ImagePlus,
@@ -22,6 +23,8 @@ import {
   errorText,
   presets,
   upload,
+  uploadSummary,
+  type UploadResult,
   type Article,
   type EditorEntry,
   type Preset,
@@ -75,6 +78,7 @@ export default function ArticleEditor({ token, dirty, setDirty }: Props) {
   const [original, setOriginal] = useState('')
   const [busy, setBusy] = useState('')
   const [message, setMessage] = useState('')
+  const [importDrag, setImportDrag] = useState(false)
   const [drag, setDrag] = useState(false)
   const editor = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
@@ -190,17 +194,45 @@ export default function ArticleEditor({ token, dirty, setDirty }: Props) {
     field.focus()
     field.setSelectionRange(start + prefix.length, start + prefix.length + text.length)
   }
+  async function loadMarkdown(files: File[]) {
+    if (busy || !files.length) return
+    if (files.length !== 1 || !/\.md$/i.test(files[0].name)) {
+      setMessage('请一次选择一个 .md 文件。')
+      return
+    }
+    if (dirty && !confirm('尚有未保存的内容。确定放弃更改，将文件导入为新草稿？')) return
+    setBusy('正在读取 Markdown…')
+    setMessage('')
+    try {
+      const { importMarkdown } = await import('../../lib/importMarkdown')
+      const imported = await importMarkdown(files[0])
+      setDraft(imported)
+      setOriginal('')
+      setTags(imported.tags.join('，'))
+      setDirty(true)
+      if (entries.some((entry) => entry.slug === imported.slug))
+        setMessage('此 Slug 已存在，请修改后保存。原文章保持不变。')
+      notify('已导入本地 Markdown', 'note', '已填入新草稿，确认内容后再保存。')
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : '读取文件失败，请检查 Markdown 内容。')
+    } finally {
+      setBusy('')
+    }
+  }
+
   async function addImages(files: File[]) {
     if (!files.length || busy) return
     const field = editor.current!
     const start = field.selectionStart,
       end = field.selectionEnd
     const refs: string[] = []
+    const uploaded: UploadResult[] = []
     setBusy('正在上传图片…')
     setMessage('')
     try {
       for (const file of files) {
         const image = await upload(file, token)
+        uploaded.push(image)
         const alt =
           file.name
             .replace(/\.[^.]+$/, '')
@@ -215,7 +247,7 @@ export default function ArticleEditor({ token, dirty, setDirty }: Props) {
         field.setRangeText('\n' + refs.join('\n') + '\n', start, end, 'end')
         update({ content_md: field.value })
         field.focus()
-        notify('已插入 ' + refs.length + ' 张图片', 'note')
+        notify('已插入 ' + refs.length + ' 张图片', 'note', uploadSummary(uploaded))
       }
       setBusy('')
     }
@@ -266,6 +298,34 @@ export default function ArticleEditor({ token, dirty, setDirty }: Props) {
             </button>
           </div>
         </div>
+        <label
+          className="file-label markdown-import"
+          data-drag={importDrag}
+          onDragOver={(e) => {
+            if (!e.dataTransfer.types.includes('Files')) return
+            e.preventDefault()
+            setImportDrag(true)
+          }}
+          onDragLeave={() => setImportDrag(false)}
+          onDrop={(e) => {
+            e.preventDefault()
+            setImportDrag(false)
+            void loadMarkdown(Array.from(e.dataTransfer.files))
+          }}
+        >
+          <FileUp size={17} /> 导入本地 .md
+          <small>拖入 CSDN 或本地 Markdown 文件，载入为新草稿</small>
+          <input
+            aria-label="导入本地 .md"
+            type="file"
+            disabled={!!busy}
+            accept=".md,text/markdown"
+            onChange={(e) => {
+              void loadMarkdown(Array.from(e.target.files || []))
+              e.target.value = ''
+            }}
+          />
+        </label>
         {message && (
           <p className="editor-message" role="alert">
             {message}
@@ -464,12 +524,13 @@ export default function ArticleEditor({ token, dirty, setDirty }: Props) {
                 const files = Array.from(e.dataTransfer.files)
                 if (files.length) {
                   e.preventDefault()
-                  void addImages(files)
+                  if (files.some((file) => /\.md$/i.test(file.name))) void loadMarkdown(files)
+                  else void addImages(files)
                 }
               }}
             />
             <small className="editor-foot" role="status">
-              {busy || '粘贴或拖入图片 · 每张 ≤ 8 MB'}
+              {busy || '可拖入 .md 或粘贴图片 · 每张 ≤ 8 MB'}
             </small>
           </div>
           <div className="preview-pane">

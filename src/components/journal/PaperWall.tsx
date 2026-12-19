@@ -3,6 +3,7 @@ import { Bell, Globe, Leaf, LockKeyhole, Send, X } from 'lucide-react'
 import { moods, paperKey, parsePapers, type Paper } from '../../lib/papers'
 import { api, errorText, plain, type GuestPaper } from '../../lib/api'
 import { useRemote } from '../../lib/remote'
+import WebsiteField from '../layout/WebsiteField'
 import { notify } from '../../lib/feedback'
 
 const samples: Paper[] = [
@@ -159,7 +160,13 @@ export default function PaperWall() {
       try {
         const fresh = await api<GuestPaper>('/api/guestbook', {
           method: 'POST',
-          body: { nickname: name, content: message, mood, paper_style: style },
+          body: {
+            nickname: name,
+            content: message,
+            mood,
+            paper_style: style,
+            website: data.get('website') || '',
+          },
         })
         newId = 'public-' + fresh.id
         setData((current) => [
@@ -254,6 +261,7 @@ export default function PaperWall() {
           )}
         </div>
         <form onSubmit={post}>
+          <WebsiteField />
           <label className="nickname">
             昵称
             <input required name="name" maxLength={16} placeholder="怎么称呼你？" autoComplete="nickname" />

@@ -1,6 +1,6 @@
 import { useState, type SubmitEvent } from 'react'
 import { ArrowUpRight, ImagePlus, Send, Trash2 } from 'lucide-react'
-import { api, errorText, upload, type OnlineNote } from '../../lib/api'
+import { api, errorText, upload, uploadSummary, type OnlineNote } from '../../lib/api'
 import { useRemote } from '../../lib/remote'
 import { notify } from '../../lib/feedback'
 
@@ -87,7 +87,12 @@ export default function NoteDesk({ token }: { token: string }) {
               accept="image/png,image/jpeg,image/webp,image/gif"
               onChange={(e) => {
                 const file = e.target.files?.[0]
-                if (file) void perform(async () => setImage((await upload(file, token)).url))
+                if (file)
+                  void perform(async () => {
+                    const media = await upload(file, token)
+                    setImage(media.url)
+                    notify('配图已上传', 'note', uploadSummary([media]))
+                  })
                 e.target.value = ''
               }}
             />

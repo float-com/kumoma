@@ -1,6 +1,15 @@
 import { useState } from 'react'
 import { Copy, ImagePlus, Pin, PinOff, RefreshCw, Trash2 } from 'lucide-react'
-import { api, errorText, plain, upload, type GuestPaper, type Media, type Reply } from '../../lib/api'
+import {
+  api,
+  errorText,
+  plain,
+  upload,
+  uploadSummary,
+  type GuestPaper,
+  type Media,
+  type Reply,
+} from '../../lib/api'
 import { useRemote } from '../../lib/remote'
 import { copyText, notify } from '../../lib/feedback'
 
@@ -26,8 +35,8 @@ export default function Moderation({ token }: { token: string }) {
     setBusy(true)
     setError('')
     try {
-      await task()
-      notify(done, 'note')
+      const detail = await task()
+      notify(done, 'note', typeof detail === 'string' ? detail : undefined)
       await refresh()
     } catch (e) {
       setError(errorText(e))
@@ -133,7 +142,12 @@ export default function Moderation({ token }: { token: string }) {
               accept="image/png,image/jpeg,image/webp,image/gif"
               onChange={(e) => {
                 const file = e.target.files?.[0]
-                if (file) void perform(() => upload(file, token), '图片已入库', photos.reload)
+                if (file)
+                  void perform(
+                    async () => uploadSummary([await upload(file, token)]),
+                    '图片已入库',
+                    photos.reload,
+                  )
                 e.target.value = ''
               }}
             />

@@ -60,6 +60,23 @@ export type Media = {
   created_at: string
 }
 
+export type UploadResult = Media & { original_size_bytes: number; saved_percent: number }
+export type SiteNow = {
+  focus: string
+  progress: number
+  game: string
+  gameProgress: number
+  anime: string
+  stars: number
+}
+export type Popular = { path: string; title: string; views: number }
+export type Stats = {
+  total_views: number
+  daily: { day: string; views: number }[]
+  top_posts: Popular[]
+  top_works: Popular[]
+}
+
 export class ApiError extends Error {
   readonly status: number
   constructor(message: string, status: number) {
@@ -82,17 +99,18 @@ type Options = {
   token?: string
   signal?: AbortSignal
   timeout?: number
+  zip?: boolean
 }
 
 export async function api<T>(
   path: string,
-  { method = 'GET', body, token, signal, timeout = 8000 }: Options = {},
+  { method = 'GET', body, token, signal, timeout = 8000, zip = false }: Options = {},
 ): Promise<T> {
   const controller = new AbortController()
   const abort = () => controller.abort()
   if (signal?.aborted) abort()
   signal?.addEventListener('abort', abort, { once: true })
-  const headers = new Headers({ Accept: 'application/json' })
+  const headers = new Headers({ Accept: zip ? 'application/zip' : 'application/json' })
   if (token) {
     if (!path.startsWith('/api/studio/') && path !== '/api/auth/me') throw new Error('工坊验证范围无效')
     headers.set('Authorization', 'Bearer ' + token)
@@ -109,10 +127,14 @@ export async function api<T>(
       signal: controller.signal,
     })
     if (response.status === 204) return undefined as T
+    if (zip && response.ok && response.headers.get('content-type')?.startsWith('application/zip')) {
+      const filename = response.headers.get('content-disposition')?.match(/kumoma-backup-\d{8}\.zip/)?.[0]
+      return { blob: await response.blob(), filename: filename || 'kumoma-backup.zip' } as T
+    }
     const data = response.headers.get('content-type')?.includes('application/json')
       ? await response.json()
       : null
-    if (!response.ok || data === null) {
+    if (!response.ok || data === null || zip) {
       if (response.status === 401 && token) document.dispatchEvent(new CustomEvent('kumoma:auth-expired'))
       throw new ApiError(
         typeof data?.detail === 'string'
@@ -136,5 +158,17 @@ export async function upload(file: File, token: string) {
     throw new ApiError('请选择 PNG、JPEG、WebP 或 GIF 图片。', 415)
   const body = new FormData()
   body.append('file', file)
-  return api<Media>('/api/studio/upload', { token, method: 'POST', body, timeout: 60000 })
+  return api<UploadResult>('/api/studio/upload', { token, method: 'POST', body, timeout: 60000 })
+}
+
+export function uploadSummary(images: UploadResult[]) {
+  const original = images.reduce((n, i) => n + i.original_size_bytes, 0)
+  const stored = images.reduce((n, i) => n + i.size_bytes, 0)
+  const percent =
+    images.length === 1
+      ? images[0].saved_percent
+      : Math.max(0, Math.round((1 - stored / original) * 1000) / 10)
+  const webp = images.filter((i) => i.mime_type === 'image/webp').length
+  const format = webp ? (images.length === 1 ? 'WebP · ' : webp + ' 张 WebP · ') : ''
+  return format + '节省 ' + percent + '% 流量'
 }

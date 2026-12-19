@@ -1,6 +1,7 @@
 import { useEffect, useState, type SubmitEvent } from 'react'
 import { Heart, MessageCircle, Send } from 'lucide-react'
 import { api, errorText, plain, type PublishedPost, type Reply } from '../../lib/api'
+import WebsiteField from '../layout/WebsiteField'
 import { useRemote } from '../../lib/remote'
 import { notify } from '../../lib/feedback'
 
@@ -45,7 +46,10 @@ export default function Conversation({ slug, initialLikes }: { slug: string; ini
     setPosting(true)
     setMessage('')
     try {
-      await api<Reply>(path + '/comments', { method: 'POST', body: { nickname, content } })
+      await api<Reply>(path + '/comments', {
+        method: 'POST',
+        body: { nickname, content, website: data.get('website') || '' },
+      })
       form.reset()
       notify('评论已发表', 'note')
       await reload()
@@ -89,6 +93,7 @@ export default function Conversation({ slug, initialLikes }: { slug: string; ini
       {data && (
         <>
           <form onSubmit={post}>
+            <WebsiteField />
             <label>
               昵称
               <input

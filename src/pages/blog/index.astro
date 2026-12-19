@@ -10,7 +10,7 @@ import { posts, postInfo } from '../../lib/blog'
   <PageTitle title="技术博客" code="LIB.03 // JOURNAL" jp="技術手帳">
     <div class="actions">
       <a class="btn primary cut" href="/studio/"><Feather size={16} />写作台</a>
-      <a class="btn outline" href="/rss.xml"><Rss size={16} />RSS 订阅</a>
+      <a class="btn outline" href="/rss/"><Rss size={16} />RSS 订阅</a>
     </div>
   </PageTitle>
   <BlogFilter client:load posts={(await posts()).map(postInfo)} />

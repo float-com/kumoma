@@ -1,0 +1,15 @@
+---
+import { ArrowUpRight } from 'lucide-react'
+import BaseLayout from '../layouts/BaseLayout.astro'
+import PageTitle from '../components/layout/PageTitle.astro'
+import RssChannel from '../components/blog/RssChannel'
+import { postInfo, posts } from '../lib/blog'
+import '../styles/rss.css'
+---
+
+<BaseLayout title="RSS 订阅" description="用喜欢的阅读器，收下云隙的独立游戏、Rust 与全栈开发手记。">
+  <PageTitle title="RSS 订阅" code="LIB.04 // FEED" jp="便り">
+    <a class="more" href="/blog/">技术博客<ArrowUpRight size={16} /></a>
+  </PageTitle>
+  <RssChannel client:load posts={(await posts()).map(postInfo)} />
+</BaseLayout>

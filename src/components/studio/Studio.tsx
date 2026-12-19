@@ -1,6 +1,7 @@
 import { useEffect, useState, type SubmitEvent } from 'react'
 import {
   ArrowRight,
+  ChartNoAxesCombined,
   Feather,
   KeyRound,
   Library,
@@ -11,6 +12,7 @@ import {
 } from 'lucide-react'
 import { api, errorText } from '../../lib/api'
 import ArticleEditor from './ArticleEditor'
+import Dashboard from './Dashboard'
 import NoteDesk from './NoteDesk'
 import Moderation from './Moderation'
 
@@ -19,6 +21,7 @@ const tabs = [
   { label: '写文章', icon: Feather },
   { label: '微动态发布', icon: Radio },
   { label: '纸笺 & 图床管理', icon: Library },
+  { label: '看板 & 备份', icon: ChartNoAxesCombined },
 ]
 
 export default function Studio() {
@@ -28,6 +31,7 @@ export default function Studio() {
   const [message, setMessage] = useState('')
   const [tab, setTab] = useState(0)
   const [dirty, setDirty] = useState(false)
+  const [nowDirty, setNowDirty] = useState(false)
   const [expired, setExpired] = useState(false)
 
   function clear() {
@@ -68,12 +72,12 @@ export default function Studio() {
     }
   }, [])
   useEffect(() => {
-    if (!dirty) return
+    if (!dirty && !nowDirty) return
     const warn = (e: BeforeUnloadEvent) => {
       e.preventDefault()
     }
     const navigate = (e: Event) => {
-      if (!confirm('文章尚未保存，确定离开写作台？')) e.preventDefault()
+      if (!confirm('有更改尚未保存，确定离开写作台？')) e.preventDefault()
     }
     window.addEventListener('beforeunload', warn)
     document.addEventListener('astro:before-preparation', navigate)
@@ -81,7 +85,7 @@ export default function Studio() {
       window.removeEventListener('beforeunload', warn)
       document.removeEventListener('astro:before-preparation', navigate)
     }
-  }, [dirty])
+  }, [dirty, nowDirty])
 
   async function login(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -109,7 +113,8 @@ export default function Studio() {
   }
 
   function logout() {
-    if (dirty && !confirm('文章尚未保存，确定退出并舍弃本次更改？')) return
+    if ((dirty || nowDirty) && !confirm('有更改尚未保存，确定退出并舍弃本次更改？')) return
+    setNowDirty(false)
     clear()
     setDirty(false)
     setToken('')
@@ -137,7 +142,7 @@ export default function Studio() {
               <KeyRound size={25} />
             </span>
             <h1>工坊密钥验证</h1>
-            <p>仅限站长进入。验证后可撰写手记、发布动态和管理纸笺。</p>
+            <p>仅限站长进入。验证后可发布内容、查看访问趋势和备份数据。</p>
             <form method="post" onSubmit={login}>
               <label>
                 管理密码
@@ -184,7 +189,12 @@ export default function Studio() {
                   type="button"
                   aria-pressed={i === tab}
                   className="cut"
-                  onClick={() => setTab(i)}
+                  onClick={() => {
+                    if (tab === i) return
+                    if (nowDirty && !confirm('近况尚未保存，确定放弃更改？')) return
+                    setNowDirty(false)
+                    setTab(i)
+                  }}
                 >
                   <Icon size={16} />
                   {label}
@@ -201,6 +211,7 @@ export default function Studio() {
           </div>
           {tab === 1 && <NoteDesk token={token} />}
           {tab === 2 && <Moderation token={token} />}
+          {tab === 3 && <Dashboard token={token} setDirty={setNowDirty} />}
         </div>
       )}
     </div>

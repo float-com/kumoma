@@ -1,12 +1,12 @@
+import type { APIContext } from 'astro'
 import rss from '@astrojs/rss'
 import { posts, postInfo } from '../lib/blog'
 import { site } from '../config/site'
 
-export async function GET() {
+export async function GET({ url }: APIContext) {
   return rss({
     ...site.rss,
-    site: site.url,
-    stylesheet: '/rss.xsl',
+    site: import.meta.env.DEV ? url.origin : site.url,
     customData: '<language>zh-CN</language>',
     items: (await posts()).map((post) => ({
       title: post.data.title,

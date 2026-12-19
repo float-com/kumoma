@@ -4,7 +4,8 @@ import { presets, type PublishedPost } from '../../lib/api'
 import { site } from '../../config/site'
 import { projects, kinds } from '../../config/projects'
 import { useRemote } from '../../lib/remote'
-import { words, validSlug, type Listing } from '../../lib/articles'
+import { recordView } from '../../lib/metrics'
+import { words, readUrl, validSlug, type Listing } from '../../lib/articles'
 import type { Heading } from '../../lib/markdown'
 import Conversation from './Conversation'
 import MarkdownView from './MarkdownView'
@@ -65,7 +66,9 @@ export default function OnlineReader({ posts }: { posts: Listing[] }) {
   } = useRemote<PublishedPost>(valid ? '/api/posts/' + encodeURIComponent(slug) : '')
   const local = posts.find((p) => p.slug === slug)
   useEffect(() => {
-    if (post) document.title = post.title + ' · ' + site.name + ' · ' + site.brand
+    if (!post || post.is_static) return
+    document.title = post.title + ' · ' + site.name + ' · ' + site.brand
+    recordView(readUrl(post.slug), 'blog', post.title)
   }, [post])
   if (!post || post.is_static)
     return (
