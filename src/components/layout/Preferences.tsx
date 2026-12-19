@@ -14,25 +14,18 @@ function save(key: string, value: string) {
 export default function Preferences() {
   const [dark, setDark] = useState(false)
   const [ambient, setAmbient] = useState(true)
-  const [reduce, setReduce] = useState(false)
   useEffect(() => {
     const { theme, particles } = document.documentElement.dataset
     setDark(theme === 'dark')
     setAmbient(particles !== 'off')
-    const mq = matchMedia('(prefers-reduced-motion: reduce)')
-    const update = () => setReduce(mq.matches)
-    update()
-    mq.addEventListener('change', update)
-    return () => mq.removeEventListener('change', update)
   }, [])
   return (
     <>
       <button
         className="icon-button ambience"
-        title={reduce ? '系统已减少动态效果' : '银杏氛围'}
+        title={ambient ? '关闭动效与银杏氛围' : '开启动效与银杏氛围'}
         aria-label="银杏氛围"
-        disabled={reduce}
-        aria-pressed={ambient && !reduce}
+        aria-pressed={ambient}
         onClick={() => {
           save('particles', ambient ? 'off' : 'on')
           setAmbient(!ambient)

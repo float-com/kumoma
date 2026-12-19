@@ -4,7 +4,7 @@ import { site } from '../../config/site'
 import { greeting, secretLine } from '../../lib/greetings'
 import { unlock } from '../../lib/feedback'
 
-const reduceMotion = '(prefers-reduced-motion: reduce)'
+const motionOn = () => document.documentElement.dataset.particles !== 'off'
 
 export default function AvgDialogueBox() {
   const [index, setIndex] = useState(0)
@@ -44,12 +44,12 @@ export default function AvgDialogueBox() {
     }
     if (secret) {
       setSecret(false)
-      setTyping(!matchMedia(reduceMotion).matches)
+      setTyping(motionOn())
       return
     }
     const next = (index + 1) % site.dialogue.length
     setIndex(next)
-    setTyping(!matchMedia(reduceMotion).matches)
+    setTyping(motionOn())
     if (next === site.dialogue.length - 1) unlock('wind')
   }
 
@@ -60,7 +60,7 @@ export default function AvgDialogueBox() {
     if (count === 5) {
       taps.current.count = 0
       setSecret(true)
-      setTyping(!matchMedia(reduceMotion).matches)
+      setTyping(motionOn())
       unlock('knock')
     } else {
       advance()

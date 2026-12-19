@@ -98,8 +98,16 @@
   transform: translateY(-50%);
   border-radius: 50%;
   background:
-    repeating-radial-gradient(circle, transparent 0 38px, var(--accent-gold) 38px 39px),
-    repeating-conic-gradient(from 20deg, var(--accent-amber) 0 0.5deg, transparent 0.5deg 4deg);
+    repeating-radial-gradient(
+      circle,
+      transparent 0 38px,
+      color-mix(in srgb, var(--deep) 52%, var(--copper)) 38px 39.5px
+    ),
+    repeating-conic-gradient(
+      from 20deg,
+      color-mix(in srgb, var(--deep) 45%, var(--tea)) 0 0.6deg,
+      transparent 0.6deg 4deg
+    );
   mask-image: radial-gradient(
     circle,
     transparent 29%,
@@ -110,8 +118,14 @@
     black 65% 66%,
     transparent 66%
   );
-  opacity: 0.26;
+  opacity: 0.34;
   pointer-events: none;
+}
+[data-theme='dark'] .resume-identity::before {
+  background:
+    repeating-radial-gradient(circle, transparent 0 38px, var(--accent-gold) 38px 39px),
+    repeating-conic-gradient(from 20deg, var(--accent-amber) 0 0.5deg, transparent 0.5deg 4deg);
+  opacity: 0.28;
 }
 .resume-label {
   flex-wrap: wrap;

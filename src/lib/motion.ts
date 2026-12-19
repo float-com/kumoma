@@ -1,5 +1,5 @@
 // 委托指针事件，使筛选后新出现的卡片也能立即响应。
-const enabled = matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)')
+const enabled = matchMedia('(hover: hover) and (pointer: fine)')
 let panel: HTMLElement | null = null
 let tile: HTMLElement | null = null
 let sample: PointerEvent | undefined

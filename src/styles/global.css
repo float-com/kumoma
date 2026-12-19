@@ -919,15 +919,8 @@ html:has(dialog[open]) {
     padding-inline: 7px;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation: none !important;
-    transition: none !important;
-    scroll-behavior: auto !important;
-  }
-  .panel:hover {
-    transform: none !important;
-  }
+/* 由站内顶栏 ✨ 按钮主动关闭氛围动效，避免被操作系统设置强行锁死。 */
+[data-particles='off'] .star-field svg,
+[data-particles='off'] .character {
+  animation-play-state: paused !important;
 }

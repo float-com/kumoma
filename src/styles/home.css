@@ -229,13 +229,11 @@
 .type-line > span {
   display: inline-block;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .dialogue[data-typing='true'] .type-line > span {
-    animation: letter-in 190ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-  }
-  .dialogue .portrait img {
-    animation: portrait-pulse 760ms ease-out;
-  }
+:root:not([data-particles='off']) .dialogue[data-typing='true'] .type-line > span {
+  animation: letter-in 190ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+:root:not([data-particles='off']) .dialogue .portrait img {
+  animation: portrait-pulse 760ms ease-out;
 }
 @keyframes letter-in {
   from {

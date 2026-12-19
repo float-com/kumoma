@@ -266,7 +266,6 @@ export default function AudioCapsule({ initialQuiet }: { initialQuiet: boolean }
     if (!playing || muted || !meter || !bars.current) return
     const sticks = [...bars.current.querySelectorAll('i')]
     const data = new Uint8Array(meter.frequencyBinCount)
-    const reduce = matchMedia('(prefers-reduced-motion: reduce)')
     let frame = 0,
       last = 0
     function tick(time: number) {
@@ -286,14 +285,12 @@ export default function AudioCapsule({ initialQuiet }: { initialQuiet: boolean }
     }
     function sync() {
       stop()
-      if (!reduce.matches && !document.hidden) frame = requestAnimationFrame(tick)
+      if (!document.hidden) frame = requestAnimationFrame(tick)
     }
     sync()
     document.addEventListener('visibilitychange', sync)
-    reduce.addEventListener('change', sync)
     return () => {
       stop()
-      reduce.removeEventListener('change', sync)
       document.removeEventListener('visibilitychange', sync)
     }
   }, [playing, muted])

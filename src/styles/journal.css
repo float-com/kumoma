@@ -341,7 +341,7 @@
   object-fit: cover;
   border-radius: 1px;
 }
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+@media (hover: hover) {
   .pinned-note:hover .paper {
     rotate: 0deg;
     translate: 0 -3px;
