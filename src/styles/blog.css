@@ -317,3 +317,148 @@
     font-size: 13px;
   }
 }
+
+.serial {
+  margin-top: 24px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-line);
+  border-left: 3px solid var(--accent-amber);
+  border-radius: 6px;
+  padding: 18px 20px;
+}
+.serial strong,
+.serial li a,
+.serial-switch,
+.project-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.serial strong svg,
+.serial a[aria-current] .mono,
+.project-link svg {
+  color: var(--tea);
+}
+.serial ol {
+  margin: 12px 0 0;
+}
+.serial li a {
+  font-size: 14px;
+  padding: 8px 10px;
+  border-radius: 4px;
+  line-height: 1.6;
+}
+.serial li a[aria-current] {
+  color: var(--tea);
+  font-weight: 600;
+  background: var(--tint);
+}
+.serial small,
+.project-link svg,
+.diagram .code-tools button:first-of-type {
+  margin-left: auto;
+}
+.serial small {
+  flex: none;
+}
+.serial-switch {
+  border-top: 1px dashed var(--border-line);
+  margin-top: 12px;
+  padding: 12px 0 0;
+}
+.serial-next {
+  margin-left: auto;
+}
+.serial-switch a:hover,
+.related-works .project-link:hover strong {
+  color: var(--tea);
+}
+.related-works {
+  margin-block: 28px;
+}
+.related-works h2,
+.development-log h2 {
+  font: 800 21px/1.5 var(--serif);
+  margin: 12px 0 16px;
+}
+.related-works > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr));
+  gap: 12px;
+}
+.project-link {
+  padding: 12px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-line);
+  border-radius: 7px;
+}
+.project-link:hover {
+  border-color: var(--accent-gold);
+  background: var(--tint);
+}
+.project-link img {
+  width: 76px;
+  height: 57px;
+  border-radius: 4px;
+  object-fit: contain;
+  background: var(--bg-subtle);
+}
+.project-link strong {
+  display: block;
+}
+.project-link small {
+  font-size: 11px;
+}
+.diagram {
+  margin: 22px 0;
+  border: 1px solid var(--border-line);
+  border-radius: 8px;
+  overflow: hidden;
+  min-width: 0;
+}
+.diagram .code-tools {
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.diagram .code-tools span {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+.diagram .mermaid {
+  overflow: auto;
+  background: var(--bg-surface);
+  padding: 18px 12px;
+}
+.diagram .mermaid svg {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: auto;
+}
+.diagram pre {
+  margin: 0;
+  border-radius: 0;
+}
+@media (max-width: 700px) {
+  .serial {
+    padding: 14px 12px;
+  }
+  .serial li a {
+    padding: 8px 5px;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .diagram .code-tools {
+    gap: 10px;
+    padding: 10px;
+  }
+  .diagram .code-tools button {
+    font-size: 12px;
+  }
+  .development-log h2 {
+    font-size: 18px;
+  }
+  .development-log .post-list a {
+    padding-bottom: 9px;
+  }
+}

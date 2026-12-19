@@ -23,7 +23,12 @@ export default function WorkFilterGrid({ projects }: { projects: Project[] }) {
       </div>
       <div className="gallery">
         {list.map((p) => (
-          <article className={`panel work-tile work-${p.kind}`} key={p.slug}>
+          <article
+            className={`panel work-tile work-${p.kind}`}
+            key={p.slug}
+            data-tilt={p.kind === 'game' ? '' : undefined}
+          >
+            {p.kind === 'game' && <i className="game-grip" aria-hidden="true" />}
             <a className="cover" href={`/works/${p.slug}/`}>
               <img src={p.cover} alt={p.name} />
             </a>

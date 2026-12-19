@@ -77,8 +77,7 @@
   border: 6px solid var(--shell);
   border-top: 18px solid var(--shell);
 }
-.work-game::before {
-  content: '';
+.work-game .game-grip {
   position: absolute;
   top: 16px;
   left: 30%;

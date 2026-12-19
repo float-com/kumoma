@@ -1,0 +1,83 @@
+---
+import { Award, CheckCheck, MailCheck, CircleAlert } from 'lucide-react'
+---
+
+<div
+  id="feedback-hud"
+  role="status"
+  aria-live="polite"
+  aria-relevant="additions"
+  popover="manual"
+  transition:persist="feedback"
+>
+</div>
+<template id="notification">
+  <div class="hud-toast cut">
+    <span class="toast-icon" aria-hidden="true">
+      <Award className="achievement" />
+      <CheckCheck className="copy" />
+      <MailCheck className="note" />
+      <CircleAlert className="warning" />
+    </span>
+    <div>
+      <small>成就解锁　//　UNLOCKED</small>
+      <strong></strong>
+      <p></p>
+    </div>
+    <i aria-hidden="true"></i>
+  </div>
+</template>
+
+<script>
+  import { unlock, notify, type Notice } from '../../lib/feedback'
+
+  function reveal(hud: HTMLElement) {
+    if (hud.showPopover && !hud.matches(':popover-open')) hud.showPopover()
+  }
+  document.addEventListener('kumoma:toast', (event) => {
+    const { title, kind, detail } = (event as CustomEvent<Notice>).detail
+    const hud = document.getElementById('feedback-hud')!
+    const template = document.querySelector<HTMLTemplateElement>('#notification')!
+    const card = template.content.firstElementChild!.cloneNode(true) as HTMLElement
+    const time = kind === 'achievement' ? 3900 : 2600
+    card.dataset.kind = kind
+    card.style.setProperty('--toast-time', time + 'ms')
+    card.querySelector('strong')!.textContent = title
+    card.querySelector('p')!.textContent = detail || ''
+    if (hud.childElementCount >= 2) hud.firstElementChild?.remove()
+    hud.append(card)
+    // 原生弹窗位于顶层，使用手动 popover 使解锁通知也能在试玩时看到。
+    if (hud.hidePopover && hud.matches(':popover-open')) hud.hidePopover()
+    reveal(hud)
+    window.setTimeout(() => {
+      card.remove()
+      if (!hud.childElementCount) hud.hidePopover?.()
+    }, time)
+  })
+  document.addEventListener('astro:after-swap', () => {
+    const hud = document.getElementById('feedback-hud')!
+    if (hud.childElementCount) reveal(hud)
+  })
+  document.addEventListener('kumoma:achievement', (event) => {
+    const { name, detail } = (event as CustomEvent).detail
+    notify(name, 'achievement', detail)
+  })
+  const firstVisit = new AbortController()
+  function arrive() {
+    if (document.hidden) return
+    firstVisit.abort()
+    clearTimeout(timer)
+    unlock('arrival')
+  }
+  const timer = window.setTimeout(arrive, 6000)
+  for (const type of ['pointerdown', 'keydown']) {
+    document.addEventListener(type, arrive, { signal: firstVisit.signal, capture: true, passive: true })
+  }
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      if (!document.hidden && performance.now() >= 6000) arrive()
+    },
+    { signal: firstVisit.signal },
+  )
+</script>

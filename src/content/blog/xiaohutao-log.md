@@ -2,6 +2,7 @@
 title: Canvas 拾果小游戏的手感调校
 pubDate: 2026-11-16
 category: 游戏开发
+relatedProjects: [xiaohutao]
 tags: [Canvas, TypeScript, 交互]
 summary: 一颗果实、一只松鼠和一只篮子。用坐标换算、判定宽容度和短促的反馈打磨小游戏的手感。
 cover: /images/demos/autumn.webp

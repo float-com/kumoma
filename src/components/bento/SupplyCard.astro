@@ -19,8 +19,9 @@ const { now } = site
     </div>
     <div>
       <TvMinimal />{now.anime}<span class="stars" role="img" aria-label={`${now.stars} 星`}
-        >{Array.from({ length: now.stars }, () => <Star size={14} fill="currentColor" />)}</span>
+        >{Array.from({ length: now.stars }, () => <Star size={14} fill="currentColor" />)}</span
+      >
     </div>
-    <AudioCapsule client:load />
+    <AudioCapsule client:load transition:persist="player" />
   </div>
 </section>

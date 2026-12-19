@@ -40,8 +40,6 @@
   height: 110%;
   object-fit: contain;
   object-position: center top;
-  transform: translate(var(--px, 0), var(--py, 0));
-  transition: transform 0.25s ease-out;
 }
 .stage::after {
   content: '';
@@ -302,6 +300,42 @@
 .audio-capsule {
   border-top: 1px dashed var(--border-line);
   padding-top: 11px;
+}
+.waveform {
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+  color: var(--accent-amber);
+  height: 19px;
+}
+.waveform i {
+  width: 2px;
+  height: 100%;
+  border-radius: 2px;
+  transform: scaleY(var(--level, 0.14));
+  transition: transform 0.09s ease-out;
+  background: currentColor;
+}
+.audio-capsule[data-playing='false'] .waveform {
+  color: var(--text-muted);
+}
+.top-tools .audio-capsule {
+  border: none;
+  padding: 0;
+  gap: 0;
+}
+.top-tools .audio-capsule > :not(button:first-of-type) {
+  display: none;
+}
+.top-tools .audio-capsule .mini-button {
+  background: transparent;
+  color: var(--tea);
+  width: 33px;
+  height: 36px;
+}
+.top-tools .audio-capsule[data-playing='true'] .mini-button {
+  background: var(--tint);
+  border-radius: 6px;
 }
 .mini-button {
   height: 28px;
@@ -813,5 +847,57 @@
   }
   .game-info .btn {
     font-size: 12px;
+  }
+}
+
+.archive .section-head {
+  gap: 18px;
+}
+.latest-note {
+  margin-right: auto;
+  display: inline-flex;
+  gap: 9px;
+  align-items: center;
+  padding: 7px 12px;
+  background: var(--tint);
+  border: 1px solid color-mix(in srgb, var(--accent-gold) 45%, var(--border-line));
+  color: var(--tea);
+  border-radius: 24px;
+  min-width: 0;
+  max-width: min(480px, 56%);
+  font-size: 12px;
+}
+.latest-note:hover {
+  border-color: var(--accent-amber);
+}
+.latest-note strong {
+  color: var(--tea);
+  white-space: nowrap;
+}
+.latest-note time {
+  color: var(--step);
+  font: 600 11px var(--mono);
+}
+.latest-note span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-body);
+}
+@media (max-width: 700px) {
+  .archive .section-head {
+    gap: 0;
+  }
+  .latest-note {
+    order: 3;
+    max-width: 100%;
+    width: 100%;
+    margin: 4px 0 12px;
+    gap: 6px;
+  }
+}
+@media (max-width: 370px) {
+  .latest-note time {
+    display: none;
   }
 }

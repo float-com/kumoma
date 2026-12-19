@@ -1,3 +1,4 @@
+import { unlock } from '../../lib/feedback'
 import { useEffect, useState } from 'react'
 import { ChevronsRight, MessageCircleMore } from 'lucide-react'
 import { site } from '../../config/site'
@@ -7,7 +8,8 @@ export default function AvgDialogueBox() {
   const [count, setCount] = useState(Infinity)
   const line = site.dialogue[index]
   function next() {
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) setCount(0)
+    setCount(matchMedia('(prefers-reduced-motion: reduce)').matches ? Infinity : 0)
+    if (index + 2 >= site.dialogue.length) unlock('wind')
     setIndex((i) => (i + 1) % site.dialogue.length)
   }
   useEffect(() => {

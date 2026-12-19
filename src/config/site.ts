@@ -76,5 +76,7 @@ export const navigation = [
   ['作品集', '/works/'],
   ['素材库', '/assets/'],
   ['技术博客', '/blog/'],
+  ['动态', '/notes/'],
+  ['纸笺', '/guestbook/'],
   ['关于', '/about/'],
 ]

@@ -1,0 +1,15 @@
+export const achievements = [
+  { id: 'arrival', name: '云间初遇', hint: '在云隙停一会儿，或试着点一点。', detail: '欢迎来到云隙。' },
+  { id: 'wind', name: '倾听风声', hint: '听完 Kumo 的每一句问候。', detail: '收齐了 Kumo 的耳语。' },
+  { id: 'night', name: '夜访云隙', hint: '试着切换一次昼夜。', detail: '看过云隙的另一种光。' },
+  {
+    id: 'signal',
+    name: '信号接通',
+    hint: '打开搜索，或复制联系方式、体验账号。',
+    detail: '收到了来自远方的信号。',
+  },
+  { id: 'light', name: '光影拾遗', hint: '试玩游戏，或点开一张素材大图。', detail: '收藏了一片光影。' },
+] as const
+
+export type AchievementId = (typeof achievements)[number]['id']
+export const achievementKey = 'kumoma-achievements'

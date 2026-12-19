@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ArrowUpRight, Search } from 'lucide-react'
+import { unlock } from '../../lib/feedback'
 import Dialog from './Dialog'
 import { projects } from '../../config/projects'
 
@@ -33,8 +34,15 @@ export default function SearchModal({ entries }: { entries: SearchItem[] }) {
       }
     }
     window.addEventListener('keydown', keydown)
-    return () => window.removeEventListener('keydown', keydown)
+    document.addEventListener('astro:before-preparation', close)
+    return () => {
+      window.removeEventListener('keydown', keydown)
+      document.removeEventListener('astro:before-preparation', close)
+    }
   }, [])
+  useEffect(() => {
+    if (open) unlock('signal')
+  }, [open])
   useEffect(() => {
     if (open) document.getElementById(`hit-${active}`)?.scrollIntoView({ block: 'nearest' })
   }, [active, open])
@@ -64,7 +72,10 @@ export default function SearchModal({ entries }: { entries: SearchItem[] }) {
               }}
               onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing || !filtered.length) return
-                if (e.key === 'Enter') location.assign(filtered[active].href)
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  document.getElementById(`hit-${active}`)?.click()
+                }
                 if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                   e.preventDefault()
                   select((active + (e.key === 'ArrowDown' ? 1 : -1) + filtered.length) % filtered.length)
@@ -74,7 +85,28 @@ export default function SearchModal({ entries }: { entries: SearchItem[] }) {
           </div>
           <div className="hits">
             {filtered.map((e, i) => (
-              <a key={e.href} href={e.href} id={`hit-${i}`} className={active === i ? 'selected' : ''}>
+              <a
+                key={e.href}
+                href={e.href}
+                onClick={(event) => {
+                  const link = event.currentTarget
+                  // 同页只换素材锚点时，交给浏览器触发 hashchange，供画廊同步选择。
+                  if (
+                    link.hash &&
+                    link.pathname === location.pathname &&
+                    !event.metaKey &&
+                    !event.ctrlKey &&
+                    !event.shiftKey &&
+                    !event.altKey
+                  ) {
+                    event.preventDefault()
+                    close()
+                    location.hash = link.hash
+                  }
+                }}
+                id={`hit-${i}`}
+                className={active === i ? 'selected' : ''}
+              >
                 <span>{e.type}</span>
                 {e.title}
                 <ArrowUpRight size={16} />

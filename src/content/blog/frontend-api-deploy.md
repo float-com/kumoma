@@ -2,6 +2,9 @@
 title: 前后端分离项目部署与跨域踩坑
 pubDate: 2026-11-04
 category: 全栈
+series: 小服务器部署手记
+seriesOrder: 1
+relatedProjects: [tea-ledger, rust-node]
 tags: [Nginx, HTTP, React]
 summary: 从开发代理到生产环境，沿着请求 URL、预检和上游路由定位联调中的空白页与 404。
 cover: /images/placeholders/ledger.svg

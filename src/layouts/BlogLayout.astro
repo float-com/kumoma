@@ -47,9 +47,11 @@ const { originalUrl, migratedFrom, cover, updatedDate } = post.data
           </div>
         )
       }
+      <slot name="series" />
       <div class="prose" data-zoom>
         <slot />
       </div>
+      <slot name="projects" />
       <nav class="post-neighbors" aria-label="文章翻页">
         <div>
           {

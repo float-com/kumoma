@@ -1,0 +1,63 @@
+---
+import { CloudSun, Wind, MoonStar, Radio, Aperture, LockKeyhole } from 'lucide-react'
+import { achievements } from '../../config/achievements'
+import CodeLabel from '../layout/CodeLabel.astro'
+const icons = { arrival: CloudSun, wind: Wind, night: MoonStar, signal: Radio, light: Aperture }
+---
+
+<section class="panel badge-cabinet" id="badges" aria-labelledby="badges-title">
+  <CodeLabel code="LOG.05 // EXPLORATION" />
+  <div class="section-head">
+    <h2 id="badges-title">云隙探索徽章柜</h2>
+    <span class="badge-count" aria-live="polite"><b>0</b> / {achievements.length}</span>
+  </div>
+  <ol class="badges">
+    {
+      achievements.map((a, index) => {
+        const Icon = icons[a.id]
+        return (
+          <li data-badge={a.id}>
+            <span class="badge-index">NO. {String(index + 1).padStart(2, '0')}</span>
+            <div class="medallion" aria-hidden="true">
+              <>
+                <Icon size={31} strokeWidth={1.65} />
+                <LockKeyhole size={14} className="badge-lock" />
+              </>
+            </div>
+            <strong>{a.name}</strong>
+            <small data-unlocked={a.detail}>{a.hint}</small>
+          </li>
+        )
+      })
+    }
+  </ol>
+</section>
+
+<script>
+  import { badges } from '../../lib/feedback'
+  import { onPage } from '../../lib/page'
+  import { achievementKey } from '../../config/achievements'
+  onPage((signal) => {
+    const cabinet = document.querySelector('.badge-cabinet')
+    if (!cabinet) return
+    function update() {
+      const earned = badges()
+      cabinet!.querySelector('.badge-count b')!.textContent = String(earned.size)
+      for (const id of earned) {
+        const item = cabinet!.querySelector<HTMLElement>(`[data-badge="${id}"]`)!
+        item.classList.add('earned')
+        const text = item.querySelector('small')!
+        text.textContent = text.dataset.unlocked!
+      }
+    }
+    update()
+    document.addEventListener('kumoma:achievement', update, { signal })
+    addEventListener(
+      'storage',
+      (event) => {
+        if (event.key === achievementKey) update()
+      },
+      { signal },
+    )
+  })
+</script>

@@ -1,0 +1,34 @@
+---
+import { ArrowDownRight } from 'lucide-react'
+import BaseLayout from '../layouts/BaseLayout.astro'
+import CodeLabel from '../components/layout/CodeLabel.astro'
+import WindChime from '../components/journal/WindChime.astro'
+import PaperWall from '../components/journal/PaperWall'
+import GiscusBox from '../components/blog/GiscusBox.astro'
+import { site } from '../config/site'
+import '../styles/journal.css'
+const enabled = site.giscus.enabled
+---
+
+<BaseLayout title="云隙纸笺" description="在暖茶驿站听一会儿风铃，挂一张纸笺，留一句想说的话。">
+  <section class="panel station">
+    <WindChime />
+    <div class="station-copy">
+      <CodeLabel code="POST.01 // GUESTBOOK" />
+      <h1>云隙纸笺<img src="/images/placeholders/seal.svg" alt="" width="29" height="29" /></h1>
+      <p>欢迎来到暖茶驿站。趁茶还热，给路过的风捎句话。</p>
+      <div class="actions">
+        <a href="#post" class="btn primary cut">写一张纸笺<ArrowDownRight size={16} /></a>
+        <span class="mono">{enabled ? 'Giscus 留言' : '本地预览'}</span>
+      </div>
+    </div>
+  </section>
+  <PaperWall local={!enabled} client:load />
+  {
+    enabled && (
+      <section class="panel guest-discussion" id="post">
+        <GiscusBox title="留下你的纸笺" />
+      </section>
+    )
+  }
+</BaseLayout>

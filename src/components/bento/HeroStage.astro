@@ -11,8 +11,9 @@ const icons = [Gamepad2, Boxes, CodeXml]
     <img class="scenery" src={site.stage} alt="" fetchpriority="high" />
     <img class="character" src={character} alt="" width="1024" height="1280" fetchpriority="high" />
   </div>
+  <span class="jp" aria-hidden="true" lang="ja">{site.subtitle}</span>
   <div class="hero-copy">
-    <CodeLabel code={`ACT.01 // ${site.brand} PROFILE`} jp={site.subtitle} />
+    <CodeLabel code={`ACT.01 // ${site.brand} PROFILE`} />
     <h1>
       你好，我是<em>{site.nickname}</em><img
         src="/images/placeholders/seal.svg"
@@ -44,17 +45,3 @@ const icons = [Gamepad2, Boxes, CodeXml]
   </div>
   <AvgDialogueBox client:load />
 </section>
-<script>
-  const stage = document.querySelector<HTMLElement>('.hero')!
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-  stage.addEventListener('pointermove', (e) => {
-    if (reduced.matches || e.pointerType !== 'mouse') return
-    const rect = stage.getBoundingClientRect()
-    stage.style.setProperty('--px', `${(e.clientX - rect.x - rect.width / 2) * 0.012}px`)
-    stage.style.setProperty('--py', `${(e.clientY - rect.y - rect.height / 2) * 0.013}px`)
-  })
-  stage.addEventListener('pointerleave', () => {
-    stage.style.removeProperty('--px')
-    stage.style.removeProperty('--py')
-  })
-</script>

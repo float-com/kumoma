@@ -14,6 +14,7 @@ export function postInfo(post: CollectionEntry<'blog'>) {
     tags: post.data.tags,
     date: post.data.pubDate.toISOString().slice(0, 10),
     category: post.data.category,
+    series: post.data.series,
     href: `/blog/${post.id}/`,
     words,
     minutes: Math.max(1, Math.ceil(words / 350)),

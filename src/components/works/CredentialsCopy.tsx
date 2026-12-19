@@ -1,6 +1,6 @@
-import { Check, Copy, Mail } from 'lucide-react'
-import { useState } from 'react'
+import { Copy, Mail } from 'lucide-react'
 import type { Project } from '../../config/projects'
+import { copyText, unlock } from '../../lib/feedback'
 
 export function CopyValue({
   text,
@@ -11,27 +11,20 @@ export function CopyValue({
   label: string
   email?: boolean
 }) {
-  const [status, setStatus] = useState('')
   return (
     <button
       className="copy-val"
       title={text}
-      aria-label={`复制${label} ${status || text}`}
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(text)
-          setStatus('已复制')
-        } catch {
-          setStatus('请手动复制')
-          window.prompt(`请复制${label}`, text)
-        }
-        setTimeout(() => setStatus(''), 1800)
+      aria-label={`复制${label} ${text}`}
+      onClick={async (e) => {
+        const success = await copyText(text, label, e.currentTarget.querySelector('code')!)
+        if (success && (email || label === '体验账号')) unlock('signal')
       }}
     >
       {email && <Mail size={17} />}
       <span>{label}</span>
-      <code aria-live="polite">{status || text}</code>
-      {status === '已复制' ? <Check size={15} /> : <Copy size={15} />}
+      <code>{text}</code>
+      <Copy size={15} />
     </button>
   )
 }

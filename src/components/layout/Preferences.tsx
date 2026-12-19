@@ -1,3 +1,4 @@
+import { unlock } from '../../lib/feedback'
 import { useEffect, useState } from 'react'
 import { Moon, Sparkles, Sun } from 'lucide-react'
 
@@ -47,6 +48,7 @@ export default function Preferences() {
         onClick={() => {
           save('theme', dark ? 'light' : 'dark')
           setDark(!dark)
+          unlock('night')
         }}
       >
         {dark ? <Sun size={19} /> : <Moon size={19} />}

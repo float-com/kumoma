@@ -8,13 +8,21 @@ import NodeStatus from '../../components/layout/NodeStatus.astro'
 import ImageLightbox from '../../components/layout/ImageLightbox.astro'
 import CodeLabel from '../../components/layout/CodeLabel.astro'
 import { site } from '../../config/site'
-export function getStaticPaths() {
-  return projects.map((p) => ({ params: { slug: p.slug }, props: { p } }))
+import { posts, postInfo } from '../../lib/blog'
+import { forProject } from '../../lib/series'
+import PostList, { type Post } from '../../components/blog/PostList'
+export async function getStaticPaths() {
+  const journal = await posts()
+  return projects.map((p) => ({
+    params: { slug: p.slug },
+    props: { p, related: forProject(journal, p.slug).map(postInfo) },
+  }))
 }
 interface Props {
   p: Project
+  related: Post[]
 }
-const { p } = Astro.props
+const { p, related } = Astro.props
 ---
 
 <BaseLayout title={p.name} description={p.summary} image={p.cover}>
@@ -115,6 +123,15 @@ const { p } = Astro.props
       <h2>开发复盘</h2>
       <p>{p.review}</p>
     </div>
+    {
+      related.length > 0 && (
+        <section class="panel development-log">
+          <CodeLabel code="DEV // JOURNAL" />
+          <h2>相关开发手记 / 技术复盘</h2>
+          <PostList posts={related} />
+        </section>
+      )
+    }
   </article>
   <ImageLightbox />
 </BaseLayout>

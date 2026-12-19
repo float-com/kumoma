@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
+import { unlock } from '../../lib/feedback'
 import { X } from 'lucide-react'
 import { motion, useReducedMotion } from 'framer-motion'
 
@@ -19,9 +20,10 @@ export default function Dialog({
   useEffect(() => {
     const dialog = ref.current!
     dialog.showModal()
+    if (variant === 'lightbox' || variant === 'console-modal') unlock('light')
     dialog.querySelector<HTMLElement>('[data-initial]')?.focus()
     return () => dialog.close()
-  }, [])
+  }, [variant])
   return (
     <dialog
       ref={ref}

@@ -2,6 +2,7 @@
 import { ArrowUpRight } from 'lucide-react'
 import { site } from '../config/site'
 import BaseLayout from '../layouts/BaseLayout.astro'
+import BadgeCabinet from '../components/bento/BadgeCabinet.astro'
 import RpgRadarCard from '../components/bento/RpgRadarCard.astro'
 import PageTitle from '../components/layout/PageTitle.astro'
 import CodeLabel from '../components/layout/CodeLabel.astro'
@@ -37,6 +38,7 @@ import CodeLabel from '../components/layout/CodeLabel.astro'
       }
     </section>
     <RpgRadarCard />
+    <BadgeCabinet />
     <section class="panel">
       <CodeLabel code="SYS.03 // BUILT WITH" />
       <h2>{site.name}技术栈</h2>

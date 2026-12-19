@@ -1,0 +1,110 @@
+<svg
+  class="wind-chime"
+  aria-hidden="true"
+  viewBox="0 0 480 230"
+  preserveAspectRatio="xMaxYMax meet"
+  fill="none"
+>
+  <defs>
+    <linearGradient id="glass" x1="0" y1="0" x2=".95" y2="1">
+      <stop stop-color="var(--ivory)" stop-opacity=".88"></stop>
+      <stop offset=".5" stop-color="var(--accent-gold)" stop-opacity=".15"></stop>
+      <stop offset="1" stop-color="var(--accent-gold)" stop-opacity=".62"></stop>
+    </linearGradient>
+    <g id="ginkgo-fan">
+      <path
+        fill="currentColor"
+        d="M0 0C-3-14-14-17-30-21Q-34-25-28-30Q-26-35-20-34Q-18-40-12-36L-6-24L-5-36Q-2-41 3-38Q9-40 12-35Q19-35 21-28C12-19 2-12 0 0"
+      ></path>
+      <path
+        stroke="var(--ivory)"
+        stroke-width="1"
+        opacity=".68"
+        d="M-1-2Q-4-18-22-29M-1-2Q1-16 9-31M-1-2L-13-29"></path>
+      <path d="M0 0Q1 5 7 10" stroke="currentColor" stroke-width="1.5"></path>
+    </g>
+  </defs>
+  <circle cx="279" cy="116" r="99" stroke="var(--accent-gold)" stroke-dasharray="2 7" opacity=".7"></circle>
+  <circle
+    cx="279"
+    cy="116"
+    r="89"
+    fill="var(--accent-gold)"
+    fill-opacity=".08"
+    stroke="var(--accent-gold)"
+    stroke-opacity=".5"></circle>
+  <path
+    d="M19 163h138m-61-9h55m163-79h140m-24-9h-50M47 94h130m-96-8h46"
+    stroke="var(--accent-gold)"
+    stroke-linecap="round"
+    stroke-width="2"
+    opacity=".5"></path>
+  <path d="M0 230Q97 215 137 184T224 180T352 187T480 135V230Z" fill="var(--accent-gold)" opacity=".16"
+  ></path>
+  <path d="M0 230Q127 181 178 201T347 189T480 182V230Z" fill="var(--accent-sage)" opacity=".23"></path>
+  <path
+    d="M273 160Q313 166 374 154T457 128M83 117Q144 121 191 107Q216 101 199 91T183 104"
+    stroke="var(--tea)"
+    stroke-linecap="round"
+    opacity=".5"></path>
+  <path d="M456-4Q349 20 248 9T89-10" stroke="var(--step)" stroke-width="5"></path>
+  <path
+    d="M381 8Q383 33 415 34M368 9Q355 33 328 35M210 6Q213 23 188 28"
+    stroke="var(--step)"
+    stroke-width="2.5"></path>
+  <use href="#ginkgo-fan" transform="translate(357 18) rotate(-128) scale(1.14)" color="var(--accent-gold)"
+  ></use>
+  <use href="#ginkgo-fan" transform="translate(385 24) rotate(138) scale(1.15)" color="var(--accent-amber)"
+  ></use>
+  <use href="#ginkgo-fan" transform="translate(405 22) rotate(85) scale(.86)" color="var(--accent-gold)"
+  ></use>
+  <use href="#ginkgo-fan" transform="translate(366 114) rotate(26) scale(.65)" color="var(--accent-gold)"
+  ></use>
+  <use href="#ginkgo-fan" transform="translate(205 23) rotate(-109) scale(.91)" color="var(--accent-sage)"
+  ></use>
+  <use href="#ginkgo-fan" transform="translate(142 134) rotate(-32) scale(.7)" color="var(--accent-gold)"
+  ></use>
+  <use href="#ginkgo-fan" transform="translate(97 45) rotate(155) scale(.56)" color="var(--accent-amber)"
+  ></use>
+  <g stroke="var(--step)" stroke-width="2">
+    <path d="M276 10V55M271 46Q285 43 277 37T276 47"></path>
+    <circle cx="276" cy="53" r="5" fill="var(--accent-vermilion)"></circle>
+    <path d="M233 113Q224 62 276 56Q326 62 319 113Q278 132 233 113Z" fill="url(#glass)"></path>
+    <path d="M233 113Q270 98 319 113" opacity=".5"></path>
+    <path d="M242 92Q245 72 263 68" stroke="var(--ivory)" stroke-linecap="round" stroke-width="5"></path>
+    <use
+      href="#ginkgo-fan"
+      transform="translate(291 100) rotate(37) scale(.57)"
+      color="var(--accent-amber)"
+      stroke="none"></use>
+    <g class="chime-tail">
+      <path d="M276 108V143"></path>
+      <circle cx="276" cy="126" r="6" fill="var(--accent-gold)"></circle>
+      <path d="M264 140H289L288 212H263Z" fill="var(--bg-surface)" stroke-width="1.5"></path>
+      <path d="M270 148H283M270 203H282" stroke="var(--accent-gold)"></path>
+      <text
+        x="276"
+        y="170"
+        text-anchor="middle"
+        fill="var(--tea)"
+        stroke="none"
+        font-family="var(--serif)"
+        font-size="14">云<tspan x="276" dy="18">隙</tspan></text
+      >
+    </g>
+  </g>
+</svg>
+<style>
+  .chime-tail {
+    transform-origin: 276px 108px;
+    animation: chime-swing 5.8s ease-in-out infinite alternate;
+  }
+  @keyframes chime-swing {
+    from {
+      transform: rotate(8deg);
+    }
+    to {
+      transform: rotate(-5deg);
+    }
+  }
+</style>

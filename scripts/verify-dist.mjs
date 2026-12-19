@@ -13,7 +13,8 @@ for (const file of files) {
     throw Error(`构建目录中有不应公开的文件 ${file}`)
   }
 }
-for (const pathname of ['/index.html', '/rss.xml', '/sitemap-index.xml']) paths.set(pathname, '站点入口')
+for (const pathname of ['/index.html', '/guestbook/', '/notes/', '/rss.xml', '/sitemap-index.xml'])
+  paths.set(pathname, '站点入口')
 
 for (const file of documents) {
   const body = await readFile(resolve(root, file), 'utf8')

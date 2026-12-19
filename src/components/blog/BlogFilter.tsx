@@ -11,7 +11,7 @@ export default function BlogFilter({ posts }: { posts: Post[] }) {
     (p) =>
       (category === '全部' || category === p.category) &&
       (!tag || p.tags.includes(tag)) &&
-      [p.title, p.summary, p.category, ...p.tags]
+      [p.title, p.summary, p.category, p.series, ...p.tags]
         .join(' ')
         .toLowerCase()
         .includes(query.trim().toLowerCase()),

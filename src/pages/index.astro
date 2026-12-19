@@ -1,5 +1,5 @@
 ---
-import { ArrowUpRight, Rss, TvMinimalPlay, FileText, GitBranch } from 'lucide-react'
+import { ArrowUpRight, Radio, Rss, TvMinimalPlay, FileText, GitBranch } from 'lucide-react'
 import BaseLayout from '../layouts/BaseLayout.astro'
 import HeroStage from '../components/bento/HeroStage.astro'
 import RustNodeCard from '../components/bento/RustNodeCard.astro'
@@ -11,6 +11,7 @@ import PostList from '../components/blog/PostList'
 import { fullstack } from '../config/projects'
 import { assets } from '../config/assets'
 import { site } from '../config/site'
+import { notes } from '../config/notes'
 import { posts, postInfo } from '../lib/blog'
 const list = (await posts()).slice(0, 3).map(postInfo)
 const portals = [
@@ -53,7 +54,7 @@ const portals = [
       <div class="thumbs">
         {
           assets.slice(0, 4).map((a) => (
-            <a href={`/assets/#${a.id}`} title={a.name}>
+            <a data-tilt href={`/assets/#${a.id}`} title={a.name}>
               <img src={a.image} loading="lazy" alt={a.name} />
             </a>
           ))
@@ -79,7 +80,21 @@ const portals = [
     <section class="panel archive">
       <CodeLabel code="ACT.05 // JOURNAL" />
       <div class="section-head">
-        <h2>博客档案柜</h2><a class="more" href="/blog/">全部文章<ArrowUpRight size={16} /></a>
+        <h2>博客档案柜</h2>
+        {
+          notes.length > 0 && (
+            <a class="latest-note" href="/notes/">
+              <>
+                <Radio size={16} />
+                <strong>最新碎碎念</strong>
+              </>
+              <time datetime={notes[0].date}>{notes[0].date.slice(5, 10).replace('-', '.')}</time>
+              <span>{notes[0].content}</span>
+              <ArrowUpRight size={15} />
+            </a>
+          )
+        }
+        <a class="more" href="/blog/">全部文章<ArrowUpRight size={16} /></a>
       </div>
       <PostList posts={list} />
     </section>

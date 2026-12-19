@@ -2,6 +2,9 @@
 title: 2核4G服务器部署Rust服务实战
 pubDate: 2026-11-28
 category: Rust
+series: 小服务器部署手记
+seriesOrder: 2
+relatedProjects: [rust-node]
 tags: [Axum, Linux, Nginx]
 summary: 让静态站与 Axum 在一台小服务器共存，从回环地址、代理路径到 systemd 的排查手记。
 cover: /images/placeholders/architecture.svg
@@ -17,7 +20,12 @@ example: true
 
 浏览器只访问一个域名。入口代理根据路径做选择，命中 `/rust-api/` 的请求交给本机 8080 端口，其余路径查找静态文件。这样读博客时，Axum 连一次请求都收不到。
 
-![静态站和回环接口分流示意](/images/placeholders/architecture.svg)
+```mermaid
+flowchart LR
+  client["浏览器"] --> proxy{"Nginx / Caddy"}
+  proxy -->|"页面与资源"| site["Astro 静态站"]
+  proxy -->|"/rust-api/*"| api["Axum · 127.0.0.1:8080"]
+```
 
 约定后端只接收 `/health`。这个约定值得写进部署笔记，因为一个很不起眼的尾斜杠就能改变实际收到的路径。
 

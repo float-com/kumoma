@@ -18,15 +18,20 @@ const headings = Astro.props.headings.filter((h) => h.depth === 2 || h.depth ===
   }
 </aside>
 <script>
-  const links = document.querySelectorAll<HTMLAnchorElement>('.toc a')
-  function update() {
-    let current = links[0]
-    for (const link of links) {
-      const h = document.getElementById(decodeURIComponent(link.hash.slice(1)))
-      if (h && h.getBoundingClientRect().top < 185) current = link
+  import { onPage } from '../../lib/page'
+  onPage((signal) => {
+    const links = document.querySelectorAll<HTMLAnchorElement>('.toc a')
+    if (!links.length) return
+    function update() {
+      let current = links[0]
+      for (const link of links) {
+        const h = document.getElementById(decodeURIComponent(link.hash.slice(1)))
+        if (h && h.getBoundingClientRect().top < 185) current = link
+      }
+      links.forEach((el) => el.classList.toggle('active', el === current))
     }
-    links.forEach((el) => el.classList.toggle('active', el === current))
-  }
-  update()
-  window.addEventListener('scroll', update, { passive: true })
+    update()
+    window.addEventListener('scroll', update, { passive: true, signal })
+    window.addEventListener('resize', update, { signal })
+  })
 </script>

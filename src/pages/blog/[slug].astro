@@ -1,6 +1,9 @@
 ---
 import { render } from 'astro:content'
+import { ArrowLeft, ArrowRight, ArrowUpRight, LibraryBig } from 'lucide-react'
 import { posts, postInfo } from '../../lib/blog'
+import { seriesFor } from '../../lib/series'
+import { kinds, projects } from '../../config/projects'
 import BlogLayout from '../../layouts/BlogLayout.astro'
 
 export async function getStaticPaths() {
@@ -8,13 +11,85 @@ export async function getStaticPaths() {
   const infos = articles.map(postInfo)
   return articles.map((post, i) => ({
     params: { slug: post.id },
-    props: { post, previous: infos[i + 1], next: infos[i - 1] },
+    props: {
+      post,
+      previous: infos[i + 1],
+      next: infos[i - 1],
+      series: seriesFor(articles, post.data.series).map(postInfo),
+    },
   }))
 }
-const { post, previous, next } = Astro.props
+const { post, previous, next, series } = Astro.props
 const { Content, headings } = await render(post)
+const position = series.findIndex((part) => part.href === postInfo(post).href)
+const related = projects.filter((p) => post.data.relatedProjects?.includes(p.slug))
 ---
 
 <BlogLayout post={post} headings={headings} previous={previous} next={next}>
+  <Fragment slot="series">
+    {
+      post.data.series && (
+        <nav class="serial" aria-label="系列连载">
+          <div class="section-head">
+            <strong>
+              <LibraryBig size={18} />
+              {post.data.series}
+            </strong>
+            <span class="mono">
+              系列连载　{position + 1} / {series.length}
+            </span>
+          </div>
+          <ol>
+            {series.map((part, i) => (
+              <li>
+                <a href={part.href} aria-current={i === position ? 'page' : undefined}>
+                  <span class="mono">{String(i + 1).padStart(2, '0')}</span>
+                  {part.title}
+                  {i === position && <small>本篇</small>}
+                </a>
+              </li>
+            ))}
+          </ol>
+          {series.length > 1 && (
+            <div class="serial-switch">
+              {position > 0 && (
+                <a class="more" href={series[position - 1].href}>
+                  <ArrowLeft size={15} />
+                  系列上一篇
+                </a>
+              )}
+              {position < series.length - 1 && (
+                <a class="more serial-next" href={series[position + 1].href}>
+                  系列下一篇
+                  <ArrowRight size={15} />
+                </a>
+              )}
+            </div>
+          )}
+        </nav>
+      )
+    }
+  </Fragment>
   <Content />
+  <Fragment slot="projects">
+    {
+      related.length > 0 && (
+        <section class="related-works">
+          <h2>关联作品</h2>
+          <div>
+            {related.map((project) => (
+              <a href={`/works/${project.slug}/`} class="project-link">
+                <img src={project.cover} alt="" loading="lazy" width="76" height="57" />
+                <div>
+                  <small class="mono">{kinds[project.kind]}</small>
+                  <strong>{project.kind === 'game' ? project.subtitle : project.name}</strong>
+                </div>
+                <ArrowUpRight size={17} />
+              </a>
+            ))}
+          </div>
+        </section>
+      )
+    }
+  </Fragment>
 </BlogLayout>

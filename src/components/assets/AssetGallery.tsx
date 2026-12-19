@@ -27,7 +27,7 @@ export default function AssetGallery() {
         {assets
           .filter((a) => filter === '全部' || filter === a.category)
           .map((a) => (
-            <button className="panel asset-tile" key={a.id} onClick={() => select(a)}>
+            <button className="panel asset-tile" data-tilt="" key={a.id} onClick={() => select(a)}>
               <span className="cover">
                 <img src={a.image} alt={a.name} />
               </span>
@@ -49,7 +49,7 @@ export default function AssetGallery() {
           asset={selected}
           close={() => {
             select(undefined)
-            if (location.hash) history.replaceState(null, '', location.pathname + location.search)
+            if (location.hash) history.replaceState(history.state, '', location.pathname + location.search)
           }}
         />
       )}

@@ -5,26 +5,31 @@
   </form>
 </dialog>
 <script>
-  const dialog = document.querySelector<HTMLDialogElement>('#photo-modal')!
-  const preview = new Image()
-  preview.className = 'light-image'
-  document.querySelectorAll<HTMLImageElement>('[data-zoom] img').forEach((img) => {
-    const button = document.createElement('button')
-    button.className = 'zoom-button'
-    button.ariaLabel = '放大图片 ' + img.alt
-    const link = img.closest('a')
-    if (link) return
-    img.replaceWith(button)
-    button.append(img)
-    button.addEventListener('click', () => {
-      preview.src = img.currentSrc || img.src
-      preview.alt = img.alt
-      dialog.querySelector('p')!.before(preview)
-      dialog.querySelector('p')!.textContent = img.alt
-      dialog.showModal()
+  import { onPage } from '../../lib/page'
+  onPage(() => {
+    const dialog = document.querySelector<HTMLDialogElement>('#photo-modal')
+    if (!dialog || dialog.dataset.ready) return
+    dialog.dataset.ready = 'true'
+    const preview = new Image()
+    preview.className = 'light-image'
+    document.querySelectorAll<HTMLImageElement>('[data-zoom] img').forEach((img) => {
+      const button = document.createElement('button')
+      button.className = 'zoom-button'
+      button.ariaLabel = '放大图片 ' + img.alt
+      const link = img.closest('a')
+      if (link) return
+      img.replaceWith(button)
+      button.append(img)
+      button.addEventListener('click', () => {
+        preview.src = img.currentSrc || img.src
+        preview.alt = img.alt
+        dialog.querySelector('p')!.before(preview)
+        dialog.querySelector('p')!.textContent = img.alt
+        dialog.showModal()
+      })
     })
-  })
-  dialog.addEventListener('click', (e) => {
-    if (e.target === dialog) dialog.close()
+    dialog.addEventListener('click', (e) => {
+      if (e.target === dialog) dialog.close()
+    })
   })
 </script>

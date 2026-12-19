@@ -1,19 +1,26 @@
 ---
 import { site } from '../../config/site'
 const { giscus } = site
+const { title = '评论' } = Astro.props
 ---
 
 {
-  giscus.enabled && giscus.repoId && giscus.categoryId && (
+  giscus.enabled && (
     <section class="comments">
-      <h2>评论</h2>
-      <div class="giscus" data-setup={JSON.stringify(giscus)} />
+      <h2>{title}</h2>
+      {giscus.repo && giscus.repoId && giscus.categoryId ? (
+        <div class="giscus" data-setup={JSON.stringify(giscus)} />
+      ) : (
+        <p>留言区准备中。请在站点配置里补全 Giscus 仓库和分类信息。</p>
+      )}
     </section>
   )
 }
 <script>
-  const target = document.querySelector<HTMLElement>('.giscus')
-  if (target?.dataset.setup) {
+  import { onPage } from '../../lib/page'
+  onPage((signal) => {
+    const target = document.querySelector<HTMLElement>('.giscus')
+    if (!target?.dataset.setup || target.childElementCount) return
     const { repo, repoId, category, categoryId } = JSON.parse(target.dataset.setup)
     const theme = () => (document.documentElement.dataset.theme === 'dark' ? 'dark_dimmed' : 'light')
     const script = document.createElement('script')
@@ -30,11 +37,16 @@ const { giscus } = site
     script.src = 'https://giscus.app/client.js'
     script.crossOrigin = 'anonymous'
     script.async = true
+    script.onerror = () => {
+      target.textContent = '留言区暂时无法加载，请稍后再试。'
+    }
     target.append(script)
-    new MutationObserver(() => {
+    const observer = new MutationObserver(() => {
       target
         .querySelector('iframe')
         ?.contentWindow?.postMessage({ giscus: { setConfig: { theme: theme() } } }, 'https://giscus.app')
-    }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
-  }
+    })
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    signal.addEventListener('abort', () => observer.disconnect())
+  })
 </script>
