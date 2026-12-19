@@ -1,0 +1,140 @@
+import { useState } from 'react'
+import { ArrowUpRight, Coffee, Leaf, Radio, Sun } from 'lucide-react'
+import { notes, type Note } from '../../config/notes'
+import type { OnlineNote } from '../../lib/api'
+import { useRemote } from '../../lib/remote'
+
+const moodIcons = [Sun, Leaf, Radio, Coffee]
+function useNotes(poll = 0) {
+  const { data, error, reload } = useRemote<OnlineNote[]>('/api/notes', undefined, poll)
+  const remote: Note[] = (data || []).map((n) => ({
+    ...n,
+    id: 'note-' + n.id,
+    date: n.created_at,
+    image: n.image ?? undefined,
+    link: n.link ?? undefined,
+  }))
+  return {
+    items: [...remote, ...notes].sort((a, b) => Date.parse(b.date) - Date.parse(a.date)),
+    error,
+    reload,
+  }
+}
+
+export function LatestNote() {
+  const {
+    items: [latest],
+  } = useNotes()
+  if (!latest) return null
+  const date = latest.id.startsWith('note-') ? localDate(latest.date) : latest.date
+  return (
+    <a className="latest-note" href="/notes/">
+      <Radio size={16} />
+      <strong>最新碎碎念</strong>
+      <time dateTime={latest.date}>{date.slice(5, 10).replace('-', '.')}</time>
+      <span>{latest.content}</span>
+      <ArrowUpRight size={15} />
+    </a>
+  )
+}
+function localDate(iso: string) {
+  const date = new Date(iso)
+  return new Date(+date - date.getTimezoneOffset() * 60000).toISOString()
+}
+
+export default function NoteFeed() {
+  const { items, error, reload } = useNotes(45000)
+  const [filter, setFilter] = useState('全部')
+  const tags = ['全部', ...new Set(items.map((n) => n.tag))]
+  const active = tags.includes(filter) ? filter : '全部'
+  const visible = items.filter((n) => active === '全部' || n.tag === active)
+  return (
+    <>
+      <div className="section-head feed-bar">
+        <div className="filters" role="group" aria-label="动态标签">
+          {tags.map((tag) => (
+            <button
+              type="button"
+              className="cut"
+              key={tag}
+              aria-pressed={active === tag}
+              data-tag={tag}
+              onClick={() => setFilter(tag)}
+            >
+              {tag}
+            </button>
+          ))}
+        </div>
+        <span className="mono" aria-live="polite">
+          <b className="note-count">{visible.length}</b> 条动态
+        </span>
+      </div>
+      {error && (
+        <p className="sync-info">
+          暂时无法同步，先看看已收录的随记。{' '}
+          <button type="button" onClick={reload}>
+            重新连接
+          </button>
+        </p>
+      )}
+      <ol className="note-feed">
+        {visible.map((n, i) => {
+          const Mood = moodIcons[i % moodIcons.length]
+          const date = n.id.startsWith('note-') ? localDate(n.date) : n.date
+          const [year, month, day] = date.slice(0, 10).split('-')
+          const alt = n.tag + ' · ' + month + ' 月 ' + day + ' 日随记配图'
+          return (
+            <li className="feed-entry" data-category={n.tag} id={n.id} key={n.id}>
+              <time dateTime={n.date}>
+                <b>
+                  {month}.{day}
+                </b>
+                <span>
+                  {year}　{date.slice(11, 16)}
+                </span>
+              </time>
+              <article className="panel note-card">
+                <div>
+                  <header>
+                    <span className="chip foil">{n.tag}</span>
+                    <span className="note-mood">
+                      <Mood size={15} />
+                      {n.mood}
+                    </span>
+                  </header>
+                  <p>{n.content}</p>
+                  {n.link && (
+                    <a className="more" href={n.link}>
+                      {n.link.startsWith('/blog/')
+                        ? '读开发手记'
+                        : n.link.startsWith('/works/')
+                          ? '查看作品'
+                          : n.link.startsWith('/assets/')
+                            ? '查看素材'
+                            : '相关链接'}
+                      <ArrowUpRight size={15} />
+                    </a>
+                  )}
+                </div>
+                {n.image && (
+                  <figure data-zoom>
+                    <button type="button" className="zoom-button" aria-label={'放大图片 ' + alt}>
+                      <img
+                        src={n.image}
+                        alt={alt}
+                        width={320}
+                        height={190}
+                        loading={i === 0 ? 'eager' : 'lazy'}
+                      />
+                    </button>
+                  </figure>
+                )}
+              </article>
+            </li>
+          )
+        })}
+      </ol>
+      {!items.length && <p className="empty">下一条随记还在酝酿。</p>}
+    </>
+  )
+}

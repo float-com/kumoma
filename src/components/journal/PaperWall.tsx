@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type SubmitEvent } from 'react'
-import { Bell, Leaf, LockKeyhole, Send, X } from 'lucide-react'
+import { Bell, Globe, Leaf, LockKeyhole, Send, X } from 'lucide-react'
 import { moods, paperKey, parsePapers, type Paper } from '../../lib/papers'
+import { api, errorText, plain, type GuestPaper } from '../../lib/api'
+import { useRemote } from '../../lib/remote'
 import { notify } from '../../lib/feedback'
 
 const samples: Paper[] = [
@@ -34,9 +36,23 @@ const samples: Paper[] = [
   },
 ]
 
-function PaperCard({ paper, remove }: { paper: Paper; remove?: () => void }) {
+const colors = { amber: '琥珀', sage: '青瓷', cream: '米纸' }
+type WallPaper = Paper & { style?: GuestPaper['paper_style']; pinned?: boolean; public?: boolean }
+function display(p: GuestPaper): WallPaper {
+  return {
+    id: 'public-' + p.id,
+    name: plain(p.nickname),
+    mood: plain(p.mood),
+    message: plain(p.content),
+    date: p.created_at.slice(0, 10),
+    style: p.paper_style,
+    pinned: p.is_pinned,
+    public: true,
+  }
+}
+function PaperCard({ paper, remove }: { paper: WallPaper; remove?: () => void }) {
   return (
-    <li className="pinned-note">
+    <li className="pinned-note" data-paper={paper.style} data-id={paper.id}>
       <article className="paper cut">
         <header>
           <span className="note-mood">
@@ -54,7 +70,7 @@ function PaperCard({ paper, remove }: { paper: Paper; remove?: () => void }) {
               <X size={16} />
             </button>
           ) : (
-            <small>示例</small>
+            <small>{paper.pinned ? '置顶' : paper.public ? '公开' : '示例'}</small>
           )}
         </header>
         <p>{paper.message}</p>
@@ -67,7 +83,21 @@ function PaperCard({ paper, remove }: { paper: Paper; remove?: () => void }) {
   )
 }
 
-export default function PaperWall({ local }: { local: boolean }) {
+export default function PaperWall() {
+  const [style, setStyle] = useState<GuestPaper['paper_style']>('amber')
+  const [sending, setSending] = useState(false)
+  const [local, setLocal] = useState(false)
+  const {
+    data,
+    error: offline,
+    reload,
+    setData,
+  } = useRemote<GuestPaper[]>('/api/guestbook', undefined, 30000)
+  useEffect(() => {
+    if (offline && !data) setLocal(true)
+  }, [offline, data])
+  const loading = !data && !offline
+  const visible = data?.map(display) ?? []
   const [mine, setMine] = useState<Paper[]>([])
   const [mood, setMood] = useState<string>(moods[0])
   const [length, setLength] = useState(0)
@@ -75,7 +105,6 @@ export default function PaperWall({ local }: { local: boolean }) {
   const [ready, setReady] = useState(false)
   const wall = useRef<HTMLUListElement>(null)
   useEffect(() => {
-    if (!local) return
     function read() {
       try {
         setMine(parsePapers(localStorage.getItem(paperKey)))
@@ -91,7 +120,7 @@ export default function PaperWall({ local }: { local: boolean }) {
     }
     window.addEventListener('storage', sync)
     return () => window.removeEventListener('storage', sync)
-  }, [local])
+  }, [])
 
   function save(change: (papers: Paper[]) => Paper[]) {
     try {
@@ -106,7 +135,7 @@ export default function PaperWall({ local }: { local: boolean }) {
       return false
     }
   }
-  function post(event: SubmitEvent<HTMLFormElement>) {
+  async function post(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = event.currentTarget
     const data = new FormData(form)
@@ -118,15 +147,41 @@ export default function PaperWall({ local }: { local: boolean }) {
     }
     const now = new Date()
     const date = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
-    const paper = { id: Date.now().toString(36), name, mood, message, date }
-    if (!save((existing) => [paper, ...existing])) return
+    if (sending || loading) return
+    let newId = Date.now().toString(36)
+    if (local) {
+      const paper = { id: newId, name, mood, message, date, style }
+      if (!save((existing) => [paper, ...existing])) return
+      notify('纸笺已保存在本机', 'note', '只有当前浏览器可见。')
+    } else {
+      setSending(true)
+      setError('')
+      try {
+        const fresh = await api<GuestPaper>('/api/guestbook', {
+          method: 'POST',
+          body: { nickname: name, content: message, mood, paper_style: style },
+        })
+        newId = 'public-' + fresh.id
+        setData((current) => [
+          ...(current || []).filter((p) => p.is_pinned),
+          fresh,
+          ...(current || []).filter((p) => !p.is_pinned && p.id !== fresh.id),
+        ])
+        void reload()
+        notify('纸笺已挂上风铃', 'note', '留言墙上的访客都能看到了。')
+      } catch (error) {
+        setError(errorText(error))
+        return
+      } finally {
+        setSending(false)
+      }
+    }
     form.reset()
     setMood(moods[0])
     setLength(0)
-    notify('纸笺已挂上风铃', 'note', '仅保存在这台设备的当前浏览器里。')
     requestAnimationFrame(() => {
       wall.current?.focus({ preventScroll: true })
-      wall.current?.firstElementChild?.scrollIntoView({
+      wall.current?.querySelector(`[data-id="${newId}"]`)?.scrollIntoView({
         block: 'center',
         behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
       })
@@ -140,10 +195,13 @@ export default function PaperWall({ local }: { local: boolean }) {
           风铃纸笺
         </h2>
         <span className="mono">
-          示例 {samples.length} {local && ` · 本机 ${mine.length}`}
+          公开 {visible.length} · 本机 {mine.length}
         </span>
       </div>
       <ul ref={wall} tabIndex={-1} aria-labelledby="wall-title" className="paper-wall">
+        {visible.map((p) => (
+          <PaperCard key={p.id} paper={p} />
+        ))}
         {mine.map((p) => (
           <PaperCard
             key={p.id}
@@ -154,80 +212,110 @@ export default function PaperWall({ local }: { local: boolean }) {
             }}
           />
         ))}
-        {samples.map((p) => (
-          <PaperCard key={p.id} paper={p} />
-        ))}
+        {!visible.length && samples.map((p) => <PaperCard key={p.id} paper={p} />)}
       </ul>
-      {local && (
-        <section className="panel paper-desk" id="post">
-          <div>
-            <div className="code-label">
-              <b>POST.02</b>
-              <span>//</span>LOCAL ONLY
-            </div>
-            <h2>留一张纸笺</h2>
-            <strong className="note-mood">
-              <LockKeyhole size={15} />
-              本地预览模式
-            </strong>
-            <p>
-              只有这台设备的当前浏览器能看到你的纸笺。启用 Giscus 或接入 Rust
-              服务后，新留言可公开展示。本地纸笺不会自动上传。
-            </p>
+      <section className="panel paper-desk" id="post">
+        <div>
+          <div className="code-label">
+            <b>POST.02</b>
+            <span>//</span>
+            {loading ? 'SYNC' : local ? 'LOCAL ONLY' : 'GUESTBOOK'}
           </div>
-          <form onSubmit={post}>
-            <label className="nickname">
-              昵称
-              <input
-                required
-                name="name"
-                maxLength={16}
-                placeholder="怎么称呼你？"
-                autoComplete="nickname"
-              />
-            </label>
-            <fieldset>
-              <legend>此刻心情</legend>
-              <div className="tags">
-                {moods.map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    className="chip"
-                    aria-pressed={t === mood}
-                    onClick={() => setMood(t)}
-                  >
-                    {t}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-            <label className="message">
-              一句话
-              <textarea
-                required
-                name="message"
-                maxLength={96}
-                rows={3}
-                placeholder="把今天的小事，留给下一阵风……"
-                onChange={(event) => setLength(event.currentTarget.value.length)}
-              />
-            </label>
-            <div className="section-head">
-              <span className="mono">{length} / 96</span>
-              <button className="btn primary cut" type="submit" disabled={!ready}>
-                <Send size={16} />
-                投递纸笺
+          <h2>留一张纸笺</h2>
+          <strong className="note-mood">
+            {local ? <LockKeyhole size={15} /> : <Globe size={15} />}
+            {loading ? '正在连接驿站…' : local ? '本地预览模式' : '公开留言 · 无需登录'}
+          </strong>
+          <p>
+            {local
+              ? '仅保存在当前浏览器，恢复连接后也不会自动上传。'
+              : '写下你想分享的一句话。投递后所有访客都能看到，请勿填写私人信息。'}
+          </p>
+          {offline && (
+            <p className="sync-info">
+              暂时无法同步。{' '}
+              <button type="button" onClick={reload}>
+                重新连接
               </button>
+            </p>
+          )}
+          {data && (
+            <button
+              type="button"
+              disabled={sending}
+              className="mode-switch"
+              onClick={() => {
+                setLocal(!local)
+                setError('')
+              }}
+            >
+              {local ? '切换到公开留言' : '仅在本机预览'}
+            </button>
+          )}
+        </div>
+        <form onSubmit={post}>
+          <label className="nickname">
+            昵称
+            <input required name="name" maxLength={16} placeholder="怎么称呼你？" autoComplete="nickname" />
+          </label>
+          <fieldset>
+            <legend>此刻心情</legend>
+            <div className="tags">
+              {moods.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  className="chip"
+                  aria-pressed={t === mood}
+                  onClick={() => setMood(t)}
+                >
+                  {t}
+                </button>
+              ))}
             </div>
-            {error && (
-              <p className="desk-error" role="alert">
-                {error}
-              </p>
-            )}
-          </form>
-        </section>
-      )}
+          </fieldset>
+          <fieldset className="paper-colors">
+            <legend>纸色</legend>
+            <div className="tags">
+              {(Object.keys(colors) as (keyof typeof colors)[]).map((c) => (
+                <button
+                  key={c}
+                  data-paper={c}
+                  type="button"
+                  className="chip"
+                  aria-pressed={style === c}
+                  onClick={() => setStyle(c)}
+                >
+                  {colors[c]}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <label className="message">
+            一句话
+            <textarea
+              required
+              name="message"
+              maxLength={96}
+              rows={3}
+              placeholder="把今天的小事，留给下一阵风……"
+              onChange={(event) => setLength(event.currentTarget.value.length)}
+            />
+          </label>
+          <div className="section-head">
+            <span className="mono">{length} / 96</span>
+            <button className="btn primary cut" type="submit" disabled={!ready || sending || loading}>
+              <Send size={16} />
+              {sending ? '投递中…' : local ? '保存本地纸笺' : '公开投递纸笺'}
+            </button>
+          </div>
+          {error && (
+            <p className="desk-error" role="alert">
+              {error}
+            </p>
+          )}
+        </form>
+      </section>
     </>
   )
 }

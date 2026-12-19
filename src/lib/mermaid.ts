@@ -1,8 +1,7 @@
 import { render, type InitializeConfig } from 'mermaid'
 import { copyText } from './feedback'
 
-function diagramTheme(): InitializeConfig {
-  const root = document.documentElement
+function diagramTheme(root: HTMLElement): InitializeConfig {
   const css = getComputedStyle(root)
   const color = (key: string) => css.getPropertyValue('--' + key).trim()
   const surface = color('bg-surface')
@@ -18,7 +17,8 @@ function diagramTheme(): InitializeConfig {
     theme: 'base',
     fontFamily: color('sans'),
     themeVariables: {
-      darkMode: root.dataset.theme === 'dark',
+      darkMode:
+        !!root.closest('[data-preset="night"]') || document.documentElement.dataset.theme === 'dark',
       background: surface,
       primaryColor: subtle,
       primaryTextColor: ink,
@@ -97,7 +97,7 @@ export function mountDiagrams(blocks: HTMLPreElement[], signal: AbortSignal) {
       const version = ++revision
       try {
         const { svg } = await render(`kumoma-diagram-${i}`, text, {
-          config: diagramTheme(),
+          config: diagramTheme(figure),
           availableWidth: available,
         })
         if (signal.aborted || revision !== version) return

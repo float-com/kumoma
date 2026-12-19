@@ -1,0 +1,129 @@
+import { marked } from 'marked'
+import DOMPurify from 'dompurify'
+import { enhanceCode } from './codeBlocks'
+
+export type Heading = { id: string; text: string; sub: boolean }
+
+function safeLink(value: string, image = false) {
+  if (!value || /[\u0000-\u0020\\]/.test(value) || value.startsWith('//')) return false
+  try {
+    const url = new URL(value, location.href)
+    return (
+      ['https:', 'http:'].includes(url.protocol) || (!image && ['mailto:', 'tel:'].includes(url.protocol))
+    )
+  } catch {
+    return false
+  }
+}
+
+export function renderMarkdown(
+  root: HTMLElement,
+  source: string,
+  signal: AbortSignal,
+  zoom: boolean,
+): Heading[] {
+  const fragment = DOMPurify.sanitize(marked.parse(source, { async: false, gfm: true }), {
+    RETURN_DOM_FRAGMENT: true,
+    ALLOW_DATA_ATTR: false,
+    ALLOW_ARIA_ATTR: false,
+    ALLOWED_TAGS: [
+      'a',
+      'p',
+      'img',
+      'em',
+      'strong',
+      'del',
+      's',
+      'br',
+      'blockquote',
+      'ol',
+      'ul',
+      'li',
+      'h1',
+      'h2',
+      'h3',
+      'h4',
+      'h5',
+      'h6',
+      'hr',
+      'table',
+      'thead',
+      'tbody',
+      'tr',
+      'th',
+      'td',
+      'code',
+      'pre',
+      'kbd',
+      'sup',
+      'sub',
+      'details',
+      'summary',
+    ],
+    ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'class', 'start'],
+  })
+  if (!fragment) {
+    root.textContent = source
+    return []
+  }
+  // 输入的类名不能影响页面控件。只读取围栏语言，图标和复制按钮均在清洗后创建。
+  for (const el of fragment.querySelectorAll('[class]')) {
+    const language = el.className.match(/^language-([\w+-]{1,32})$/i)?.[1]
+    if (language && el.matches('pre > code') && el.parentElement)
+      el.parentElement.dataset.language = language.toLowerCase()
+    el.removeAttribute('class')
+  }
+  for (const link of fragment.querySelectorAll('a')) {
+    if (!safeLink(link.getAttribute('href') || '')) link.removeAttribute('href')
+    else link.rel = 'noopener noreferrer'
+  }
+  for (const img of fragment.querySelectorAll('img')) {
+    if (!safeLink(img.getAttribute('src') || '', true)) {
+      img.remove()
+      continue
+    }
+    img.alt = img.alt || '文章配图'
+    img.loading = 'lazy'
+    img.referrerPolicy = 'no-referrer'
+    if (zoom && !img.closest('a')) {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'zoom-button'
+      button.ariaLabel = '放大图片 ' + img.alt
+      img.replaceWith(button)
+      button.append(img)
+    }
+  }
+  const headings = [...fragment.querySelectorAll<HTMLElement>('h2,h3')].map((el, i) => {
+    el.id = 'section-' + (i + 1)
+    return { id: el.id, text: el.textContent || '章节 ' + (i + 1), sub: el.tagName === 'H3' }
+  })
+  const snippets = [
+    ...fragment.querySelectorAll<HTMLElement>('pre[data-language]:not([data-language="mermaid"]) > code'),
+  ]
+  if (snippets.length)
+    void import('./highlight')
+      .then(({ default: hljs }) => {
+        if (signal.aborted) return
+        for (const code of snippets) {
+          const language = code.parentElement?.dataset.language
+          if (!language || !hljs.getLanguage(language) || (code.textContent?.length ?? 0) > 50000) continue
+          const highlighted = hljs.highlight(code.textContent || '', {
+            language,
+            ignoreIllegals: true,
+          }).value
+          const output = DOMPurify.sanitize(highlighted, {
+            RETURN_DOM_FRAGMENT: true,
+            ALLOWED_TAGS: ['span'],
+            ALLOWED_ATTR: ['class'],
+          })
+          if (output) code.replaceChildren(output)
+        }
+      })
+      .catch(() => {
+        /* 不支持的语言保留纯文本 */
+      })
+  root.replaceChildren(fragment)
+  enhanceCode(root, signal)
+  return headings
+}

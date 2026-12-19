@@ -1,0 +1,9 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro'
+import Studio from '../components/studio/Studio'
+import '../styles/studio.css'
+---
+
+<BaseLayout title="云隙写作台" description="云隙站长的在线写作与内容管理工作台。" noindex>
+  <Studio client:load />
+</BaseLayout>

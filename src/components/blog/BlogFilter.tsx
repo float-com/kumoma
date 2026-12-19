@@ -1,21 +1,18 @@
 import { useState } from 'react'
 import { Search } from 'lucide-react'
+import { useRemote } from '../../lib/remote'
+import { mergePosts, filterPosts } from '../../lib/articles'
+import type { PostSummary } from '../../lib/api'
 import PostList, { type Post } from './PostList'
 
-export default function BlogFilter({ posts }: { posts: Post[] }) {
+export default function BlogFilter({ posts: staticPosts }: { posts: Post[] }) {
+  const { data, error, reload } = useRemote<PostSummary[]>('/api/posts')
+  const posts = mergePosts(staticPosts, data)
   const [category, setCategory] = useState('全部')
   const [tag, setTag] = useState('')
   const [query, setQuery] = useState('')
   const tags = Array.from(new Set(posts.flatMap((p) => p.tags)))
-  const results = posts.filter(
-    (p) =>
-      (category === '全部' || category === p.category) &&
-      (!tag || p.tags.includes(tag)) &&
-      [p.title, p.summary, p.category, p.series, ...p.tags]
-        .join(' ')
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
-  )
+  const results = filterPosts(posts, category, tag, query)
   return (
     <>
       <div className="blog-tools">
@@ -49,6 +46,14 @@ export default function BlogFilter({ posts }: { posts: Post[] }) {
           </button>
         ))}
       </div>
+      {error && (
+        <p className="sync-info">
+          在线文章暂时无法同步，静态文章仍可阅读。{' '}
+          <button type="button" onClick={reload}>
+            重新连接
+          </button>
+        </p>
+      )}
       <section className="panel blog-results">
         <PostList posts={results} />
         {!results.length && (

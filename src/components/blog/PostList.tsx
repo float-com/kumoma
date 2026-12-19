@@ -1,6 +1,7 @@
 import { ArrowUpRight, Clock3 } from 'lucide-react'
-import type { postInfo } from '../../lib/blog'
-export type Post = ReturnType<typeof postInfo>
+import type { Listing } from '../../lib/articles'
+import { presets } from '../../lib/api'
+export type Post = Listing
 export default function PostList({ posts }: { posts: Post[] }) {
   return (
     <div className="post-list">
@@ -8,7 +9,12 @@ export default function PostList({ posts }: { posts: Post[] }) {
         <a key={post.href} href={post.href}>
           <span className="number">{String(i + 1).padStart(2, '0')}</span>
           <span className="chip foil">{post.category}</span>
-          <strong>{post.title}</strong>
+          <strong>
+            {post.title}
+            <small className="preset-label" data-style={post.preset ?? 'paper'}>
+              {presets[post.preset ?? 'paper']}
+            </small>
+          </strong>
           <time>{post.date}</time>
           <span className="duration">
             <Clock3 size={14} />

@@ -1,3 +1,4 @@
+import { words as countWords } from './articles'
 import { getCollection, type CollectionEntry } from 'astro:content'
 
 export async function posts() {
@@ -7,8 +8,12 @@ export async function posts() {
 }
 
 export function postInfo(post: CollectionEntry<'blog'>) {
-  const words = post.body?.match(/[\p{Script=Han}]|[a-zA-Z0-9_]+/gu)?.length ?? 0
+  const words = countWords(post.body ?? '')
   return {
+    slug: post.id,
+    timestamp: post.data.pubDate.getTime(),
+    relatedProjects: post.data.relatedProjects || [],
+    seriesOrder: post.data.seriesOrder,
     title: post.data.title,
     summary: post.data.summary,
     tags: post.data.tags,

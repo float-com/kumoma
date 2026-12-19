@@ -4,13 +4,12 @@ import BaseLayout from '../../layouts/BaseLayout.astro'
 import { projects, kinds, type Project } from '../../config/projects'
 import PlayableConsoleModal from '../../components/works/PlayableConsoleModal'
 import CredentialsCopy from '../../components/works/CredentialsCopy'
-import NodeStatus from '../../components/layout/NodeStatus.astro'
 import ImageLightbox from '../../components/layout/ImageLightbox.astro'
 import CodeLabel from '../../components/layout/CodeLabel.astro'
-import { site } from '../../config/site'
 import { posts, postInfo } from '../../lib/blog'
 import { forProject } from '../../lib/series'
-import PostList, { type Post } from '../../components/blog/PostList'
+import type { Post } from '../../components/blog/PostList'
+import JournalList from '../../components/blog/JournalList'
 export async function getStaticPaths() {
   const journal = await posts()
   return projects.map((p) => ({
@@ -37,14 +36,6 @@ const { p, related } = Astro.props
           {p.backend?.map((t) => <span class="chip sage foil">{t}</span>)}
         </div>
         <p>{p.summary}</p>
-        {
-          p.kind === 'rust' && (
-            <div class="node-stats">
-              <NodeStatus />
-              {site.node.cpu} / {site.node.memory}
-            </div>
-          )
-        }
         {p.demoCredentials && <CredentialsCopy credentials={p.demoCredentials} client:load />}
         <div class="actions">
           {p.play && <PlayableConsoleModal game={p} client:load />}
@@ -123,15 +114,7 @@ const { p, related } = Astro.props
       <h2>开发复盘</h2>
       <p>{p.review}</p>
     </div>
-    {
-      related.length > 0 && (
-        <section class="panel development-log">
-          <CodeLabel code="DEV // JOURNAL" />
-          <h2>相关开发手记 / 技术复盘</h2>
-          <PostList posts={related} />
-        </section>
-      )
-    }
+    <JournalList posts={related} project={p.slug} client:load />
   </article>
   <ImageLightbox />
 </BaseLayout>

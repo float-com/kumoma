@@ -1,33 +1,8 @@
 <script>
-  import { copyText } from '../../lib/feedback'
   import { onPage } from '../../lib/page'
+  import { enhanceCode } from '../../lib/codeBlocks'
   onPage((signal) => {
-    const diagrams = [...document.querySelectorAll<HTMLPreElement>('.prose pre[data-language="mermaid"]')]
-    if (diagrams.length) {
-      void import('../../lib/mermaid')
-        .then(({ mountDiagrams }) => mountDiagrams(diagrams, signal))
-        .catch(() => {
-          if (!signal.aborted)
-            diagrams.forEach((pre) => pre.setAttribute('aria-label', '图表未加载，显示 Mermaid 源码'))
-        })
-    }
-    document
-      .querySelectorAll<HTMLPreElement>('.prose pre:not([data-language="mermaid"])')
-      .forEach((pre) => {
-        if (pre.previousElementSibling?.classList.contains('code-tools')) return
-        const row = document.createElement('div')
-        row.className = 'code-tools'
-        const label = document.createElement('span')
-        label.textContent = pre.dataset.language || 'text'
-        const copy = document.createElement('button')
-        copy.type = 'button'
-        copy.textContent = '复制代码'
-        copy.addEventListener('click', () => {
-          const code = pre.querySelector('code') || pre
-          void copyText(code.textContent || '', '代码', code)
-        })
-        row.append(label, copy)
-        pre.before(row)
-      })
+    const root = document.querySelector('.prose:not(.online-markdown)')
+    if (root) enhanceCode(root, signal)
   })
 </script>

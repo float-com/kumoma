@@ -1,0 +1,15 @@
+---
+import { ArrowLeft } from 'lucide-react'
+import BaseLayout from '../../layouts/BaseLayout.astro'
+import { posts, postInfo } from '../../lib/blog'
+import OnlineReader from '../../components/blog/OnlineReader'
+import ReadingProgress from '../../components/blog/ReadingProgress.astro'
+import ImageLightbox from '../../components/layout/ImageLightbox.astro'
+---
+
+<BaseLayout title="在线阅读" description="云隙的技术随笔、独立游戏与开发手记。" noindex>
+  <ReadingProgress />
+  <a href="/blog/" class="back"><ArrowLeft size={16} />返回技术博客</a>
+  <div class="online-reader"><OnlineReader client:load posts={(await posts()).map(postInfo)} /></div>
+  <ImageLightbox />
+</BaseLayout>

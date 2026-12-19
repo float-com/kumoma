@@ -1,13 +1,10 @@
 ---
-import { ArrowUpRight, Coffee, Leaf, NotebookPen, Radio, Sun } from 'lucide-react'
+import { NotebookPen } from 'lucide-react'
 import BaseLayout from '../layouts/BaseLayout.astro'
 import ImageLightbox from '../components/layout/ImageLightbox.astro'
 import PageTitle from '../components/layout/PageTitle.astro'
-import { notes } from '../config/notes'
+import NoteFeed from '../components/journal/NoteFeed'
 import '../styles/journal.css'
-
-const tags = ['全部', ...new Set(notes.map((n) => n.tag))]
-const moodIcons = [Sun, Leaf, Radio, Coffee]
 ---
 
 <BaseLayout title="碎碎念" description="云隙的微动态时间流，记下游戏手感、Rust 与搭站日常里的小发现。">
@@ -15,102 +12,7 @@ const moodIcons = [Sun, Leaf, Radio, Coffee]
     <PageTitle title="碎碎念" code="LOG.01 // MICRO NOTES" jp="ひとりごと">
       <a class="more" href="/guestbook/"><NotebookPen size={16} /> 去写纸笺</a>
     </PageTitle>
-    <div class="section-head feed-bar">
-      <div class="filters" role="group" aria-label="动态标签">
-        {
-          tags.map((t, i) => (
-            <button type="button" class="cut" aria-pressed={i === 0 ? 'true' : 'false'} data-tag={t}>
-              {t}
-            </button>
-          ))
-        }
-      </div>
-      <span class="mono" aria-live="polite"><b class="note-count">{notes.length}</b> 条动态</span>
-    </div>
-    <ol class="note-feed">
-      {
-        notes.map((n, i) => {
-          const Mood = moodIcons[i % moodIcons.length]
-          const [year, month, day] = n.date.slice(0, 10).split('-')
-          return (
-            <li class="feed-entry" data-category={n.tag} id={n.id}>
-              <time datetime={n.date}>
-                <>
-                  <b>
-                    {month}.{day}
-                  </b>
-                  <span>
-                    {year}　{n.date.slice(11, 16)}
-                  </span>
-                </>
-              </time>
-              <article class="panel note-card">
-                <div>
-                  <header>
-                    <>
-                      <span class="chip foil">{n.tag}</span>
-                      <span class="note-mood">
-                        <Mood size={15} />
-                        {n.mood}
-                      </span>
-                    </>
-                  </header>
-                  <p>{n.content}</p>
-                  {n.link && (
-                    <a class="more" href={n.link}>
-                      {n.link.startsWith('/blog/')
-                        ? '读开发手记'
-                        : n.link.startsWith('/works/')
-                          ? '查看作品'
-                          : n.link.startsWith('/assets/')
-                            ? '查看素材'
-                            : '相关链接'}
-                      <ArrowUpRight size={15} />
-                    </a>
-                  )}
-                </div>
-                {n.image && (
-                  <figure data-zoom>
-                    <img
-                      src={n.image}
-                      alt={n.tag + ' · ' + month + ' 月 ' + day + ' 日随记配图'}
-                      width="320"
-                      height="190"
-                      loading={i === 0 ? 'eager' : 'lazy'}
-                    />
-                  </figure>
-                )}
-              </article>
-            </li>
-          )
-        })
-      }
-    </ol>
-    {!notes.length && <p class="empty">下一条随记还在酝酿。</p>}
+    <NoteFeed client:load />
   </div>
   <ImageLightbox />
 </BaseLayout>
-<script>
-  import { onPage } from '../lib/page'
-  onPage((signal) => {
-    const root = document.querySelector('.notes-wrap')
-    if (!root) return
-    const buttons = root.querySelectorAll<HTMLButtonElement>('[data-tag]')
-    const items = root.querySelectorAll<HTMLElement>('.feed-entry')
-    buttons.forEach((button) =>
-      button.addEventListener(
-        'click',
-        () => {
-          let total = 0
-          buttons.forEach((b) => b.setAttribute('aria-pressed', String(b === button)))
-          items.forEach((item) => {
-            item.hidden = button.dataset.tag !== '全部' && button.dataset.tag !== item.dataset.category
-            if (!item.hidden) total++
-          })
-          root.querySelector('.note-count')!.textContent = String(total)
-        },
-        { signal },
-      ),
-    )
-  })
-</script>

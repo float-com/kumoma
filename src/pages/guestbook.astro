@@ -19,14 +19,14 @@ const enabled = site.giscus.enabled
       <p>欢迎来到暖茶驿站。趁茶还热，给路过的风捎句话。</p>
       <div class="actions">
         <a href="#post" class="btn primary cut">写一张纸笺<ArrowDownRight size={16} /></a>
-        <span class="mono">{enabled ? 'Giscus 留言' : '本地预览'}</span>
+        <span class="mono">免登录纸笺</span>
       </div>
     </div>
   </section>
-  <PaperWall local={!enabled} client:load />
+  <PaperWall client:load />
   {
     enabled && (
-      <section class="panel guest-discussion" id="post">
+      <section class="panel guest-discussion" id="discussion">
         <GiscusBox title="留下你的纸笺" />
       </section>
     )

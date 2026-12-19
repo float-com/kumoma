@@ -29,9 +29,8 @@ export const site = {
     title: '云隙 · KUMOMA 技术博客',
     description: '来自云隙（KUMOMA）的独立游戏、Rust 与全栈开发手记。',
   },
-  // 留空时只展示静态待机状态。配置后在浏览器内请求，跨域时需服务端允许访问。
-  rustHealthCheckUrl: '',
-  node: { cpu: '2 核', memory: '4 GB', stack: ['Rust', 'Axum', 'Tokio'] },
+  healthCheckUrl: '/api/health',
+  node: { cpu: '2 核', memory: '4 GB', stack: ['Python', 'FastAPI', 'SQLite'] },
   now: {
     focus: '独立游戏原型迭代中',
     progress: 75,

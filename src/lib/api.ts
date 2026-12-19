@@ -1,0 +1,140 @@
+export const presets = { paper: '暖茶宣纸', night: '深夜灯火', hud: '机能简报', journal: '手账便签' }
+export type Preset = keyof typeof presets
+export type Health = {
+  status: string
+  uptimeSeconds: number
+  memoryMb: number | null
+  postCount: number
+  guestbookCount: number
+}
+export interface Article {
+  title: string
+  slug: string
+  category: string
+  summary: string
+  tags: string[]
+  content_md: string
+  style_preset: Preset
+  series: string | null
+  series_order: number | null
+  related_projects: string[]
+  cover: string | null
+  migrated_from: string | null
+  original_url: string | null
+  status: 'draft' | 'published'
+}
+export interface PublishedPost extends Article {
+  id: number
+  likes: number
+  created_at: string
+  updated_at: string
+  is_static: boolean
+}
+export type PostSummary = Omit<PublishedPost, 'is_static' | 'content_md'> & { word_count: number }
+export type EditorEntry = Pick<
+  PublishedPost,
+  'slug' | 'title' | 'status' | 'updated_at' | 'id' | 'style_preset'
+> & { has_source: boolean }
+export type OnlineNote = {
+  id: number
+  tag: string
+  mood: string
+  content: string
+  image: string | null
+  link: string | null
+  created_at: string
+}
+export type GuestMessage = { id: number; nickname: string; content: string; created_at: string }
+export type Reply = GuestMessage & { post_slug: string; title?: string }
+export type GuestPaper = GuestMessage & {
+  mood: string
+  is_pinned: boolean
+  paper_style: 'amber' | 'cream' | 'sage'
+}
+export type Media = {
+  id: number
+  url: string
+  filename: string
+  mime_type: string
+  size_bytes: number
+  created_at: string
+}
+
+export class ApiError extends Error {
+  readonly status: number
+  constructor(message: string, status: number) {
+    super(message)
+    this.status = status
+  }
+}
+
+export function errorText(error: unknown) {
+  return error instanceof ApiError ? error.message : '暂时无法连接云隙后端，请稍后重试。'
+}
+
+// 留言只还原服务端编码的三个字符，由 React 作为纯文本输出。
+export function plain(text: string) {
+  return text.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
+}
+type Options = {
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+  body?: object
+  token?: string
+  signal?: AbortSignal
+  timeout?: number
+}
+
+export async function api<T>(
+  path: string,
+  { method = 'GET', body, token, signal, timeout = 8000 }: Options = {},
+): Promise<T> {
+  const controller = new AbortController()
+  const abort = () => controller.abort()
+  if (signal?.aborted) abort()
+  signal?.addEventListener('abort', abort, { once: true })
+  const headers = new Headers({ Accept: 'application/json' })
+  if (token) {
+    if (!path.startsWith('/api/studio/') && path !== '/api/auth/me') throw new Error('工坊验证范围无效')
+    headers.set('Authorization', 'Bearer ' + token)
+  }
+  if (body && !(body instanceof FormData)) headers.set('Content-Type', 'application/json')
+  const timer = window.setTimeout(abort, timeout)
+  try {
+    const response = await fetch(path, {
+      headers,
+      method,
+      body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined,
+      cache: 'no-store',
+      redirect: 'error',
+      signal: controller.signal,
+    })
+    if (response.status === 204) return undefined as T
+    const data = response.headers.get('content-type')?.includes('application/json')
+      ? await response.json()
+      : null
+    if (!response.ok || data === null) {
+      if (response.status === 401 && token) document.dispatchEvent(new CustomEvent('kumoma:auth-expired'))
+      throw new ApiError(
+        typeof data?.detail === 'string'
+          ? data.detail
+          : response.status === 413
+            ? '请求过大，请缩小图片后重试。'
+            : '暂时无法连接云隙后端，请稍后重试。',
+        response.status,
+      )
+    }
+    return data as T
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', abort)
+  }
+}
+
+export async function upload(file: File, token: string) {
+  if (file.size > 8 * 1024 * 1024) throw new ApiError('单张图片不能超过 8 MB。', 413)
+  if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type))
+    throw new ApiError('请选择 PNG、JPEG、WebP 或 GIF 图片。', 415)
+  const body = new FormData()
+  body.append('file', file)
+  return api<Media>('/api/studio/upload', { token, method: 'POST', body, timeout: 60000 })
+}

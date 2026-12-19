@@ -3,7 +3,7 @@
   import { onPage } from '../../lib/page'
   onPage((signal) => {
     const bar = document.querySelector<HTMLElement>('#reading')
-    const article = document.querySelector<HTMLElement>('.article')
+    const article = document.querySelector<HTMLElement>('.online-reader, .article')
     if (!bar || !article) return
     const progress = () => {
       const distance = Math.max(1, scrollY + article.getBoundingClientRect().bottom - innerHeight)

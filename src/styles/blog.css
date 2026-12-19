@@ -462,3 +462,300 @@
     padding-bottom: 9px;
   }
 }
+
+/* 动态阅读与写作预览共用四种纸面。夜间预设与全站暗色使用相同的变量。 */
+[data-preset] {
+  min-width: 0;
+  color: var(--text-body);
+  background-color: var(--bg-surface);
+  overflow-wrap: anywhere;
+}
+[data-preset='paper'] {
+  background-image: radial-gradient(
+    ellipse 85% 320px at 5% 0%,
+    color-mix(in srgb, var(--accent-gold) 8%, transparent),
+    transparent
+  );
+}
+[data-preset='night'] {
+  background-image: radial-gradient(
+    ellipse 100% 540px at 90% 0%,
+    color-mix(in srgb, var(--accent-amber) 13%, transparent),
+    transparent
+  );
+  border-color: color-mix(in srgb, var(--accent-gold) 24%, var(--border-line));
+}
+[data-preset='hud'] {
+  --mesh: color-mix(in srgb, var(--accent-sage) 7%, transparent);
+  background-image:
+    linear-gradient(var(--mesh) 1px, transparent 1px),
+    linear-gradient(90deg, var(--mesh) 1px, transparent 1px);
+  background-size: 24px 24px;
+  border-top: 3px solid var(--accent-sage);
+  border-radius: 4px;
+}
+[data-preset='hud'] :is(h1, h2) {
+  font-family: var(--mono), var(--sans);
+  letter-spacing: 0.04em;
+}
+[data-preset='hud'] .prose h2::before {
+  content: '// ';
+  font-family: var(--mono);
+  color: var(--accent-sage);
+}
+[data-preset='journal'] {
+  background-image: repeating-linear-gradient(
+    transparent 0 33px,
+    color-mix(in srgb, var(--accent-gold) 15%, transparent) 33px 34px
+  );
+  border-inline-start: 5px double color-mix(in srgb, var(--accent-vermilion) 54%, var(--border-line));
+}
+[data-preset='journal'] .prose :is(h2, h3) {
+  width: fit-content;
+  background: linear-gradient(transparent 64%, color-mix(in srgb, var(--accent-gold) 22%, transparent) 64%);
+}
+.preset-label {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  margin-left: 10px;
+  border: 1px solid var(--rule);
+  color: var(--step);
+  background: var(--bg-canvas);
+  border-radius: 3px;
+  font: 500 10.5px/1.6 var(--sans);
+  padding: 1px 6px;
+  white-space: nowrap;
+}
+.preset-label[data-style='night'] {
+  color: var(--accent-gold);
+  background: var(--deep);
+}
+.preset-label[data-style='hud'] {
+  border-color: var(--accent-sage);
+  color: color-mix(in srgb, var(--accent-sage) 72%, var(--text-primary));
+}
+.preset-label[data-style='journal'] {
+  color: var(--tea);
+  background: var(--tint);
+}
+.post-list :is(.chip, strong),
+.toc a,
+.serial strong,
+.serial a,
+.tags .chip,
+.tag-filter button,
+.filters button {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.post-list .chip {
+  min-height: 26px;
+}
+.sync-info {
+  color: var(--step);
+  font: 500 13px/1.7 var(--sans);
+  margin: 12px 0;
+}
+.sync-info button {
+  color: var(--tea);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.online-reader .article-grid:not(:has(.toc)) {
+  grid-template-columns: minmax(0, 925px);
+  justify-content: center;
+}
+.online-reader .article-grid > * {
+  min-width: 0;
+}
+.reader-state {
+  max-width: 780px;
+  margin: 6vh auto;
+  padding: clamp(26px, 6vw, 68px);
+}
+.reader-state h1 {
+  font-size: clamp(25px, 3vw, 34px);
+  margin: 1em 0 0.6em;
+}
+.reader-state .actions {
+  margin-top: 24px;
+}
+.article-cover {
+  border-radius: 6px;
+  max-height: 410px;
+  width: 100%;
+  margin: 26px auto 0;
+  object-fit: contain;
+  background: var(--bg-subtle);
+}
+.lead-summary {
+  font: 600 16px/1.95 var(--serif);
+  color: var(--step);
+  margin: 22px 0 0;
+}
+.online-markdown pre {
+  background: var(--bg-subtle);
+  max-width: 100%;
+}
+.online-markdown pre code {
+  font-family: var(--mono);
+}
+.online-markdown img {
+  max-width: 100%;
+  height: auto;
+  max-height: 480px;
+  object-fit: contain;
+  margin-inline: auto;
+  border-radius: 6px;
+}
+.online-markdown table {
+  display: block;
+  overflow: auto;
+  max-width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92em;
+}
+.online-markdown :is(th, td) {
+  padding: 6px 12px;
+  border: 1px solid var(--rule);
+}
+.online-markdown th {
+  background: var(--bg-subtle);
+}
+.online-markdown hr {
+  border-color: var(--rule);
+  margin-block: 24px;
+}
+.online-markdown .hljs-comment {
+  color: var(--step);
+  font-style: italic;
+}
+.online-markdown :is(.hljs-string, .hljs-title, .hljs-attr, .hljs-number) {
+  color: var(--tea);
+}
+.online-markdown :is(.hljs-function, .hljs-type, .hljs-built_in, .hljs-literal, .hljs-attribute) {
+  color: color-mix(in srgb, var(--accent-sage) 72%, var(--text-primary));
+}
+.online-markdown :is(.hljs-keyword, .hljs-selector-tag, .hljs-tag, .hljs-name) {
+  color: color-mix(in srgb, var(--accent-vermilion) 72%, var(--text-primary));
+  font-weight: 700;
+}
+.conversation {
+  margin-top: 36px;
+  padding-top: 26px;
+  border-top: 1px dashed var(--rule);
+}
+.conversation h2,
+.like-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.conversation h2 {
+  font-size: clamp(18px, 2vw, 22px);
+}
+.conversation h2 small {
+  margin: 0;
+  font: 500 13px var(--mono);
+}
+.like-btn {
+  padding: 9px 14px;
+  font-size: 13px;
+  background: var(--deep);
+  color: var(--ivory);
+  border-bottom: 2px solid var(--accent-gold);
+}
+.like-btn:hover svg {
+  fill: var(--accent-gold);
+}
+.like-btn svg,
+.like-btn b {
+  color: var(--accent-gold);
+}
+.conversation form {
+  display: grid;
+  gap: 13px;
+  margin: 22px 0;
+}
+.conversation label,
+.studio label {
+  display: grid;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  min-width: 0;
+}
+.conversation :is(input, textarea),
+.studio :is(input:not([type='checkbox'], [type='file']), textarea, select) {
+  min-width: 0;
+  width: 100%;
+  padding: 11px 13px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  color: var(--text-primary);
+  font: 400 14px/1.55 var(--sans);
+}
+.conversation input {
+  max-width: 300px;
+}
+.conversation textarea,
+.studio textarea {
+  resize: vertical;
+}
+.conversation :is(input, textarea)::placeholder,
+.studio ::placeholder {
+  color: var(--step);
+  opacity: 0.88;
+}
+.conversation small,
+.conversation time {
+  color: var(--step);
+  font-size: 12px;
+}
+.conversation li {
+  padding-block: 16px;
+  border-top: 1px dashed var(--border-line);
+  overflow-wrap: anywhere;
+}
+.conversation time {
+  margin-left: 13px;
+}
+.conversation li p {
+  margin-top: 9px;
+  white-space: pre-wrap;
+}
+.conversation [role='alert'],
+.studio [role='alert'] {
+  color: var(--tea);
+  font-size: 14px;
+}
+@media (max-width: 940px) {
+  .online-reader .article-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 700px) {
+  .conversation .section-head {
+    row-gap: 8px;
+  }
+  .conversation .btn {
+    min-height: 38px;
+    font-size: 12px;
+  }
+  .post-list a {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .post-list .chip {
+    justify-self: start;
+  }
+  .online-markdown table {
+    font-size: 14px;
+  }
+  .article .serial .section-head {
+    gap: 8px;
+  }
+}

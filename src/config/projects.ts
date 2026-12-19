@@ -60,9 +60,9 @@ export const projects: Project[] = [
   {
     slug: 'rust-node',
     kind: 'rust',
-    name: '云隙节点',
-    subtitle: '2C4G Rust 服务',
-    summary: '为双核小服务器设计的轻量 API 节点。静态文件与服务分开部署，给请求处理留出更多空间。',
+    name: 'Rust 节点实验',
+    subtitle: '2C4G 架构练习',
+    summary: '用 Axum 练习小服务器部署的离线样例。云隙本站的文章、纸笺与健康探针由 Python FastAPI 提供。',
     cover: '/images/placeholders/node.svg',
     tags: ['Rust', 'Axum', 'Tokio'],
     screenshots: [
@@ -71,10 +71,7 @@ export const projects: Project[] = [
     highlights: [
       ['资源预算', '示例部署使用 2 vCPU 与 4 GB 内存。站点在本地构建，服务端只分发静态产物。'],
       ['访问路径', 'Caddy 或 Nginx 终结 HTTPS，/rust-api/ 转发到回环地址上的 Axum 应用。'],
-      [
-        '健康探测',
-        '页面只在配置地址后发起一次请求。显示的是访客浏览器测得的往返耗时，超时则回到待机提示。',
-      ],
+      ['健康探测', '练习中用本地健康请求测量往返耗时。本站首页实时展示的是 FastAPI 进程的数据。'],
     ],
     review:
       '早期设计把在线状态写死在模板里，静态页面很容易留下过时信息。改成按需探测后，配置容量、真实延迟和未知状态都能独立呈现。',
@@ -134,4 +131,3 @@ export const projects: Project[] = [
 
 export const flagship = projects.find((p) => p.kind === 'game')!
 export const fullstack = projects.find((p) => p.kind === 'fullstack')!
-export const rust = projects.find((p) => p.kind === 'rust')!
