@@ -1,0 +1,23 @@
+<script>
+  document.querySelectorAll<HTMLPreElement>('.prose pre').forEach((pre) => {
+    const row = document.createElement('div')
+    row.className = 'code-tools'
+    const label = document.createElement('span')
+    label.textContent = pre.dataset.language || 'text'
+    const copy = document.createElement('button')
+    copy.textContent = '复制代码'
+    copy.addEventListener('click', async () => {
+      const text = pre.querySelector('code')?.textContent || ''
+      try {
+        await navigator.clipboard.writeText(text)
+        copy.textContent = '已复制'
+      } catch {
+        window.getSelection()?.selectAllChildren(pre)
+        copy.textContent = '已选中，请手动复制'
+      }
+      setTimeout(() => (copy.textContent = '复制代码'), 1800)
+    })
+    row.append(label, copy)
+    pre.before(row)
+  })
+</script>

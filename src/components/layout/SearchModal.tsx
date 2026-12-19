@@ -1,0 +1,81 @@
+import { useEffect, useState } from 'react'
+import { ArrowUpRight, Search } from 'lucide-react'
+import Dialog from './Dialog'
+
+export type SearchItem = { title: string; type: string; keywords: string; href: string }
+
+export default function SearchModal({ entries }: { entries: SearchItem[] }) {
+  const [open, show] = useState(false)
+  const [query, setQuery] = useState('')
+  const [active, select] = useState(0)
+  const filtered = entries.filter((e) =>
+    `${e.title} ${e.type} ${e.keywords}`.toLowerCase().includes(query.toLowerCase().trim()),
+  )
+  const close = () => {
+    show(false)
+    setQuery('')
+    select(0)
+  }
+  useEffect(() => {
+    function keydown(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        if (!document.querySelector('dialog[open]')) show(true)
+      }
+    }
+    window.addEventListener('keydown', keydown)
+    return () => window.removeEventListener('keydown', keydown)
+  }, [])
+  useEffect(() => {
+    if (open) document.getElementById(`hit-${active}`)?.scrollIntoView({ block: 'nearest' })
+  }, [active, open])
+  return (
+    <>
+      <button
+        className="search-trigger icon-button"
+        aria-label="站内搜索 Ctrl K"
+        title="站内搜索 (Ctrl / ⌘ + K)"
+        onClick={() => show(true)}
+      >
+        <Search size={18} />
+        <kbd>Ctrl K</kbd>
+      </button>
+      {open && (
+        <Dialog title="站内搜索" close={close} variant="search-modal">
+          <div className="search-box">
+            <Search size={19} />
+            <input
+              data-initial
+              aria-label="搜索关键词"
+              value={query}
+              placeholder="搜索作品、素材、文章…"
+              onChange={(e) => {
+                setQuery(e.target.value)
+                select(0)
+              }}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || !filtered.length) return
+                if (e.key === 'Enter') location.assign(filtered[active].href)
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                  e.preventDefault()
+                  select((active + (e.key === 'ArrowDown' ? 1 : -1) + filtered.length) % filtered.length)
+                }
+              }}
+            />
+          </div>
+          <div className="hits">
+            {filtered.map((e, i) => (
+              <a key={e.href} href={e.href} id={`hit-${i}`} className={active === i ? 'selected' : ''}>
+                <span>{e.type}</span>
+                {e.title}
+                <ArrowUpRight size={16} />
+              </a>
+            ))}
+            {!filtered.length && <p className="empty">没有匹配项，试试「游戏」或「Rust」。</p>}
+          </div>
+          <p className="hint">↑ ↓ 选择　Enter 打开　Esc 关闭</p>
+        </Dialog>
+      )}
+    </>
+  )
+}

@@ -1,0 +1,18 @@
+---
+import { ArrowUpRight } from 'lucide-react'
+import { site } from '../../config/site'
+import { rust } from '../../config/projects'
+import CodeLabel from '../layout/CodeLabel.astro'
+import NodeStatus from '../layout/NodeStatus.astro'
+---
+
+<section class="panel node">
+  <CodeLabel code="SYS.01 // RUST NODE" />
+  <a class="corner-link" href={`/works/${rust.slug}/`} aria-label="查看 Rust 节点详情"
+    ><ArrowUpRight size={19} /></a
+  >
+  <img class="server-img" src="/images/placeholders/node.svg" alt="等距机柜插画" width="224" height="176" />
+  <h2>Rust 服务节点</h2>
+  <div class="node-stats"><NodeStatus /><span>{site.node.cpu} / {site.node.memory}</span></div>
+  <div class="node-stack">{site.node.stack.map((t) => <span class="foil">{t}</span>)}</div>
+</section>

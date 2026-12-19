@@ -1,0 +1,71 @@
+---
+import { site } from '../../config/site'
+import CodeLabel from '../layout/CodeLabel.astro'
+const { skills } = site
+function point(i: number, radius: number) {
+  const a = (i * 2 * Math.PI) / skills.length
+  return { x: 180 + radius * Math.sin(a), y: 150 - radius * Math.cos(a) }
+}
+function path(r?: number) {
+  return skills
+    .map((s, i) => {
+      const { x, y } = point(i, r ?? s.value)
+      return `${x},${y}`
+    })
+    .join(' ')
+}
+---
+
+<section class="panel rpg">
+  <CodeLabel code="RPG // SKILL MATRIX" jp="能力値" />
+  <h2>技能面板</h2>
+  <div class="radar-body">
+    <svg viewBox="0 0 360 300" aria-label="六维技能雷达图" role="img" fill="none">
+      {[100, 80, 60, 40, 20].map((r) => <polygon stroke="var(--border-line)" points={path(r)} />)}
+      {
+        skills.map((_, i) => (
+          <line x1="180" y1="150" x2={point(i, 100).x} y2={point(i, 100).y} stroke="var(--border-line)" />
+        ))
+      }
+      <polygon
+        points={path()}
+        fill="var(--accent-amber)"
+        fill-opacity=".24"
+        stroke="var(--accent-amber)"
+        stroke-width="2"></polygon>
+      {
+        skills.map((s, i) => (
+          <g>
+            <circle cx={point(i, s.value).x} cy={point(i, s.value).y} r="4" fill="var(--accent-amber)" />
+            <text
+              {...point(i, 132)}
+              text-anchor="middle"
+              dominant-baseline="middle"
+              fill="var(--text-body)"
+              font-size="14"
+            >
+              {s.name}
+            </text>
+          </g>
+        ))
+      }
+    </svg>
+    <div class="xp">
+      {
+        skills.map((s) => (
+          <div>
+            <div class="section-head">
+              <>
+                <b>{s.name}</b>
+                <span>{s.value} XP</span>
+              </>
+            </div>
+            <div class="progress-track">
+              <i style={`width:${s.value}%`} />
+            </div>
+          </div>
+        ))
+      }
+    </div>
+  </div>
+</section>

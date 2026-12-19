@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" fill="#613A26" font-family="monospace" font-weight="bold">
+  <title>茶笺手账 · 任务视图</title>
+  <defs>
+    <pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse"><path d="M25 0H0V25" stroke="#613A26" stroke-opacity=".17" fill="none"/></pattern>
+    <path id="star" d="M0-26Q0 0 21 0Q0 0 0 26Q0 0-21 0Q0 0 0-26Z"/>
+  </defs>
+  <rect width="800" height="500" fill="#EAB96B"/>
+  <rect width="800" height="500" fill="url(#grid)"/>
+  <path d="M30 68V30H68M732 30H770V68M30 432V470H68M732 470H770V432" stroke="#613A26" stroke-width="3" fill="none"/>
+  <path d="M89 82H735V434H89Z" opacity=".32"/>
+  <rect x="77" y="68" width="646" height="352" rx="14" fill="#FFFAEA" stroke="#512F1E" stroke-width="6"/>
+  <path d="M80 128H720M256 128V418" fill="none" stroke="#B88A53" stroke-width="3"/>
+  <circle cx="112" cy="98" r="8" fill="#B8432E"/><circle cx="137" cy="98" r="8" fill="#E39E46"/><circle cx="162" cy="98" r="8" fill="#457862"/>
+  <text x="308" y="107" font-size="26">TEA JOURNAL</text>
+  <rect x="99" y="161" width="136" height="37" rx="6" fill="#FFDC96"/>
+  <path d="M115 181H212M115 232H198M115 281H210M115 336H180" stroke="#704425" stroke-width="10"/>
+  <g transform="translate(294 167)"><rect height="34" width="34" rx="6" fill="#457862"/><path d="M8 16L15 23L27 9" fill="none" stroke="#fffdf8" stroke-width="4"/><text font-size="23" x="53" y="25">New scenery</text><rect x="301" y="9" width="67" height="17" rx="7" fill="#D4652A"/></g>
+  <g transform="translate(294 230)"><rect height="34" width="34" rx="6" fill="#457862"/><path d="M8 16L15 23L27 9" fill="none" stroke="#fffdf8" stroke-width="4"/><text font-size="23" x="53" y="25">Collect 12 nuts</text><rect x="301" y="9" width="67" height="17" rx="7" fill="#E39E46"/></g>
+  <g transform="translate(294 293)"><rect height="34" width="34" rx="6" fill="#E5D5B8"/><text font-size="23" x="53" y="25">Spring physics</text><rect x="301" y="9" width="67" height="17" rx="7" fill="#D4652A"/></g>
+  <g transform="translate(294 356)"><rect height="34" width="34" rx="6" fill="#E5D5B8"/><text font-size="23" x="53" y="25">Ship the demo</text><rect x="301" y="9" width="67" height="17" rx="7" fill="#E39E46"/></g>
+</svg>

@@ -1,0 +1,39 @@
+{
+  "name": "hu-atelier",
+  "type": "module",
+  "private": true,
+  "version": "2.0.0",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check": "astro check",
+    "verify": "node scripts/verify-dist.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "astro": "astro",
+    "migrate": "node scripts/migrate-csdn.mjs"
+  },
+  "dependencies": {
+    "@astrojs/check": "0.9.12",
+    "@astrojs/react": "4.4.2",
+    "@astrojs/rss": "4.0.14",
+    "@astrojs/sitemap": "3.6.0",
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "@fontsource-variable/noto-serif-sc": "5.3.2",
+    "@fontsource/barlow-condensed": "5.3.1",
+    "@tailwindcss/vite": "4.1.18",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "astro": "5.18.2",
+    "framer-motion": "12.43.0",
+    "lucide-react": "1.94.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remark-parse": "11.0.0",
+    "tailwindcss": "4.1.18",
+    "typescript": "5.9.3",
+    "unified": "11.0.5",
+    "vite": "6.4.3",
+    "yaml": "2.9.1"
+  }
+}

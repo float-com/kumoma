@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" fill="#613A26" font-family="monospace" font-weight="bold">
+  <title>Markdown 归档</title>
+  <defs>
+    <pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse"><path d="M25 0H0V25" stroke="#613A26" stroke-opacity=".17" fill="none"/></pattern>
+    <path id="star" d="M0-26Q0 0 21 0Q0 0 0 26Q0 0-21 0Q0 0 0-26Z"/>
+  </defs>
+  <rect width="800" height="500" fill="#F5E4C3"/>
+  <rect width="800" height="500" fill="url(#grid)"/>
+  <path d="M30 68V30H68M732 30H770V68M30 432V470H68M732 470H770V432" stroke="#613A26" stroke-width="3" fill="none"/>
+  <g stroke="#563A23" stroke-width="7">
+    <path d="M101 89H267L320 142V380H101Z" fill="#FFF8E2"/>
+    <path d="M265 89L320 143H265Z" fill="#FDCB6D"/>
+    <path d="M139 263H277M139 298H265M139 333H203"/>
+    <path d="M462 380V153H554L581 182H695V380Z" fill="#C8772E"/>
+    <path d="M486 203H668V320H486Z" fill="#FFF8E2"/>
+    <path d="M462 380L434 237H676L695 380Z" fill="#FFC562"/>
+    <path d="M347 218H404M385 198L407 218 385 238" stroke="#B8432E" stroke-width="12" fill="none"/>
+  </g>
+  <text x="132" y="220" font-size="64">.md</text>
+  <text x="486" y="325" font-size="55">BLOG</text>
+  <use href="#star" x="608" y="97"/><use href="#star" x="386" y="364" fill="#D4652A"/>
+</svg>

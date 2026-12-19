@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" fill="#613A26" font-family="monospace" font-weight="bold">
+  <title>2C4G 资源分流图</title>
+  <defs>
+    <pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse"><path d="M25 0H0V25" stroke="#613A26" stroke-opacity=".17" fill="none"/></pattern>
+    <path id="star" d="M0-26Q0 0 21 0Q0 0 0 26Q0 0-21 0Q0 0 0-26Z"/>
+  </defs>
+  <rect width="800" height="500" fill="#F5E4C3"/>
+  <rect width="800" height="500" fill="url(#grid)"/>
+  <path d="M30 68V30H68M732 30H770V68M30 432V470H68M732 470H770V432" stroke="#613A26" stroke-width="3" fill="none"/>
+  <g stroke="#D4652A" stroke-width="5" fill="none">
+    <path d="M283 250H396V142H482M396 248V359H482"/><path d="M457 121L482 142 457 163M457 338L482 359 457 380"/>
+  </g>
+  <rect x="58" y="186" width="228" height="128" fill="#473830" rx="8"/>
+  <text x="172" y="239" font-size="28" text-anchor="middle" fill="#FFFDF8">HTTPS :443</text>
+  <text x="172" y="279" font-size="21" text-anchor="middle" fill="#FFCD7F">NGINX / CADDY</text>
+  <rect x="503" y="80" width="235" height="126" fill="#FFFDF8" stroke="#CC864B" stroke-width="3" rx="8"/>
+  <rect x="503" y="296" width="235" height="126" fill="#FFFDF8" stroke="#457862" stroke-width="3" rx="8"/>
+  <text x="620" y="133" font-size="25" text-anchor="middle">/dist</text>
+  <text x="620" y="172" font-size="19" text-anchor="middle">HTML + CSS + JS</text>
+  <text x="620" y="350" font-size="25" text-anchor="middle">/rust-api/</text>
+  <text x="620" y="388" font-size="19" text-anchor="middle">127.0.0.1:8080</text>
+</svg>

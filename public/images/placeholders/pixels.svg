@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" fill="#613A26" font-family="monospace" font-weight="bold">
+  <title>背包 · 像素道具</title>
+  <defs>
+    <pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse"><path d="M25 0H0V25" stroke="#613A26" stroke-opacity=".17" fill="none"/></pattern>
+    <path id="star" d="M0-26Q0 0 21 0Q0 0 0 26Q0 0-21 0Q0 0 0-26Z"/>
+  </defs>
+  <rect width="800" height="500" fill="#E6A64E"/>
+  <rect width="800" height="500" fill="url(#grid)"/>
+  <path d="M30 68V30H68M732 30H770V68M30 432V470H68M732 470H770V432" stroke="#613A26" stroke-width="3" fill="none"/>
+  <g stroke="#754420" stroke-width="6" fill="#FFF0C9">
+  <rect x="201" y="50" width="188" height="188" rx="16"/>
+  <rect x="415" y="50" width="188" height="188" rx="16"/>
+  <rect x="201" y="259" width="188" height="188" rx="16"/>
+  <rect x="415" y="259" width="188" height="188" rx="16"/>
+  </g>
+  <g transform="translate(223 73) scale(9)">
+    <path d="M6 4V2H9V3H10V1H14V4H12V5H14V7H16V12H14V14H11V16H5V14H2V12H0V7H2V5H5V4Z"/>
+    <path d="M3 6H6V5H10V7H8V9H10V13H6V14H4V12H2V8H3Z M11 6H13V8H14V11H12V13H11V9H10V8H11Z" fill="#D4652A"/>
+    <path d="M3 7H6V9H4V11H3ZM6 6H8V7H6Z" fill="#FFCE64"/>
+    <path d="M10 2H13V3H12V4H10Z" fill="#65915B"/>
+  </g>
+  <g transform="translate(434 77) scale(9)">
+    <path d="M2 12V7H4V5H6V3H9V2H13V1H16V7H15V10H14V12H11V14H4V16H1V14H2V13H3V12Z"/>
+    <path d="M4 10V7H6V5H9V4H13V3H14V7H13V10H11V12H6V10H8V8H10V6H9V7H7V9H5V10Z" fill="#86A052"/>
+  </g>
+  <g transform="translate(223 285) scale(9)">
+    <path d="M0 5H13V6H16V11H13V12H11V14H2V12H0ZM13 8V10H15V8Z" fill-rule="evenodd"/>
+    <path d="M1 7H12V11H10V13H3V11H1Z" fill="#E39E46"/><path d="M1 6H11V7H1ZM3 8H5V11H3Z" fill="#fffdf8"/>
+    <path d="M2 0H4V2H5V4H3V2H2ZM7 0H9V2H10V4H8V2H7Z" fill="#D4652A"/>
+  </g>
+  <g transform="translate(437 286) scale(9)">
+    <path d="M0 2H16V14H0Z"/><path d="M1 3H15V13H1Z" fill="#FFCC7B"/>
+    <path d="M1 4H3V6H5V8H11V6H13V4H15V6H14V7H12V9H4V7H2V6H1Z"/>
+    <path d="M6 7H10V11H6Z" fill="#B8432E"/>
+  </g>
+  <use href="#star" x="128" y="174" fill="#FFF0C9"/><use href="#star" x="668" y="311"/>
+</svg>

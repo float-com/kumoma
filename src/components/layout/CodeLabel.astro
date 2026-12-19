@@ -1,0 +1,17 @@
+---
+interface Props {
+  code: string
+  jp?: string
+}
+const { code, jp } = Astro.props
+const [number, label] = code.split(' // ')
+---
+
+<div class="code-label"><b>{number}</b><span>//</span>{label}</div>
+{
+  jp && (
+    <span class="jp" aria-hidden="true" lang="ja">
+      {jp}
+    </span>
+  )
+}

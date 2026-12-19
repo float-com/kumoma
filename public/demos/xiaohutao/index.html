@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>小胡桃 · 秋日拾果记</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='19' r='12' fill='%23d4652a' stroke='%23473830' stroke-width='2'/%3E%3Cpath d='M16 7Q18 0 28 2Q25 9 16 7Z' fill='%23457862'/%3E%3Cpath d='M16 7L13 16L18 22L16 30' stroke='%23473830' stroke-width='2' fill='none'/%3E%3C/svg%3E"
+    />
+    <style>
+      :root {
+        --wood: #2b201b;
+        --paper: #fffdf8;
+        --gold: #e39e46;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        background: var(--wood);
+        font-family: system-ui, sans-serif;
+      }
+      main {
+        width: min(100%, 177.778dvh);
+        position: relative;
+      }
+      canvas {
+        width: 100%;
+        display: block;
+        touch-action: none;
+        outline: none;
+        cursor: ew-resize;
+      }
+      button {
+        position: absolute;
+        top: 4%;
+        right: 2.5%;
+        border: 1px solid var(--gold);
+        background: var(--wood);
+        color: var(--paper);
+        font: 700 clamp(10px, 2.1vw, 18px) system-ui;
+        padding: 0.48em 0.9em;
+        border-radius: 6px;
+        cursor: pointer;
+      }
+      output {
+        position: absolute;
+        clip-path: inset(50%);
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <canvas
+        width="960"
+        height="540"
+        tabindex="0"
+        aria-label="秋日拾果记，拖动或用左右方向键移动，接住 12 颗胡桃。空格暂停，R 重来。"
+      ></canvas>
+      <output aria-live="polite"></output>
+      <button type="button">暂停</button>
+    </main>
+    <script>
+      // 静态山景只绘制一次。用固定的逻辑分辨率处理按键、触摸和碰撞。
+      const canvas = document.querySelector('canvas'),
+        button = document.querySelector('button')
+      const output = document.querySelector('output'),
+        ctx = canvas.getContext('2d')
+      const landscape = document.createElement('canvas')
+      landscape.width = 960
+      landscape.height = 540
+      let c = landscape.getContext('2d')
+      const ink = '#452817',
+        paper = '#fff7dd',
+        gold = '#ffca53',
+        orange = '#d4652a'
+      const tau = Math.PI * 2
+      const rect = (x, y, w, h, color) => {
+        c.fillStyle = color
+        c.fillRect(x, y, w, h)
+      }
+      function oval(x, y, w, h, color, border = 0) {
+        c.beginPath()
+        c.ellipse(x, y, w, h, 0, 0, tau)
+        c.fillStyle = color
+        c.fill()
+        if (border) {
+          c.strokeStyle = ink
+          c.lineWidth = border
+          c.stroke()
+        }
+      }
+      function poly(color, ...points) {
+        c.beginPath()
+        for (let i = 0; i < points.length; i += 2) c.lineTo(points[i], points[i + 1])
+        c.closePath()
+        c.fillStyle = color
+        c.fill()
+      }
+      function label(s, x, y, size, color = paper) {
+        c.fillStyle = color
+        c.font = 'bold ' + size + 'px "Microsoft YaHei", sans-serif'
+        c.textAlign = 'center'
+        c.fillText(s, x, y)
+      }
+      let seed = 45
+      function random() {
+        seed = (seed * 16807) % 2147483647
+        return seed / 2147483647
+      }
+      const sky = c.createLinearGradient(0, 0, 0, 450)
+      sky.addColorStop(0, '#f8c578')
+      sky.addColorStop(0.68, '#fff0b5')
+      sky.addColorStop(1, '#e7ae61')
+      rect(0, 0, 960, 540, sky)
+      oval(592, 156, 80, 80, '#fff9d2')
+      for (let i = 0; i < 20; i++) {
+        const x = random() * 960,
+          y = 70 + random() * 200
+        oval(x, y, 35 + random() * 114, 2 + random() * 4, '#fff8ce')
+      }
+      for (let j = 0; j < 3; j++) {
+        const color = ['#e4a666', '#ce874c', '#96603c'][j]
+        for (let x = -70; x < 1100; x += 100) {
+          const y = 170 + 68 * j + 60 * random()
+          poly(color, x - 212, 415, x, y, x + 212, 415)
+          poly('#ffe1a6', x - 14, y + 19, x, y, x + 30, y + 32, x + 2, y + 20, x - 6, y + 27)
+        }
+      }
+      for (let i = 0; i < 140; i++) {
+        const x = random() * 980,
+          y = 315 + Math.cos(x / 75) * 18 + random() * 80
+        oval(
+          x,
+          y,
+          10 + random() * 20,
+          18 + random() * 19,
+          ['#b45c23', '#e28c27', '#fcba36', '#805028'][i % 4],
+        )
+      }
+      rect(0, 390, 960, 70, '#c8a46a')
+      for (let i = 0; i < 66; i++)
+        rect(random() * 960, 392 + random() * 55, 10 + random() * 56, 2, '#ffe09b')
+      // 林边的茶铺、屋瓦和两盏灯笼
+      rect(716, 284, 210, 150, '#8b4823')
+      for (let i = 0; i < 8; i++) rect(726 + i * 25, 310, 18, 84, '#ffd778')
+      rect(716, 347, 210, 6, ink)
+      for (let i = 0; i < 2; i++) {
+        const y = 272 - i * 68,
+          w = 158 - 39 * i
+        rect(821 - w * 0.51, y - 60, w, 67, '#b65b26')
+        poly(ink, 821 - w, y + 10, 821, y - 69, 821 + w, y + 10, 821 + w - 14, y + 23, 821 - w + 14, y + 23)
+        poly(
+          '#663522',
+          821 - w,
+          y + 3,
+          821,
+          y - 77,
+          821 + w,
+          y + 3,
+          821 + w - 28,
+          y + 8,
+          821,
+          y - 49,
+          821 - w + 28,
+          y + 8,
+        )
+        rect(821 - w + 15, y + 10, 2 * w - 30, 5, '#ec993d')
+      }
+      for (const x of [702, 937]) {
+        rect(x - 2, 292, 4, 76, ink)
+        oval(x, 333, 15, 24, '#a6441e')
+        oval(x, 333, 13, 19, gold)
+        rect(x - 13, 331, 26, 3, orange)
+      }
+      rect(56, 38, 36, 383, '#864421')
+      poly('#6c381b', 50, 437, 35, 60, 52, 0, 78, 219, 138, 112, 210, 95, 133, 136, 83, 284, 90, 429)
+      for (let i = 0; i < 270; i++) {
+        const x = random() * 1000,
+          y = random() * 150 - x * 0.38
+        oval(
+          i % 4 ? x : 990 - x * 0.49,
+          y + 12,
+          18 + random() * 32,
+          12 + random() * 22,
+          ['#9f481a', '#bd5820', '#db7020', '#eb9129', '#ffbe40'][i % 5],
+        )
+      }
+      for (let i = 0; i < 12; i++) {
+        rect(i * 90 - 9, 398, 13, 82, '#834725')
+        rect(i * 90 - 13, 398, 21, 7, ink)
+      }
+      rect(0, 413, 960, 13, ink)
+      rect(0, 414, 960, 4, '#d48137')
+      rect(0, 465, 960, 75, '#985028')
+      for (let i = 0; i < 26; i++)
+        poly('#c77a39', i * 42, 465, i * 42 + 40, 465, i * 45 + 6, 522, i * 45 - 38, 522)
+      rect(0, 468, 960, 5, '#f9b45d')
+      rect(0, 522, 960, 6, ink)
+      c = ctx
+      function squirrel(x, y, squash) {
+        c.save()
+        c.translate(x, y)
+        oval(0, 2, 58, 9, '#67371c88')
+        c.scale(1 + squash, 1 - squash)
+        oval(-41, -39, 28, 34, '#b65322', 4)
+        oval(-38, -45, 19, 21, '#ffb444')
+        oval(-37, -41, 13, 14, '#b65322')
+        oval(-15, -5, 13, 6, ink)
+        oval(15, -5, 13, 6, ink)
+        oval(0, -28, 27, 25, '#b35c28', 4)
+        for (const s of [-1, 1]) {
+          oval(s * 22, -70, 11, 15, ink)
+          oval(s * 22, -70, 7, 11, '#ffbf61')
+        }
+        oval(0, -52, 34, 28, '#e88931', 4)
+        oval(0, -44, 29, 18, paper)
+        for (const s of [-1, 1]) {
+          oval(s * 14, -53, 5, 7, ink)
+          oval(s * 14 - 1, -56, 2, 2, paper)
+        }
+        oval(0, -44, 4, 3, ink)
+        rect(-24, -31, 48, 7, '#b8432e')
+        poly(ink, -37, -27, 37, -27, 29, -3, -29, -3)
+        poly('#d48b3b', -33, -24, 33, -24, 26, -7, -26, -7)
+        for (let i = -22; i <= 22; i += 11) rect(i, -22, 4, 14, '#894821')
+        rect(-38, -30, 76, 7, gold)
+        c.restore()
+      }
+      function walnut(x, y, a) {
+        c.save()
+        c.translate(x, y)
+        c.rotate(a)
+        oval(0, 0, 15, 17, ink)
+        oval(0, 0, 12, 14, '#de8133')
+        oval(-4, -2, 5, 10, '#ffca61')
+        poly(ink, 2, -15, -3, -5, 2, 5, 0, 15, 5, 5, 1, -4)
+        oval(6, -16, 7, 4, '#6c7d39')
+        c.restore()
+      }
+      const keys = new Set()
+      let x,
+        target,
+        score,
+        paused,
+        fruits,
+        sparks,
+        timer,
+        bounce,
+        t,
+        last = performance.now()
+      function reset() {
+        x = 480
+        target = x
+        score = 0
+        paused = false
+        fruits = []
+        sparks = []
+        timer = 0
+        bounce = 0
+        t = 0
+        keys.clear()
+        output.textContent = '0 / 12'
+        button.textContent = '暂停'
+      }
+      function toggle() {
+        if (score === 12) return reset()
+        paused = !paused
+        button.textContent = paused ? '继续' : '暂停'
+        keys.clear()
+      }
+      reset()
+      button.onclick = () => {
+        toggle()
+        canvas.focus()
+      }
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Escape' && parent !== window) parent.postMessage('close-xiaohutao', location.origin)
+        if (!['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD', 'Space', 'KeyR'].includes(e.code)) return
+        e.preventDefault()
+        if (!e.repeat && e.code === 'Space') toggle()
+        if (!e.repeat && e.code === 'KeyR') reset()
+        keys.add(e.code)
+      })
+      window.addEventListener('keyup', (e) => keys.delete(e.code))
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden && !paused && score < 12) toggle()
+      })
+      window.addEventListener('blur', () => keys.clear())
+      function steer(e) {
+        const box = canvas.getBoundingClientRect()
+        target = ((e.clientX - box.left) * 960) / box.width
+      }
+      canvas.onpointerdown = (e) => {
+        canvas.setPointerCapture(e.pointerId)
+        if (paused || score === 12) return toggle()
+        steer(e)
+      }
+      canvas.onpointermove = (e) => {
+        if (canvas.hasPointerCapture(e.pointerId)) steer(e)
+      }
+      function update(dt) {
+        t += dt
+        timer -= dt
+        bounce = Math.max(0, bounce - dt)
+        const direction =
+          Number(keys.has('ArrowRight') || keys.has('KeyD')) -
+          Number(keys.has('ArrowLeft') || keys.has('KeyA'))
+        if (direction) target = x + direction * dt * 545
+        x = Math.max(
+          55,
+          Math.min(905, x + Math.sign(target - x) * Math.min(Math.abs(target - x), dt * 850)),
+        )
+        if (timer <= 0) {
+          fruits.push({
+            x: t < 1 ? 480 : 65 + random() * 830,
+            y: 26,
+            speed: 186 + random() * 48 + score * 4,
+          })
+          timer = 0.97
+        }
+        for (const f of fruits) {
+          f.y += dt * f.speed
+          if (f.y >= 443 && f.y < 482 && Math.abs(x - f.x) < 51) {
+            score++
+            bounce = 0.18
+            output.textContent = score + ' / 12'
+            f.y = 600
+            for (let i = 0; i < 12; i++)
+              sparks.push({ x: x, y: 449, dx: random() * 340 - 170, dy: -120 - random() * 190, life: 0.5 })
+            if (score === 12) {
+              button.textContent = '重玩'
+              break
+            }
+          }
+        }
+        fruits = fruits.filter((f) => f.y < 557)
+        for (const p of sparks) {
+          p.x += dt * p.dx
+          p.y += dt * p.dy
+          p.dy += dt * 550
+          p.life -= dt
+        }
+        sparks = sparks.filter((p) => p.life > 0)
+      }
+      function frame(now) {
+        const dt = Math.min(0.04, (now - last) / 1000)
+        last = now
+        if (!paused && score < 12) update(dt)
+        c.drawImage(landscape, 0, 0)
+        for (let i = 0; i < 22; i++) {
+          const y = (i * 127 + 35 * t) % 540
+          oval(
+            (i * 251 + Math.sin(t + i) * 60 + 18 * t) % 960,
+            y,
+            4 + 3 * Math.cos(i + t),
+            3,
+            i % 2 ? gold : orange,
+          )
+        }
+        squirrel(x, 488, bounce * 0.8 + Math.sin(4 * t) * 0.016)
+        fruits.forEach((f) => walnut(f.x, f.y, t * 2))
+        sparks.forEach((p) => oval(p.x, p.y, 9 * p.life, 9 * p.life, gold))
+        rect(22, 20, 195, 54, ink)
+        walnut(47, 46, 0.15)
+        label(score + ' / 12', 97, 54, 22)
+        rect(143, 42, 61, 9, '#96603c')
+        rect(143, 42, (61 * score) / 12, 9, gold)
+        if (paused || score === 12) {
+          rect(0, 0, 960, 540, '#33201791')
+          rect(232, 183, 496, 165, ink)
+          rect(237, 188, 486, 155, paper)
+          label(paused ? '先歇一会儿' : '装满一篮秋天！', 480, 257, 42, ink)
+          label(paused ? '点击画面或按空格继续' : '12 / 12   ·   点击画面再玩一次', 480, 306, 24, orange)
+        }
+        requestAnimationFrame(frame)
+      }
+      requestAnimationFrame(frame)
+    </script>
+  </body>
+</html>

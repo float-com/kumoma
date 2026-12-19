@@ -1,0 +1,120 @@
+---
+import { ArrowLeft, ArrowUpRight, Download } from 'lucide-react'
+import BaseLayout from '../../layouts/BaseLayout.astro'
+import { projects, kinds, type Project } from '../../config/projects'
+import PlayableConsoleModal from '../../components/works/PlayableConsoleModal'
+import CredentialsCopy from '../../components/works/CredentialsCopy'
+import NodeStatus from '../../components/layout/NodeStatus.astro'
+import ImageLightbox from '../../components/layout/ImageLightbox.astro'
+import CodeLabel from '../../components/layout/CodeLabel.astro'
+import { site } from '../../config/site'
+export function getStaticPaths() {
+  return projects.map((p) => ({ params: { slug: p.slug }, props: { p } }))
+}
+interface Props {
+  p: Project
+}
+const { p } = Astro.props
+---
+
+<BaseLayout title={p.name} description={p.summary} image={p.cover}>
+  <a href="/works/" class="back"><ArrowLeft size={16} />返回作品集</a>
+  <article class="detail">
+    <header class="panel detail-head">
+      <div>
+        <CodeLabel code={`WORK // ${kinds[p.kind]}`} />
+        <h1>{p.name}</h1>
+        <div class="stack-tags">
+          {[...p.tags, ...(p.frontend || [])].map((t) => <span class="chip foil">{t}</span>)}
+          {p.backend?.map((t) => <span class="chip sage foil">{t}</span>)}
+        </div>
+        <p>{p.summary}</p>
+        {
+          p.kind === 'rust' && (
+            <div class="node-stats">
+              <NodeStatus />
+              {site.node.cpu} / {site.node.memory}
+            </div>
+          )
+        }
+        {p.demoCredentials && <CredentialsCopy credentials={p.demoCredentials} client:load />}
+        <div class="actions">
+          {p.play && <PlayableConsoleModal game={p} client:load />}
+          {
+            p.download && (
+              <a
+                class="btn outline"
+                href={p.download}
+                download={p.download.endsWith('.html') ? p.name + '.html' : true}
+              >
+                <Download size={16} />
+                下载
+              </a>
+            )
+          }
+          {
+            p.url && (
+              <a class="btn primary cut" href={p.url}>
+                访问项目
+                <ArrowUpRight size={16} />
+              </a>
+            )
+          }
+        </div>
+      </div>
+      <img class="cover" src={p.cover} alt={p.subtitle} />
+    </header>
+    <div class="panel detail-body">
+      <h2>技术亮点</h2>
+      <dl>
+        {
+          p.highlights.map(([key, value]) => (
+            <div>
+              <>
+                <dt>{key}</dt>
+                <dd>{value}</dd>
+              </>
+            </div>
+          ))
+        }
+      </dl>
+      {
+        p.controls && (
+          <>
+            <>
+              <h2>操作说明</h2>
+              <table>
+                <tbody>
+                  {p.controls.map(([key, value]) => (
+                    <tr>
+                      <th>
+                        <kbd>{key}</kbd>
+                      </th>
+                      <td>{value}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          </>
+        )
+      }
+      <h2>画面预览</h2>
+      <div class="screens" data-zoom>
+        {
+          p.screenshots.map((s) => (
+            <figure>
+              <>
+                <img src={s.src} alt={s.alt} loading="lazy" />
+                <figcaption>{s.alt}</figcaption>
+              </>
+            </figure>
+          ))
+        }
+      </div>
+      <h2>开发复盘</h2>
+      <p>{p.review}</p>
+    </div>
+  </article>
+  <ImageLightbox />
+</BaseLayout>

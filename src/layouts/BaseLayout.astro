@@ -1,0 +1,48 @@
+---
+import '../styles/global.css'
+import '../styles/home.css'
+import '../styles/library.css'
+import '../styles/blog.css'
+import TopBar from '../components/layout/TopBar.astro'
+import AmbientParticles from '../components/layout/AmbientParticles.astro'
+import Footer from '../components/layout/Footer.astro'
+import { site, character } from '../config/site'
+
+interface Props {
+  title?: string
+  description?: string
+  image?: string
+}
+const { title, description = site.bio, image = character } = Astro.props
+const fullTitle = title ? `${title} · ${site.name}` : `${site.name} · ${site.brand}`
+---
+
+<!doctype html>
+<html lang="zh-CN" id="top">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script is:inline>
+      try {
+        const root = document.documentElement
+        root.dataset.theme = localStorage.getItem('hu-theme') || 'light'
+        root.dataset.particles = localStorage.getItem('hu-particles') || 'on'
+      } catch {}
+    </script>
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={new URL(image, Astro.site)} />
+    <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />
+    <link rel="icon" type="image/svg+xml" href="/images/placeholders/seal.svg" />
+    <link rel="alternate" type="application/rss+xml" title={site.rss.title} href="/rss.xml" />
+  </head>
+  <body>
+    <a href="#main" class="skip">跳到正文</a>
+    <TopBar />
+    <AmbientParticles />
+    <main class="wrap" id="main"><slot /></main>
+    <Footer />
+  </body>
+</html>

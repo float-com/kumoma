@@ -1,0 +1,14 @@
+---
+import CodeLabel from './CodeLabel.astro'
+interface Props {
+  title: string
+  code: string
+  jp: string
+}
+const { title, code, jp } = Astro.props
+---
+
+<div class="page-title">
+  <div><CodeLabel code={code} /><h1>{title}<span aria-hidden="true" lang="ja">{jp}</span></h1></div>
+  <slot />
+</div>

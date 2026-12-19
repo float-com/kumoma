@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" fill="#FBCA87" font-family="monospace" font-weight="bold">
+  <title>茶色对话界面</title>
+  <defs>
+    <pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse"><path d="M25 0H0V25" stroke="#FBCA87" stroke-opacity=".17" fill="none"/></pattern>
+    <path id="star" d="M0-26Q0 0 21 0Q0 0 0 26Q0 0-21 0Q0 0 0-26Z"/>
+  </defs>
+  <rect width="800" height="500" fill="#A76536"/>
+  <rect width="800" height="500" fill="url(#grid)"/>
+  <path d="M30 68V30H68M732 30H770V68M30 432V470H68M732 470H770V432" stroke="#FBCA87" stroke-width="3" fill="none"/>
+  <path d="M90 169L120 139H711V344L683 372H90Z" fill="#2B201B" opacity=".32"/>
+  <path d="M82 161L112 131H703V336L675 364H82Z" fill="#FFF9E8" stroke="#603925" stroke-width="7"/>
+  <path d="M118 110L138 90H344V155L324 175H118Z" fill="#B8432E"/>
+  <text x="157" y="145" fill="#FFF9E8" font-size="39">HU.TAO</text>
+  <path d="M132 224H638M132 263H570M132 302H420" stroke="#BF9766" stroke-width="12"/>
+  <path d="M611 300L643 322L611 344M643 300L675 322L643 344" fill="#D4652A"/>
+  <path d="M434 107H680" stroke="#FFCE7B" stroke-width="8" stroke-dasharray="2 8"/>
+  <use href="#star" x="688" y="91" fill="#FFEAAA"/><use href="#star" x="128" y="409" fill="#FFCA76"/>
+</svg>

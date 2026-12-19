@@ -1,0 +1,14 @@
+---
+import { Rss } from 'lucide-react'
+import BaseLayout from '../../layouts/BaseLayout.astro'
+import PageTitle from '../../components/layout/PageTitle.astro'
+import BlogFilter from '../../components/blog/BlogFilter'
+import { posts, postInfo } from '../../lib/blog'
+---
+
+<BaseLayout title="技术博客">
+  <PageTitle title="技术博客" code="LIB.03 // JOURNAL" jp="技術手帳">
+    <a class="btn outline" href="/rss.xml"><Rss size={16} />RSS 订阅</a>
+  </PageTitle>
+  <BlogFilter client:load posts={(await posts()).map(postInfo)} />
+</BaseLayout>

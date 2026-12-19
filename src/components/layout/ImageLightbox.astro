@@ -1,0 +1,30 @@
+<dialog class="modal photo-modal" id="photo-modal" aria-label="放大图片">
+  <form method="dialog">
+    <button class="icon-button" aria-label="关闭图片">×</button>
+    <p></p>
+  </form>
+</dialog>
+<script>
+  const dialog = document.querySelector<HTMLDialogElement>('#photo-modal')!
+  const preview = new Image()
+  preview.className = 'light-image'
+  document.querySelectorAll<HTMLImageElement>('[data-zoom] img').forEach((img) => {
+    const button = document.createElement('button')
+    button.className = 'zoom-button'
+    button.ariaLabel = '放大图片 ' + img.alt
+    const link = img.closest('a')
+    if (link) return
+    img.replaceWith(button)
+    button.append(img)
+    button.addEventListener('click', () => {
+      preview.src = img.currentSrc || img.src
+      preview.alt = img.alt
+      dialog.querySelector('p')!.before(preview)
+      dialog.querySelector('p')!.textContent = img.alt
+      dialog.showModal()
+    })
+  })
+  dialog.addEventListener('click', (e) => {
+    if (e.target === dialog) dialog.close()
+  })
+</script>

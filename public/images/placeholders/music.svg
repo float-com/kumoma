@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" fill="#FFCE7C" font-family="monospace" font-weight="bold">
+  <title>木漏れ日 · 八音盒</title>
+  <defs>
+    <pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse"><path d="M25 0H0V25" stroke="#FFCE7C" stroke-opacity=".17" fill="none"/></pattern>
+    <path id="star" d="M0-26Q0 0 21 0Q0 0 0 26Q0 0-21 0Q0 0 0-26Z"/>
+  </defs>
+  <rect width="800" height="500" fill="#775032"/>
+  <rect width="800" height="500" fill="url(#grid)"/>
+  <path d="M30 68V30H68M732 30H770V68M30 432V470H68M732 470H770V432" stroke="#FFCE7C" stroke-width="3" fill="none"/>
+  <g transform="translate(400 250)">
+    <circle r="209" stroke="#F1BB63" stroke-dasharray="2 8" stroke-width="10" fill="none"/>
+    <circle r="182" fill="#30241D" stroke="#FFDB93" stroke-width="6"/>
+    <circle r="85" fill="none" stroke="#AF8049" stroke-width="2" opacity=".45"/>
+    <circle r="95" fill="none" stroke="#AF8049" stroke-width="2" opacity=".45"/>
+    <circle r="105" fill="none" stroke="#AF8049" stroke-width="2" opacity=".45"/>
+    <circle r="115" fill="none" stroke="#AF8049" stroke-width="2" opacity=".45"/>
+    <circle r="125" fill="none" stroke="#AF8049" stroke-width="2" opacity=".45"/>
+    <circle r="135" fill="none" stroke="#AF8049" stroke-width="2" opacity=".45"/>
+    <circle r="145" fill="none" stroke="#AF8049" stroke-width="2" opacity=".45"/>
+    <circle r="155" fill="none" stroke="#AF8049" stroke-width="2" opacity=".45"/>
+    <circle r="165" fill="none" stroke="#AF8049" stroke-width="2" opacity=".45"/>
+    <path d="M0 0L-150 -96A180 180 0 0 1 -77 -161ZM0 0L150 96A180 180 0 0 1 77 161Z" fill="#F3C67F" opacity=".17"/>
+    <circle r="71" fill="#DC792D" stroke="#FFC66C" stroke-width="4"/>
+    <circle r="13" fill="#382519" stroke="#FFC66C" stroke-width="7"/>
+  </g>
+  <g fill="#FFD08B"><rect x="52" y="213.5" width="6" height="73" rx="3"/><rect x="63" y="201.5" width="6" height="97" rx="3"/><rect x="74" y="235" width="6" height="30" rx="3"/><rect x="85" y="187" width="6" height="126" rx="3"/><rect x="96" y="240.5" width="6" height="19" rx="3"/><rect x="107" y="191.5" width="6" height="117" rx="3"/><rect x="118" y="226.5" width="6" height="47" rx="3"/><rect x="129" y="212" width="6" height="76" rx="3"/><rect x="140" y="203" width="6" height="94" rx="3"/><rect x="151" y="234" width="6" height="32" rx="3"/><rect x="162" y="187" width="6" height="126" rx="3"/><rect x="173" y="240.5" width="6" height="19" rx="3"/><rect x="184" y="190.5" width="6" height="119" rx="3"/><rect x="195" y="227.5" width="6" height="45" rx="3"/><rect x="604" y="210.5" width="6" height="79" rx="3"/><rect x="615" y="204.5" width="6" height="91" rx="3"/><rect x="626" y="233" width="6" height="34" rx="3"/><rect x="637" y="187.5" width="6" height="125" rx="3"/><rect x="648" y="241" width="6" height="18" rx="3"/><rect x="659" y="190" width="6" height="120" rx="3"/><rect x="670" y="229" width="6" height="42" rx="3"/><rect x="681" y="209.5" width="6" height="81" rx="3"/><rect x="692" y="205.5" width="6" height="89" rx="3"/><rect x="703" y="232" width="6" height="36" rx="3"/><rect x="714" y="188" width="6" height="124" rx="3"/><rect x="725" y="241" width="6" height="18" rx="3"/><rect x="736" y="189" width="6" height="122" rx="3"/><rect x="747" y="230" width="6" height="40" rx="3"/></g>
+  <use href="#star" x="633" y="119"/><use href="#star" x="190" y="377"/>
+  <path d="M618 186V100L698 85V168" fill="none" stroke="#FFCA65" stroke-width="12"/>
+  <ellipse cx="602" cy="186" rx="22" ry="15"/><ellipse cx="682" cy="168" rx="22" ry="15"/>
+</svg>

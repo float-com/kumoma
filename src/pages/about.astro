@@ -1,0 +1,66 @@
+---
+import { ArrowUpRight } from 'lucide-react'
+import { site } from '../config/site'
+import BaseLayout from '../layouts/BaseLayout.astro'
+import RpgRadarCard from '../components/bento/RpgRadarCard.astro'
+import PageTitle from '../components/layout/PageTitle.astro'
+import CodeLabel from '../components/layout/CodeLabel.astro'
+---
+
+<BaseLayout title="关于">
+  <PageTitle title="关于我" code="ID.01 // CREATOR" jp="工房日誌" />
+  <div class="about-grid">
+    <section class="panel bio">
+      <div class="flex items-center gap-4">
+        <img class="portrait" width="72" height="72" src={site.avatar} alt="看板娘" />
+        <div>
+          <h2>{site.nickname}</h2><a class="more" href={site.links.github}
+            >GitHub<ArrowUpRight size={15} /></a>
+        </div>
+      </div>
+      <p>{site.bio}</p>
+      {
+        site.timeline.map(([year, name, text]) => (
+          <div class="timeline">
+            <>
+              <span>{year}</span>
+              <div>
+                <>
+                  <strong>{name}</strong>
+                  <p>{text}</p>
+                </>
+              </div>
+            </>
+          </div>
+        ))
+      }
+    </section>
+    <RpgRadarCard />
+    <section class="panel">
+      <CodeLabel code="SYS.03 // BUILT WITH" />
+      <h2>工坊技术栈</h2>
+      <p>
+        Astro 负责静态页面和文章构建。交互部分使用 React 与 TypeScript，配合 Tailwind CSS、Lucide 和 Framer
+        Motion。
+      </p>
+      <a class="more" href={site.links.repository}>浏览源代码<ArrowUpRight size={16} /></a>
+    </section>
+    <section class="panel">
+      <CodeLabel code="LINK // FRIENDS" />
+      <h2>友链墙</h2>
+      <div class="friends">
+        {
+          site.friends.map((f) => (
+            <a class="foil" href={f.url}>
+              <strong>
+                {f.name}
+                <ArrowUpRight size={17} />
+              </strong>
+              {f.description}
+            </a>
+          ))
+        }
+      </div>
+    </section>
+  </div>
+</BaseLayout>

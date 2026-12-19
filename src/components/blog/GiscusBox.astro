@@ -1,0 +1,40 @@
+---
+import { site } from '../../config/site'
+const { giscus } = site
+---
+
+{
+  giscus.enabled && giscus.repoId && giscus.categoryId && (
+    <section class="comments">
+      <h2>评论</h2>
+      <div class="giscus" data-setup={JSON.stringify(giscus)} />
+    </section>
+  )
+}
+<script>
+  const target = document.querySelector<HTMLElement>('.giscus')
+  if (target?.dataset.setup) {
+    const { repo, repoId, category, categoryId } = JSON.parse(target.dataset.setup)
+    const theme = () => (document.documentElement.dataset.theme === 'dark' ? 'dark_dimmed' : 'light')
+    const script = document.createElement('script')
+    Object.assign(script.dataset, {
+      repo,
+      repoId,
+      category,
+      categoryId,
+      mapping: 'pathname',
+      reactionsEnabled: '1',
+      lang: 'zh-CN',
+      theme: theme(),
+    })
+    script.src = 'https://giscus.app/client.js'
+    script.crossOrigin = 'anonymous'
+    script.async = true
+    target.append(script)
+    new MutationObserver(() => {
+      target
+        .querySelector('iframe')
+        ?.contentWindow?.postMessage({ giscus: { setConfig: { theme: theme() } } }, 'https://giscus.app')
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+  }
+</script>

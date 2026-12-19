@@ -1,0 +1,20 @@
+---
+import { render } from 'astro:content'
+import { posts, postInfo } from '../../lib/blog'
+import BlogLayout from '../../layouts/BlogLayout.astro'
+
+export async function getStaticPaths() {
+  const articles = await posts()
+  const infos = articles.map(postInfo)
+  return articles.map((post, i) => ({
+    params: { slug: post.id },
+    props: { post, previous: infos[i + 1], next: infos[i - 1] },
+  }))
+}
+const { post, previous, next } = Astro.props
+const { Content, headings } = await render(post)
+---
+
+<BlogLayout post={post} headings={headings} previous={previous} next={next}>
+  <Content />
+</BlogLayout>

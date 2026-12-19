@@ -1,0 +1,12 @@
+---
+import { site } from '../../config/site'
+import { Rss, ArrowUp } from 'lucide-react'
+---
+
+<footer class="wrap footer">
+  <img src="/images/placeholders/seal.svg" width="33" height="33" alt="胡桃印章" />
+  <span>© {new Date().getFullYear()} {site.name}</span>
+  <a class="ml-auto" href={site.links.repository}>GitHub</a>
+  <a href="/rss.xml"><Rss size={14} /> RSS</a>
+  <a href="#top" aria-label="回到顶部"><ArrowUp size={18} /></a>
+</footer>

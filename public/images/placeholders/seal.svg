@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="#B8432E">
+  <title>胡桃</title>
+  <path fill-rule="evenodd" d="M4 1L43 2Q47 2 46 7L47 42Q47 47 42 46L5 47Q1 47 2 43L1 5Q1 1 4 1ZM6 5L5 43 43 42 42 5Z"/>
+  <g fill="none" stroke="#B8432E" stroke-width="2.7" stroke-linecap="square" stroke-linejoin="round">
+    <path d="M8 14H14M11 9V21M8 36V21H14V35H8M16 39Q18 35 18 28V9H23V38L21 37M18 18H22M18 28H22"/>
+    <path d="M26 16H31M28.5 9V39M28.5 18L26 30M29 20L31 26M34 9V27Q34 34 32 38M32 13L34 18M32 29L34 25M38 9V37Q38 39 40 38M40 13L38 19M38 25L40 29"/>
+  </g>
+  <path d="M2 6h3v6H2zM13 3h7v3h-7zM41 34h4v5h-4zM26 41h4v5h-4z"/>
+</svg>

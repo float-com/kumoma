@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.astro/
+.env*
+CODEX_PROMPT.md
+.DS_Store
+*.log
+.playwright-cli/
+test-results/
+playwright-report/

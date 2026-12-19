@@ -1,0 +1,47 @@
+<div class="particles" aria-hidden="true">
+  {
+    Array.from({ length: 10 }, (_, i) => (
+      <svg
+        viewBox="0 0 28 28"
+        style={`left:${(i * 37 + 4) % 97}%;animation-delay:-${i * 6.73}s;animation-duration:${19 + i * 1.7}s;width:${9 + (i % 4) * 3}px`}
+      >
+        <path fill="currentColor" d="M13 19 1 13Q1 6 12 3L14 9 16 3Q26 3 27 13L15 19 20 27H18Z" />
+      </svg>
+    ))
+  }
+</div>
+<style>
+  .particles {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 6;
+    color: var(--accent-gold);
+  }
+  svg {
+    position: absolute;
+    top: -24px;
+    animation: drift linear infinite;
+    opacity: 0.48;
+  }
+  @keyframes drift {
+    35% {
+      transform: translate(-24px, 38vh) rotate(135deg);
+    }
+    72% {
+      transform: translate(32px, 76vh) rotate(232deg);
+    }
+    100% {
+      transform: translate(0, 110vh) rotate(360deg);
+    }
+  }
+  :global([data-particles='off']) .particles {
+    display: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .particles {
+      display: none;
+    }
+  }
+</style>

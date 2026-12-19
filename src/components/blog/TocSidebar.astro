@@ -1,0 +1,32 @@
+---
+import type { MarkdownHeading } from 'astro'
+import { List } from 'lucide-react'
+interface Props {
+  headings: MarkdownHeading[]
+}
+const headings = Astro.props.headings.filter((h) => h.depth === 2 || h.depth === 3)
+---
+
+<aside class="panel toc">
+  <h2><List size={18} />文章目录</h2>
+  {
+    headings.map((h) => (
+      <a class:list={{ sub: h.depth === 3 }} href={`#${h.slug}`}>
+        {h.text}
+      </a>
+    ))
+  }
+</aside>
+<script>
+  const links = document.querySelectorAll<HTMLAnchorElement>('.toc a')
+  function update() {
+    let current = links[0]
+    for (const link of links) {
+      const h = document.getElementById(decodeURIComponent(link.hash.slice(1)))
+      if (h && h.getBoundingClientRect().top < 185) current = link
+    }
+    links.forEach((el) => el.classList.toggle('active', el === current))
+  }
+  update()
+  window.addEventListener('scroll', update, { passive: true })
+</script>

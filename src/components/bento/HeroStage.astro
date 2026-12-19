@@ -1,0 +1,60 @@
+---
+import { ArrowUpRight, BookOpen, Boxes, CodeXml, Gamepad2, Layers3 } from 'lucide-react'
+import { site, character } from '../../config/site'
+import AvgDialogueBox from './AvgDialogueBox'
+import CodeLabel from '../layout/CodeLabel.astro'
+const icons = [Gamepad2, Boxes, CodeXml]
+---
+
+<section class="panel hero">
+  <div class="stage" aria-hidden="true">
+    <img class="scenery" src={site.stage} alt="" fetchpriority="high" />
+    <img class="character" src={character} alt="" width="1024" height="1280" fetchpriority="high" />
+  </div>
+  <div class="hero-copy">
+    <CodeLabel code="ACT.01 // ATELIER PROFILE" jp="アトリエ通信" />
+    <h1>
+      你好，我是<em>{site.nickname}</em><img
+        src="/images/placeholders/seal.svg"
+        width="35"
+        height="35"
+        alt="胡桃印章"
+      />
+    </h1>
+    <p class="slogan">{site.slogan}</p>
+    <div class="tags">
+      {
+        site.tags.map((t, i) => {
+          const Icon = icons[i % icons.length]
+          return (
+            <span class="chip foil">
+              <Icon size={15} />
+              {t}
+            </span>
+          )
+        })
+      }
+    </div>
+    <p class="intro">{site.bio}</p>
+    <div class="actions">
+      <a href="/works/" class="btn primary cut"><Layers3 size={17} />进入作品库<ArrowUpRight size={16} /></a
+      >
+      <a href="/blog/" class="btn outline"><BookOpen size={17} />阅读博客</a>
+    </div>
+  </div>
+  <AvgDialogueBox client:load />
+</section>
+<script>
+  const stage = document.querySelector<HTMLElement>('.hero')!
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+  stage.addEventListener('pointermove', (e) => {
+    if (reduced.matches || e.pointerType !== 'mouse') return
+    const rect = stage.getBoundingClientRect()
+    stage.style.setProperty('--px', `${(e.clientX - rect.x - rect.width / 2) * 0.012}px`)
+    stage.style.setProperty('--py', `${(e.clientY - rect.y - rect.height / 2) * 0.013}px`)
+  })
+  stage.addEventListener('pointerleave', () => {
+    stage.style.removeProperty('--px')
+    stage.style.removeProperty('--py')
+  })
+</script>

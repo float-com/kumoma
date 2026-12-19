@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 224 176" fill="none">
+<title>胡桃节点 · 等距机柜</title>
+<defs>
+  <pattern id="grid" width="40" height="20" patternUnits="userSpaceOnUse"><path d="M0 0L40 20M40 0L0 20" stroke="#C8904F" stroke-width=".7" opacity=".5"/></pattern>
+  <g id="layer" stroke="#773E1D" stroke-width="2" stroke-linejoin="round">
+    <path d="M50 35L121 2 178 29 107 63Z" fill="#FFE3A5"/>
+    <path d="M50 35L107 63V88L50 60Z" fill="#EB8F3A"/>
+    <path d="M107 63L178 29V54L107 88Z" fill="#A55425"/>
+    <path d="M57 44L102 66V80L57 58Z" fill="#4E3325"/>
+    <path d="M63 52L75 58" stroke="#E39E46" stroke-width="3"/>
+    <path d="M89 65L92 66M95 68L98 69" stroke="#D9EFA5" stroke-width="4"/>
+    <path d="M119 66L144 54M119 70L144 58M119 74L144 62M162 45V55M166 43V53M170 41V51" stroke="#F5B253" stroke-width="1.6"/>
+    <path d="M52 38L105 64" stroke="#FFF4DB"/>
+  </g>
+</defs>
+<path d="M0 105L110 50 224 108 101 175Z" fill="url(#grid)"/>
+<path d="M34 110L125 72 195 111 117 156Z" fill="#C78638" opacity=".27"/>
+<path d="M20 98L75 125 26 150M204 130L181 119 202 109M192 30L210 39 197 46" stroke="#C88435" stroke-width="2"/>
+<g fill="#E39E46"><circle cx="20" cy="98" r="4"/><circle cx="26" cy="150" r="4"/><circle cx="204" cy="130" r="4"/></g>
+<use href="#layer" y="57"/><use href="#layer" y="31"/><use href="#layer" y="5"/>
+<path d="M65 40L121 14 161 34 106 60Z" fill="#F3A64A" stroke="#9D511C" stroke-width="1.5"/>
+<g transform="matrix(1 .49 -1 .49 112 37)" fill="#643319" stroke="#643319"><circle r="14" fill="none" stroke-width="3" stroke-dasharray="4 2"/><circle r="11" fill="#FFF5CB" stroke-width="2"/><path d="M-6 -6H2Q10 -6 5 1L8 6H4L0 1H-2V6H-6ZM-2 -3V-1H2V-3Z" fill-rule="evenodd"/></g>
+<path d="M24 52H44M34 42V62M186 74H200M193 67V81M68 14H78M73 9V19" stroke="#E39E46" stroke-width="2"/>
+</svg>

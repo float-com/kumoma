@@ -1,0 +1,31 @@
+---
+import { site } from '../../config/site'
+---
+
+<span class="status cut" data-status data-health={site.rustHealthCheckUrl} title="未配置实时检测">
+  <i></i><span>STANDBY</span>
+</span>
+<script>
+  const indicators = document.querySelectorAll<HTMLElement>('[data-status]')
+  const url = indicators[0]?.dataset.health
+  async function check(url: string) {
+    const start = performance.now()
+    const controller = new AbortController()
+    const timeout = window.setTimeout(() => controller.abort(), 4000)
+    try {
+      const res = await fetch(url, { cache: 'no-store', signal: controller.signal })
+      if (!res.ok) throw Error()
+      const ms = Math.round(performance.now() - start)
+      indicators.forEach((el) => {
+        el.classList.add('online')
+        el.title = 'Rust 节点在线'
+        el.querySelector('span')!.textContent = `ONLINE · ${ms} ms`
+      })
+    } catch {
+      indicators.forEach((el) => (el.title = '暂时无法连接，展示静态配置'))
+    } finally {
+      clearTimeout(timeout)
+    }
+  }
+  if (url) void check(url)
+</script>

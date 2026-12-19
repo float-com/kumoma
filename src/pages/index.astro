@@ -1,0 +1,87 @@
+---
+import { ArrowUpRight, Rss, TvMinimalPlay, FileText, GitBranch } from 'lucide-react'
+import BaseLayout from '../layouts/BaseLayout.astro'
+import HeroStage from '../components/bento/HeroStage.astro'
+import RustNodeCard from '../components/bento/RustNodeCard.astro'
+import SupplyCard from '../components/bento/SupplyCard.astro'
+import CartridgeCard from '../components/bento/CartridgeCard.astro'
+import CredentialsCopy, { CopyValue } from '../components/works/CredentialsCopy'
+import CodeLabel from '../components/layout/CodeLabel.astro'
+import PostList from '../components/blog/PostList'
+import { fullstack } from '../config/projects'
+import { assets } from '../config/assets'
+import { site } from '../config/site'
+import { posts, postInfo } from '../lib/blog'
+const list = (await posts()).slice(0, 3).map(postInfo)
+const portals = [
+  { name: 'GitHub', url: site.links.github, icon: GitBranch },
+  { name: '哔哩哔哩', url: site.links.bilibili, icon: TvMinimalPlay },
+  { name: 'CSDN 归档', url: site.links.csdn, icon: FileText },
+  { name: 'RSS 订阅', url: '/rss.xml', icon: Rss },
+]
+---
+
+<BaseLayout>
+  <div class="bento grid grid-cols-12">
+    <HeroStage />
+    <div class="side-stack">
+      <RustNodeCard />
+      <SupplyCard />
+    </div>
+    <CartridgeCard />
+    <section class="panel third">
+      <CodeLabel code="SYS.02 // FULLSTACK" />
+      <a href={`/works/${fullstack.slug}/`} class="corner-link" aria-label="查看全栈项目"
+        ><ArrowUpRight size={19} /></a
+      >
+      <h2>{fullstack.name}<small>前后端分离</small></h2>
+      <div class="stack-tags">
+        <span class="chip foil">{fullstack.frontend?.join(' + ')}</span>
+        <span class="chip sage foil">{fullstack.backend?.join(' + ')}</span>
+      </div>
+      {
+        fullstack.demoCredentials && (
+          <CredentialsCopy client:visible credentials={fullstack.demoCredentials} />
+        )
+      }
+    </section>
+    <section class="panel third vault">
+      <CodeLabel code="ACT.04 // ASSETS" />
+      <div class="section-head">
+        <h2>素材画廊</h2><a class="more" href="/assets/">进入素材库<ArrowUpRight size={16} /></a>
+      </div>
+      <div class="thumbs">
+        {
+          assets.slice(0, 4).map((a) => (
+            <a href={`/assets/#${a.id}`} title={a.name}>
+              <img src={a.image} loading="lazy" alt={a.name} />
+            </a>
+          ))
+        }
+      </div>
+    </section>
+    <section class="panel third portal">
+      <CodeLabel code="LINK // PORTAL" jp="リンク" />
+      <h2>传送门</h2>
+      <div class="destinations">
+        {
+          portals.map(({ name, url, icon: Icon }) => (
+            <a href={url}>
+              <Icon size={17} />
+              {name}
+              <ArrowUpRight size={14} />
+            </a>
+          ))
+        }
+      </div>
+      <CopyValue client:visible email label="邮箱" text={site.links.email} />
+    </section>
+    <section class="panel archive">
+      <CodeLabel code="ACT.05 // JOURNAL" />
+      <div class="section-head">
+        <h2>博客档案柜</h2><a class="more" href="/blog/">全部文章<ArrowUpRight size={16} /></a>
+      </div>
+      <PostList posts={list} />
+    </section>
+  </div>
+</BaseLayout>

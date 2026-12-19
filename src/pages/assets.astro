@@ -1,0 +1,10 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro'
+import PageTitle from '../components/layout/PageTitle.astro'
+import AssetGallery from '../components/assets/AssetGallery'
+---
+
+<BaseLayout title="素材库">
+  <PageTitle title="素材库" code="LIB.02 // ASSETS" jp="素材倉庫" />
+  <AssetGallery client:load />
+</BaseLayout>
