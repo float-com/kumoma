@@ -54,6 +54,7 @@ import { site } from '../../config/site'
       position: fixed;
       inset: 0;
       overflow: hidden;
+      contain: strict;
       display: block;
       /* 日间采用深古铜焙茶墨色，在暖宣纸底上呈现清晰的雕版铜线星图轮廓。 */
       color: color-mix(in srgb, var(--deep) 58%, var(--copper));
@@ -79,6 +80,8 @@ import { site } from '../../config/site'
       width: clamp(340px, 28vw, 610px);
       opacity: 0.34;
       stroke-width: 1.15;
+      will-change: transform;
+      transform: translate3d(0, 0, 0);
       animation: orbit 45s linear infinite;
     }
     :global([data-theme='dark']) .star-field svg {
@@ -96,8 +99,11 @@ import { site } from '../../config/site'
       animation-direction: reverse !important;
     }
     @keyframes orbit {
+      from {
+        transform: translate3d(0, 0, 0) rotate(0deg);
+      }
       to {
-        transform: rotate(360deg);
+        transform: translate3d(0, 0, 0) rotate(360deg);
       }
     }
     .act-code {

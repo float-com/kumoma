@@ -53,7 +53,7 @@ const current = Astro.url.pathname.split('/')[1]
     </nav>
     <div class="top-tools">
       <NodeStatus />
-      <SearchModal client:load entries={entries} transition:persist="search" />
+      <SearchModal client:idle entries={entries} transition:persist="search" />
       <Preferences client:load transition:persist="preferences" />
       <button
         class="icon-button nav-toggle"
