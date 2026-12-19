@@ -26,7 +26,7 @@
 | **主强调色** `--accent-amber` | `#D4652A`（琥珀枫叶橙） | `#E8874A`（暖灯笼橙） | 主按钮、选中边框、高亮扫光 |
 | **和风印章色** `--accent-vermilion` | `#B8432E`（暖朱砂/红叶赤） | `#D15B44`（暖赤茶） | 二次元和风落款印章、重要角标（偏砖红，绝非粉色） |
 | **辅助暖金** `--accent-gold` | `#E39E46`（蜜糖暖金） | `#ECB35E`（金杏黄） | 吧唧反光、星级评分、XP 进度条 |
-| **机能状态绿** `--accent-sage` | `#457862`（青瓷苔绿） | `#5FA687`（柔玉绿） | 2C4G Rust 在线绿灯、`ONLINE` 状态 |
+| **机能状态绿** `--accent-sage` | `#457862`（青瓷苔绿） | `#5FA687`（柔玉绿） | 2C4G FastAPI 在线绿灯、`ONLINE` 状态 |
 | **结构边框** `--border-line` | `#DFD1BD`（1px 暖砂线） | `#3B2F27`（暗木框线） | 卡片框与分隔线 |
 
 ### 1.2 「更二次元 × 机能质感」的 6 大核心视觉细节
@@ -46,12 +46,14 @@
    - 在右侧 Bento 栏设立「当前补给站」卡片：展示正在打的游戏进度条、在追番剧星级、循环 BGM、以及当前开发重心（如 `独立游戏原型迭代中`）。
 6. **克制的二次元环境氛围（默认柔和、支持一键关闭）**：
    - **暖光微尘 / 银杏秋叶飘落层**：极低密度（8~12 片）缓慢飘落的暖金色微光/落叶粒子（严禁粉色樱花！遵守 `prefers-reduced-motion` 并可在顶栏一键关闭）。
-   - **云隙留声机胶囊**：右下角或顶栏自带迷你音频控件，支持配置一段个人轻音乐 BGM（默认静音），同时可选开启极轻柔的 Web Audio API 清脆木质/风铃 UI 按键音效（默认关闭，点击切换）。
+   - **云隙留声机胶囊**常驻右下角，点击唱片可折叠。播放器在首次交互后将音乐从静音淡入至 45% 音量，耗时约 800 毫秒。暖金唱片和实时频谱指示播放状态，斜切开关控制音乐，铃铛独立控制按键音效（默认关闭）。跨页保留播放进度，手动关闭音乐后本次会话内保持关闭。
 
 ### 1.3 机能 HUD 质感（方向 1 精髓保留）
 
+- 主容器最大宽度 1380px，长文单独控制阅读宽度。1480px 起，在两侧添加章节标尺、竖排坐标、慢速星轨与轻雾光束。
+
 - **斜切几何（Chamfered Edges）**：主按钮、状态贴标、版本角标采用 `6px~8px` 斜切角（`clip-path: polygon(...)`）。
-- **准星与坐标刻度**：卡片四角点缀 4px 的 `+` 十字瞄准线，卡片左上角保留等宽字体终端编码（`SYS.01 // RUST_NODE`）。
+- **准星与坐标刻度**：卡片四角点缀 4px 的 `+` 十字瞄准线，卡片左上角保留等宽字体终端编码（`SYS.01 // API NODE`）。
 - **干脆微交互**：Hover 时卡片边框过渡为琥珀橙并轻微上浮 `2px`，面板切换流畅不拖沓。
 
 ---
@@ -73,13 +75,13 @@
 ```text
 +-------------------------------------------+---------------------------------------+
 | [ACT.01 // KUMOMA PROFILE]               | [SYS.01 // RUST NODE · 2C4G]          |
-|  [朱砂印章] 你好，我是 [你的昵称]          | ● ONLINE / STANDBY · Rust 服务面板    |
-|  标签：[游戏Demo] [Rust] [全栈]            | 核心技术：Rust / Axum / ...           |
+|  [朱砂印章] 你好，我是 [你的昵称]          | ● ONLINE / OFFLINE · FastAPI 探针    |
+|  标签：[游戏Demo] [Rust] [全栈]            | 核心技术：Python / FastAPI / SQLite           |
 |  简介：个人游戏与开发手记...                 +---------------------------------------+
 |  ┌──────────────────────────────────┐     | [ACT.02 // 补给站 & RPG 状态]          |
 |  │ 💬 台词气泡：欢迎来到云隙... ↻│     | 🎮 开发：独立游戏原型（进度条 75%）    |
 |  └──────────────────────────────────┘     | 📺 近期：番剧/游戏/单曲配置区         |
-|  [进入作品库]  [阅读博客]  (右侧看板插画槽) | 🎵 BGM 留声机胶囊 [▶]                 |
+|  [进入作品库]  [阅读博客]  (右侧看板插画槽) | 🎵 BGM 曲名与播放状态                 |
 +-------------------------------------------+---------------------------------------+
 | [ACT.03 // 游戏卡带展示区] 「秋日拾果记」精选试玩                              |
 |  卡带凹凸顶纹 + 封面插画 + 玩法 Tag + 引擎标注 + [▶ 启动试玩控制台] [📦 下载]         |
@@ -98,7 +100,7 @@
 ### 2.3 五类核心内容的专属展示模板
 
 1. **游戏 Demo（作品集旗舰卡带样式）**：支持站内弹出响应式试玩控制台（`iframe` 嵌入 H5/WebGL 构建包或本地占位演示页）、按键操作说明表、截图画廊与下载链接。
-2. **Rust 系统（2C4G 已上线节点卡）**：突出 Rust 金属琥珀徽章、系统架构摘要、性能亮点指标，以及可选的异步 `/health` 接口探测（未配时展示优雅的静态配置指示，配置后实时显示 `ONLINE · xx ms`）。
+2. **后端节点**使用 `/api/health` 探测 FastAPI，展示进程内存、已发表文章数和浏览器往返耗时。Rust 项目保留为离线架构练习。
 3. **前后端分离 Demo**：采用双核栈标签（Frontend + Backend），内建 **「演示体验账号密码一键复制」** 按钮组。
 4. **素材库（`/assets`）**：瀑布流/等高画廊，支持分类过滤（立绘插画 / UI 组件 / 贴图像素 / 音频），点击弹出 Lightbox 预览大图、格式尺寸（`PNG · 1920x1080`）、授权协议（仅展示 / 免费下载）与下载入口。
 5. **技术博客（`/blog` & `/blog/[slug]`）**：
@@ -109,9 +111,9 @@
 
 ## 三、 技术栈与工程结构
 
-### 3.1 技术选型（专为 2 核 4G 服务器 + Rust 并存优化）
+### 3.1 技术选型（专为 2 核 4G 服务器与单进程 API 优化）
 
-- **核心框架**：**Astro 5 + TypeScript**（构建出纯静态 HTML/CSS/JS，Nginx/Caddy 托管几乎不吃内存，**不抢占你已有 Rust 系统的宝贵算力**）。
+- **核心框架**：**Astro 5 + TypeScript**（构建出纯静态 HTML/CSS/JS，Nginx/Caddy 托管静态文件，FastAPI + SQLite 提供在线读写）。
 - **交互组件**：**React 19 (`@astrojs/react`) + Framer Motion + Lucide Icons**（仅针对搜索弹窗、试玩控制台、主题/氛围切换、筛选器、台词轮播、RPG 雷达图等挂载交互）。
 - **内容与生态**：Astro Content Collections (`src/content/blog/`) + `@astrojs/rss` + `@astrojs/sitemap` + Shiki 代码高亮（日夜双暖调兼容）。
 
@@ -119,9 +121,11 @@
 
 ```text
 kumoma/
+├── backend/                  # FastAPI、SQLite WAL、静态文章导入和接口测试
 ├── deploy/
-│   ├── nginx.conf.example    # 2C4G 服务器 Nginx 静态托管 + Rust 反代模板
-│   └── Caddyfile.example     # Caddy 自动 HTTPS + Rust 反代模板
+│   ├── kumoma-api.service.example
+│   ├── nginx.conf.example    # 2C4G 服务器 Nginx 静态托管 + FastAPI 反代模板
+│   └── Caddyfile.example     # Caddy 自动 HTTPS + FastAPI 反代模板
 ├── public/
 │   ├── images/
 │   │   ├── placeholders/     # 暖色调 SVG 二次元占位插画与项目封面（零 404）
@@ -142,7 +146,7 @@ kumoma/
 │   │   └── blog/             # Markdown 技术博客（CSDN 迁移 + 原创）
 │   ├── components/
 │   │   ├── layout/           # TopBar, Footer, SearchModal, AmbientParticles, AudioCapsule
-│   │   ├── bento/            # HeroStage, AvgDialogueBox, RpgRadarCard, CartridgeCard, RustNodeCard
+│   │   ├── bento/            # HeroStage, AvgDialogueBox, RpgRadarCard, CartridgeCard, ApiNodeCard
 │   │   ├── works/            # WorkFilterGrid, PlayableConsoleModal, CredentialsCopy
 │   │   ├── blog/             # TocSidebar, ReadingProgress, CodeCopyEnhancer, GiscusBox
 │   │   └── assets/           # AssetGallery, AssetLightbox
@@ -182,11 +186,13 @@ flowchart LR
     User["访客浏览器 (HTTPS 443)"] --> Proxy["Nginx / Caddy 统一入口"]
     Proxy -->|"yourdomain.com/*"| Static["Astro 静态站 (/var/www/kumoma/dist)"]
     Proxy -->|"yourdomain.com/demos/xiaohutao/*"| GameDemo["静态游戏 Demo"]
-    Proxy -->|"yourdomain.com/rust-api/* 或 rust.yourdomain.com"| RustSys["已上线的 Rust 系统 (127.0.0.1:8080)"]
+    Proxy -->|"/api/*"| Api["FastAPI (127.0.0.1:8000)"]
+    Proxy -->|"/uploads/*"| Media["图床"]
+    Api --> Db["SQLite WAL"]
     Proxy -->|"demo.yourdomain.com/*"| Fullstack["前后端分离 Demo 服务"]
 ```
 
-- **构建策略**：在本地电脑或 GitHub Actions 运行 `npm run build`，只把生成的静态 `dist/` 同步到服务器（不在 2C4G 上跑前端构建或 dev server，为 Rust 节省每一 MB 内存）。
+- **构建策略**：在本地电脑或 GitHub Actions 运行 `npm run build`，将 `dist/` 同步到服务器。后端独立部署，详见 [全栈规格](FULLSTACK_DESIGN_SPEC.md) 与 [部署说明](README.md)。
 
 ### 5.2 域名选购避坑要点
 

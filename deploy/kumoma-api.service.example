@@ -1,0 +1,27 @@
+[Unit]
+Description=KUMOMA FastAPI
+After=network.target
+
+[Service]
+Type=simple
+User=kumoma
+Group=www-data
+WorkingDirectory=/opt/kumoma/backend
+Environment=KUMOMA_ENV=production
+Environment=PYTHONUTF8=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=KUMOMA_DB_PATH=/var/lib/kumoma/kumoma.db
+Environment=KUMOMA_UPLOAD_DIR=/var/www/kumoma/uploads
+Environment=KUMOMA_STATIC_MANIFEST=/var/www/kumoma/dist/static-posts.json
+ExecStart=/opt/kumoma/backend/.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --proxy-headers --forwarded-allow-ips=127.0.0.1 --no-access-log
+Restart=on-failure
+RestartSec=4
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/kumoma /var/www/kumoma/uploads
+
+[Install]
+WantedBy=multi-user.target

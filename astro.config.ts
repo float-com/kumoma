@@ -7,8 +7,16 @@ import { site } from './src/config/site'
 export default defineConfig({
   site: site.url,
   output: 'static',
-  integrations: [react(), sitemap()],
+  integrations: [
+    react(),
+    sitemap({ filter: (page) => !['/studio/', '/blog/read/'].includes(new URL(page).pathname) }),
+  ],
   vite: {
+    server: {
+      proxy: { '/api': 'http://127.0.0.1:8000', '/uploads': 'http://127.0.0.1:8000' },
+      fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/backend/**', '**/CODEX*_PROMPT.md'] },
+      watch: { ignored: ['**/backend/**'] },
+    },
     plugins: [
       tailwindcss(),
       {

@@ -9,11 +9,20 @@ const paths = new Map()
 const files = await readdir(root, { recursive: true })
 const documents = files.filter((f) => /\.(html|css|svg)$/.test(f))
 for (const file of files) {
-  if (/(^|[\\/])(?:CODEX_PROMPT\.md|\.env[^\\/]*)$/i.test(file)) {
+  if (/(^|[\\/])(?:CODEX[^\\/]*_PROMPT\.md|backend|[^\\/]*\.db(?:-wal|-shm)?|\.env[^\\/]*)$/i.test(file)) {
     throw Error(`构建目录中有不应公开的文件 ${file}`)
   }
 }
-for (const pathname of ['/index.html', '/guestbook/', '/notes/', '/rss.xml', '/sitemap-index.xml'])
+for (const pathname of [
+  '/index.html',
+  '/guestbook/',
+  '/notes/',
+  '/studio/',
+  '/blog/read/',
+  '/static-posts.json',
+  '/rss.xml',
+  '/sitemap-index.xml',
+])
   paths.set(pathname, '站点入口')
 
 for (const file of documents) {
@@ -30,6 +39,12 @@ for (const file of documents) {
   }
 }
 
+const registry = JSON.parse(await readFile(resolve(root, 'static-posts.json'), 'utf8'))
+for (const entry of registry) {
+  if (!entry.slug || !entry.title || !Number.isFinite(Date.parse(entry.date)))
+    throw Error('静态文章登记信息不完整')
+  paths.set(`/blog/${entry.slug}/`, '静态文章登记')
+}
 let missing = 0
 for (const [url, from] of paths) {
   let path = resolve(root, '.' + url)

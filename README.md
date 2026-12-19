@@ -2,32 +2,68 @@
 
 **雲間の光**　写几行代码，画一片会发光的云。
 
-个人作品集、小游戏试玩台、素材库、技术博客、碎碎念时间轴和风铃留言墙。用 Astro 5 生成静态 HTML，用 React 19 实现搜索、弹窗、筛选和对话。配色、纸纹、徽章反光与 HUD 样式采用 CSS 变量和 Tailwind CSS 4。图标来自 Lucide，弹窗使用 Framer Motion，字体与示例媒体全部随站点托管。
+个人作品集、小游戏试玩台、素材库、技术博客、碎碎念时间轴和风铃留言墙。用 Astro 5 生成静态 HTML，用 React 19 实现搜索、弹窗、筛选和对话。FastAPI 单进程提供文章、纸笺、评论、动态和图床服务，SQLite 开启 WAL。线上只需静态文件服务器和一个 Python 进程。配色、纸纹、徽章反光与 HUD 样式采用 CSS 变量和 Tailwind CSS 4。图标来自 Lucide，弹窗使用 Framer Motion，字体与示例媒体全部随站点托管。
 
-[GitHub 主页](https://github.com/float-com) · [项目仓库](https://github.com/float-com/kumoma) · [设计文档](DESIGN_SPEC.md)
+[GitHub 主页](https://github.com/float-com) · [项目仓库](https://github.com/float-com/kumoma) · [视觉设计](DESIGN_SPEC.md) · [全栈方案](FULLSTACK_DESIGN_SPEC.md)
 
 项目名为 `kumoma`，Git 远程地址为 `https://github.com/float-com/kumoma.git`。本地目录名可与项目名不同。
 
 ## 在本地打开
 
-推荐使用与 CI 一致的 Node.js 24 和 npm。在仓库根目录运行以下命令。已经安装好依赖时，可直接运行 `npm run dev`。
+前端推荐 Node.js 24 和 npm，后端使用 Python 3.12。此工作区已装好依赖时，在 PowerShell 执行以下命令即可联调。
+
+```powershell
+Set-Location -LiteralPath 'D:\code\hu-atelier'
+npm run dev:full
+```
+
+打开 [首页](http://localhost:4321/)、[写作台](http://localhost:4321/studio/) 或 [健康探针](http://localhost:4321/api/health)。终端按 `Ctrl+C` 停止。默认使用前端 4321 和后端 8000，若端口已占用，先检查已有服务。开发服务器仅用于本机。生产页面由 Nginx 或 Caddy 提供。
+
+### 首次安装
+
+在项目根目录执行，使用真实解释器路径，避开 WindowsApps 占位程序。
 
 ```powershell
 npm ci
-npm run dev
+& 'C:\Users\24042\AppData\Local\Programs\Python\Python312\python.exe' -m venv backend\.venv
+& .\backend\.venv\Scripts\python.exe -m pip install -r backend\requirements-dev.txt
+npm run dev:full
 ```
 
-浏览器打开 [http://localhost:4321](http://localhost:4321)。如果端口已被占用，使用终端实际输出的地址。停止服务按 `Ctrl+C`。
+`dev:full` 会先执行 `backend/scripts/init_local.py`。首次启动生成随机管理密码和独立的 JWT 签名密钥。已有 `backend/.env` 会保留。**在本机打开这个文件，使用 `KUMOMA_ADMIN_PASSWORD` 的值登录**。密钥不会打印到终端。若手动从 [配置模板](backend/.env.example) 复制配置，须自行填写两项密钥。修改后重启后端。
+
+也可以开两个终端分别运行。后端在项目根目录执行下列命令，另一个终端执行 `npm run dev`。FastAPI 开发接口文档位于 [127.0.0.1:8000/api/docs](http://127.0.0.1:8000/api/docs)。
+
+```powershell
+& .\backend\.venv\Scripts\python.exe backend\scripts\init_local.py
+& .\backend\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 --reload --reload-dir backend/app
+```
+
+浏览器始终请求同源的 `/api/`、`/uploads/`。开发期由 Vite 代理到 `127.0.0.1:8000`。单独启动 Astro 时保留静态页面、示例动态与本地纸笺，在线内容会显示离线提示。
+
+### 校验与测试
 
 | 命令 | 用途 |
 | --- | --- |
 | `npm run check` | 检查 Astro 和 TypeScript |
 | `npm run build` | 生成静态站、RSS 和站点地图至 `dist/` |
 | `npm run verify` | 构建后检查站内引用和静态资源是否存在 |
-| `npm test` | 测试文章系列、作品关联、纸笺解析、动态、徽章与 CSDN 迁移 |
-| `npm run preview` | 在本地预览上一次构建的产物 |
+| `npm test` | 测试在线文章合并与筛选、系列、作品关联、纸笺解析、动态、徽章与 CSDN 迁移 |
+| `npm run preview` | 查看上一次构建的纯静态产物，完整联调用 `dev:full` |
 
-推送到 `main` 时，[GitHub Actions](.github/workflows/ci.yml) 会执行干净安装、检查、构建、资源验证及自动化测试。工作流不向服务器发布文件。
+后端测试会在独立临时目录创建数据库和图床。项目根目录中执行以下命令。
+
+```powershell
+npm run check
+npm run build
+npm run verify
+npm test
+Push-Location backend
+& .\.venv\Scripts\python.exe -m unittest discover -s tests -v
+Pop-Location
+```
+
+推送到 `main` 时，[GitHub Actions](.github/workflows/ci.yml) 会执行干净安装、检查、构建、资源验证、前端单元测试及 Python 3.12 接口测试。工作流不向服务器发布文件。
 
 ## 换成自己的资料
 
@@ -45,16 +81,17 @@ GitHub 主页与仓库地址已填好。其余个人资料、项目、履历、�
 
 - 静态媒体统一放在 `public/`，配置使用从 `/` 开始的路径。例如 `public/images/avatar/me.webp` 写成 `/images/avatar/me.webp`。
 - 站点看板少女「云隙 · Kumo」的立绘和头像分别为 `public/images/avatar/kumo.webp`、`public/images/avatar/kumo-icon.webp`。清空 `site.character` 会切换到 `public/images/placeholders/kumo.svg` 矢量纸偶。更换图片时同步修改素材的格式与尺寸。`site.stage` 指向云光与银杏背景，印章为 `public/images/placeholders/seal.svg`。
-- `site.now.audio` 指向一段 16 秒的本地示例旋律。音乐和风铃反馈默认都关闭，点击首页补给站的播放键或音效键开启。站内跳转时播放器移到顶栏并继续播放。顶栏可切换日夜和银杏落叶。开启系统的减少动态效果选项后，落叶、追光、卡片倾斜和入场动效会关闭。
-- 目前首页取第一个 `game`、`rust` 和 `fullstack` 项目，替换时保留三类各至少一个。给每个作品设置唯一的 `slug`。只有配置 `url` 的项目才会显示外部体验入口。演示账号属于公开页面内容，只填写可公开的体验凭据，勿填真实账号密码或密钥。
-- `rustHealthCheckUrl` 默认留空，此时显示 `STANDBY`。按下方模板部署后可填 `/rust-api/health`。浏览器每次加载页面探测一次，2xx 响应显示 `ONLINE` 与往返耗时，4 秒超时或失败时保持待机。容量参数是配置值。跨域接口需要在服务端允许相应来源。
+- `site.now.audio` 指向一段 16 秒的本地示例旋律。首次点击或按键后，音乐在约 800 毫秒内淡入。若浏览器限制播放，可点击「开启音乐」。点击「关闭音乐」后，当前标签页的 `sessionStorage` 会记住选择，刷新和站内切页均保持关闭，直到手动开启。铃铛独立控制按键音效，默认关闭。
+- 全站右下角的黑胶按钮能收起或展开播放器，主开关直接控制音乐，补给站同步显示播放状态。进入搜索、图片或试玩弹窗后也能快捷关闭。Kumo 说话时点击头像或台词按钮显示全句，再点切换。减少动态效果时直接显示完整台词，星轨、粒子、唱片和频谱停止动画。
+- 目前首页取第一个 `game` 和 `fullstack` 项目，替换时保留两类各至少一个。给每个作品设置唯一的 `slug`。只有配置 `url` 的项目才会显示外部体验入口。演示账号属于公开页面内容，只填写可公开的体验凭据，勿填真实账号密码或密钥。
+- `site.healthCheckUrl` 默认为 `/api/health`。首页 SYS.01 与顶栏共享 FastAPI 探针，每次切页、重新联网或页面重新可见时探测，停留期间每分钟更新。在线状态只在得到正常响应后显示。延迟为浏览器往返耗时，内存为进程工作集，2C4G 是目标主机配置。Rust 作品保留为架构练习。
 - `Ctrl+K` 或 `Cmd+K` 打开全站搜索，用方向键选择，回车跳转，Esc 关闭。博客页支持分类、标签与关键词组合筛选。复制功能建议在 localhost 或 HTTPS 上使用。
 
 ## 纸笺、动态和徽章
 
-- `/guestbook/` 默认展示四张示例纸笺和本地预览表单。昵称、心情和留言只保存在当前浏览器的 `localStorage`，可以逐条取下。清除站点数据也会清除这些纸笺和徽章进度。
-- 如需公开留言，先为仓库配置 Discussions 和 Giscus，在 `src/config/site.ts` 填写 `giscus.repo`、`repoId`、`category` 和 `categoryId`，再将 `enabled` 改为 `true` 并重新构建。访客可在留言墙和每篇文章下方参与独立讨论，旧的本地纸笺不会上传。
-- `/notes/` 按时间倒序列出动态，支持标签筛选。日期建议使用带时区的 ISO 字符串，首页的「最新碎碎念」会展示最新一条的摘要并链接到时间轴。
+- `/guestbook/` 和文章页默认允许免登录提交，服务端只保存匿名访客地址的带密钥摘要。纸笺支持琥珀、青瓷、米纸三种纸色。空墙展示四张示例。投递后即时展示，当前可见页面每 30 秒同步一次。离线时明确标为本地预览，重连后可手动切换。旧的本机纸笺永远不会自动上传。
+- 如需额外的 GitHub 讨论区，先为仓库配置 Discussions 和 Giscus，在 `src/config/site.ts` 填写 `giscus.repo`、`repoId`、`category` 和 `categoryId`，再将 `enabled` 改为 `true` 并重新构建。在纸笺页和静态文章下方可使用独立讨论区。
+- `/notes/` 合并站长在线发布和本地配置的动态，按时间倒序列出，支持标签筛选。日期建议使用带时区的 ISO 字符串，首页的「最新碎碎念」会展示最新一条的摘要并链接到时间轴。
 - `/about/#badges` 展示五枚探索徽章和获取提示。进度按浏览器保存，解锁时会出现一次通知。
 
 ## 游戏卡带与试玩
@@ -65,7 +102,25 @@ GitHub 主页与仓库地址已填好。其余个人资料、项目、履历、�
 
 替换为自己的 H5 或 WebGL 游戏时，将入口及资源放入 `public/demos/xiaohutao/`，游戏内资源使用相对路径。多文件版本请另放一个可下载的压缩包，并把项目的 `download` 指向压缩包，更新 `play`、`controls` 和 `screenshots`。
 
-## 写文章和迁移 CSDN
+## 写作台与在线阅读
+
+从页脚钥匙进入 `/studio/`。登录令牌仅在当前标签页的 `sessionStorage` 中保留，有效期 8 小时。使用共享设备时请点击「退出」。
+
+- **写文章** 支持标题、Slug、摘要、分类、标签、专栏编号、封面与作品关联。Slug 使用汉字、小写英文字母或数字开头，可包含短横线、下划线，最长 96 字符。编辑器和阅读器共享清洗后的 Markdown、按需高亮和 Mermaid。可选暖茶宣纸、深夜灯火、机能简报、手账便签。保存草稿后从文章库继续编辑，发布后无需重建静态站。
+- **微动态发布** 可写入标签、心情、内容、链接和配图。这里删除的仅是数据库中的动态。
+- **纸笺 & 图床管理** 支持置顶、取消置顶、删除纸笺、删除评论、管理图片与复制 Markdown。把图片粘贴或拖入编辑区，也可用工具栏选文件。仅接受真实 PNG、JPEG、WebP 或 GIF，每张上限 8 MiB 和 3200 万像素。仅站长能上传、列举、删除图片。**知道图片 URL 的人能够查看原图**，草稿图片同样适用。删除前检查引用。
+- `/blog/` 合并静态文章和已发布在线文章，按日期排序，支持分类、标签和关键词组合筛选。在线文章地址是 `/blog/read/?slug=文章标识`。分享时保留查询参数。RSS 与站点地图由静态构建生成，仅收录静态文章。
+- `/api/posts` 只返回已经发布的在线记录。API 启动时会为公开静态文章登记标题、日期与 Slug，使用空正文作为标志，供点赞和评论引用。开发时读取 `src/content/blog/`，部署时读取 `dist/static-posts.json`。**增删静态文章后重新构建并重启 API**，使两边清单一致。
+
+保留静态和在线文章共存时，无需导入。要把公开 Markdown 的正文也转为可编辑版本，可在项目根目录运行以下命令。
+
+```powershell
+& .\backend\.venv\Scripts\python.exe backend\scripts\import_static_posts.py
+```
+
+脚本略过草稿和已存在的在线正文，保留原日期、赞和评论，重复执行不会覆盖在线修改。同一 Slug 在列表中优先链接到在线版本。原静态 URL 仍可打开，直到你移除相应源文件并更新静态站。保留静态源时，删除在线副本会恢复静态入口。改名或转草稿前先移除静态源并重建、重启 API。
+
+## 写静态文章和迁移 CSDN
 
 内容字段定义在 [src/content/config.ts](src/content/config.ts)，[src/content.config.ts](src/content.config.ts) 是 Astro 5 的内容层入口。文章开头的 YAML 示例如下。
 
@@ -94,7 +149,7 @@ draft: false
 flowchart LR
   browser[浏览器] --> proxy[入口代理]
   proxy --> pages[静态站]
-  proxy --> service[Axum 服务]
+  proxy --> service[FastAPI 服务]
 ```
 
 先从自己的 CSDN 导出原始 Markdown，并把原文地址写进 `originalUrl`。在仓库根目录执行以下命令。
@@ -110,20 +165,68 @@ npm run verify
 
 默认跳过已存在的文章。若图片无法转存，脚本报告错误、保留原链接并把该文设为草稿。处理问题后，确认不会覆盖需要保留的修改，再使用 `npm run migrate -- "D:\exports\csdn" --force`。发布前检查文章、图片使用权限和归档来源。
 
+## 后端配置
+
+[backend/.env.example](backend/.env.example) 中的相对路径按 `backend/` 解析。环境变量优先于 `.env`。生产环境设置 `KUMOMA_ENV=production`，管理密码至少 12 位，JWT 密钥至少 32 字节，两者必须不同。更换 JWT 密钥会使现有令牌失效。管理密码支持独立随机值，或使用 `backend/scripts/hash_password.py` 生成的 scrypt 值。
+
+| 配置项 | 本地默认行为 |
+| --- | --- |
+| `KUMOMA_DB_PATH` | `data/kumoma.db`，启动时创建五张表，开启 WAL 和外键约束 |
+| `KUMOMA_UPLOAD_DIR` | `uploads/`，按年月和随机文件名保存图片 |
+| `KUMOMA_STATIC_MANIFEST` | 留空时开发环境读取项目内 Markdown，服务器上填写静态清单绝对路径 |
+| `KUMOMA_CORS_ORIGINS` | 同源代理时留空。跨域调试可填写用逗号分隔的明确来源，含协议和端口 |
+
+公开留言按纯文本处理。单个地址每分钟分别最多投递 5 条评论、5 张纸笺。每篇文章每个地址 60 秒内可点赞一次。连续 5 次登录失败会触发一分钟内的冷却，429 响应带 `Retry-After`。限流窗口由单个进程维护，重启会清空。若架设额外前置代理，务必配置可信来源，避免所有访客共享同一个限流窗口。
+
 ## 2 核 4 GB 服务器部署
 
-1. 在本机或 CI 完成构建和资源检查。把 `dist/` **里面的文件**上传到服务器 `/var/www/kumoma/dist/`。该目录应直接包含 `index.html`、`_astro/`、`demos/`、`rss.xml` 等，服务器无需运行开发服务器或 Node.js。
-2. 使用已有 Rust 服务的实际监听地址。示例为 `127.0.0.1:8080`，先确认在本机直连 `/health` 能返回预期响应。
-3. 选择 [Nginx 模板](deploy/nginx.conf.example) 或 [Caddy 模板](deploy/Caddyfile.example)，替换域名、静态目录和后端端口，合并进现有配置。两个模板都会将 `/rust-api/health` 转到上游 `/health`。如果后端本身包含前缀，请相应修改转发规则。
-4. 域名解析生效后，Caddy 模板可自动管理 HTTPS。Nginx 模板默认启用 HTTP，独立提供 HTTPS 时配置实际证书路径并启用 443。检查新配置成功后再重载对应服务。
-5. 验证 `/`、`/works/`、`/assets/`、`/blog/`、`/notes/`、`/guestbook/`、`/about/`、`/rss.xml`、`/sitemap-index.xml`、`/demos/xiaohutao/` 和健康接口。后续更新静态资源时，注意清理不再公开的旧文章文件。
+以下示例使用 Linux、Python 3.12、systemd 和 Nginx，Web 服务组为 `www-data`。使用其他服务组时同步调整文件权限和服务模板。先将站点域名填入 `src/config/site.ts`，在开发机执行 `npm ci` 和四项前端校验。只同步 `dist/` 内的构建文件、后端源文件及部署模板。排除本地虚拟环境、密钥、数据库、上传目录、缓存和内部提示词。
+
+### 1. 建立目录和安装后端
+
+服务器上首次创建专用账户，已有该账户时跳过创建。安装 Python 3.12 的 venv 支持与 Nginx。将本地 `dist/` 的内容放到 `/var/www/kumoma/dist/`，将 `backend/` 和 `deploy/` 放到 `/opt/kumoma/` 下。
 
 ```sh
-# Nginx
-sudo nginx -t && sudo systemctl reload nginx
-
-# 或 Caddy
-sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
+sudo useradd --system --home-dir /var/lib/kumoma --shell /usr/sbin/nologin kumoma
+sudo install -d -m 0755 /opt/kumoma /var/www/kumoma/dist
+sudo install -d -o kumoma -g www-data -m 0700 /var/lib/kumoma
+sudo install -d -o kumoma -g www-data -m 0750 /var/www/kumoma/uploads
+cd /opt/kumoma/backend
+sudo python3.12 -m venv .venv
+sudo .venv/bin/python -m pip install -r requirements.txt
+sudo .venv/bin/python scripts/init_local.py
+sudo chown kumoma:www-data .env
+sudo chmod 600 .env
+sudoedit .env
 ```
 
-默认按域名根路径构建，使用子目录托管时需要同步调整 Astro 的 base 与站内绝对路径。
+在服务器上独立生成密钥，妥善保存管理密码，将 `KUMOMA_ENV` 改为 `production`。服务模板指定数据库 `/var/lib/kumoma/kumoma.db`、图床 `/var/www/kumoma/uploads` 与清单 `/var/www/kumoma/dist/static-posts.json`。如果要在服务器上执行导入脚本，须为脚本配置相同路径。后续更新保留 `.env`、数据库与图床。
+
+### 2. 启动一个 Uvicorn worker
+
+```sh
+sudo install -m 0644 /opt/kumoma/deploy/kumoma-api.service.example /etc/systemd/system/kumoma-api.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now kumoma-api
+sudo systemctl status kumoma-api --no-pager
+curl -fsS http://127.0.0.1:8000/api/health
+```
+
+[systemd 模板](deploy/kumoma-api.service.example) 仅监听回环地址。生产环境关闭交互式 API 文档。排查时使用 `sudo journalctl -u kumoma-api -n 60 --no-pager`。
+
+### 3. 配置 HTTPS 入口
+
+先确认 DNS 和 TLS 证书已就绪。编辑 [Nginx 模板](deploy/nginx.conf.example) 中的域名与证书路径。模板把 `/api/` 原样转发到 `127.0.0.1:8000`，`/uploads/` 直接映射到上传目录，其他请求从静态站根目录读取。Nginx 请求上限为 10 MiB，图片本身仍受 API 的 8 MiB 上限约束。
+
+```sh
+sudo install -m 0644 /opt/kumoma/deploy/nginx.conf.example /etc/nginx/conf.d/kumoma.conf
+sudoedit /etc/nginx/conf.d/kumoma.conf
+sudo nginx -t && sudo systemctl reload nginx
+curl -fsS https://example.com/api/health
+```
+
+已有 HTTPS 入口时合并相应 location 即可。使用 [Caddy 模板](deploy/Caddyfile.example) 时检查 caddy 用户对静态站和上传目录的读取权限。两种模板都按域名根目录部署。
+
+### 4. 验收与更新
+
+检查首页探针、静态文章互动、写作台上传、在线文章阅读、动态与纸笺。静态资源外的数据库、图床和密钥须独立备份。运行中备份 SQLite 使用 `sqlite3 /var/lib/kumoma/kumoma.db ".backup '/安全备份目录/kumoma.db'"`，避免仅复制 WAL 模式下的主文件。升级后端或更新静态清单后执行 `sudo systemctl restart kumoma-api`。未配置 HTTPS 时请勿通过公网提交管理密码。

@@ -1,12 +1,17 @@
-# 替换域名，确认 DNS 和 80 / 443 入口已就绪。Caddy 自动管理 HTTPS。
+# 替换域名并确保 caddy 用户可读取 dist 和 uploads。默认自动管理 HTTPS。
 example.com {
     encode zstd gzip
-
-    # handle_path 自动去掉 /rust-api 前缀，与 Nginx 模板一致。
-    handle_path /rust-api/* {
-        reverse_proxy 127.0.0.1:8080
+    request_body {
+        max_size 10MiB
     }
-
+    handle /api/* {
+        reverse_proxy 127.0.0.1:8000
+    }
+    handle_path /uploads/* {
+        root * /var/www/kumoma/uploads
+        header X-Content-Type-Options nosniff
+        file_server
+    }
     handle {
         root * /var/www/kumoma/dist
         header /_astro/* Cache-Control "public, max-age=31536000, immutable"

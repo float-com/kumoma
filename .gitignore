@@ -2,7 +2,15 @@ node_modules/
 dist/
 .astro/
 .env*
-CODEX_PROMPT.md
+CODEX*_PROMPT.md
+backend/.venv/
+backend/data/
+backend/uploads/
+backend/.env
+!backend/.env.example
+__pycache__/
+*.py[cod]
+.pytest_cache/
 .DS_Store
 *.log
 .playwright-cli/
