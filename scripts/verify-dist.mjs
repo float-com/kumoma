@@ -30,6 +30,17 @@ for (const pathname of [
 ])
   paths.set(pathname, '站点入口')
 
+// 开场只能出现在首页。同步脚本和惰性模板必须先于首页正文，避免首帧闪现。
+const arrival = home.match(/<template\b[^>]*id="arrival-template"[^>]*>[\s\S]*?<\/template>/)?.[0]
+if (
+  !home.split('</head>')[0].includes('kumoma-arrival') ||
+  !arrival ||
+  home.indexOf(arrival) > home.indexOf('<header') ||
+  !/<button\b[^>]*id="arrival-veil"[^>]*data-music-control/.test(arrival) ||
+  (arrival.match(/<use\b[^>]*href="#arrival-ginkgo"/g) || []).length !== 4
+)
+  throw Error('首页开场的首帧标记、跳过按钮或银杏图层不完整')
+
 // 入口和静默态必须存在于静态 HTML，避免依赖 React 加载后才生效。
 for (const [, href] of navigation) paths.set(href, '主导航')
 const heroResume = home.match(/<a\b[^>]*\bhero-resume\b[^>]*>[\s\S]*?<\/a>/)?.[0]
@@ -65,6 +76,8 @@ if (
 for (const file of documents) {
   const body = await readFile(resolve(root, file), 'utf8')
   if (file.endsWith('.html') && !file.startsWith('demos' + sep)) {
+    if (file !== 'index.html' && /<template\b[^>]*id="arrival-template"/.test(body))
+      throw Error(file + ' 不应包含首页开场素材')
     const nav = body.match(/<nav\b[^>]*id="main-navigation"[^>]*>([\s\S]*?)<\/nav>/)?.[1] || ''
     if (
       (nav.match(/href="\/resume\/"/g) || []).length !== 1 ||

@@ -10,6 +10,7 @@ import '../styles/audio.css'
 import { isResumePath } from '../lib/audioPolicy'
 import AudioCapsule from '../components/layout/AudioCapsule'
 import TopBar from '../components/layout/TopBar.astro'
+import ArrivalVeil from '../components/layout/ArrivalVeil.astro'
 import AmbientParticles from '../components/layout/AmbientParticles.astro'
 import MarginHud from '../components/layout/MarginHud.astro'
 import Footer from '../components/layout/Footer.astro'
@@ -42,20 +43,40 @@ const track = !['/studio/', '/blog/read/'].includes(viewPath)
           root.dataset.theme = localStorage.getItem('kumoma-theme') === 'dark' ? 'dark' : 'light'
           root.dataset.particles = localStorage.getItem('kumoma-particles') === 'off' ? 'off' : 'on'
         } catch {}
-        function entrance(target, path) {
-          if (path !== '/' || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+        function entrance(target, url) {
+          if (url.pathname !== '/') return
+          const replay = new URLSearchParams(url.search).get('replay') === '1'
+          if (!replay && target.dataset.particles === 'off') return
           try {
-            if (sessionStorage.getItem('kumoma-arrival')) return
+            if (!replay && sessionStorage.getItem('kumoma-arrival')) return
             sessionStorage.setItem('kumoma-arrival', '1')
-            target.dataset.arrival = 'yes'
-          } catch {}
+          } catch {
+            // 不能记录会话时避免反复打扰，仍允许手动重放。
+            if (!replay) return
+          }
+          target.dataset.arrival = 'yes'
         }
-        entrance(root, location.pathname)
+        entrance(root, location)
         document.addEventListener('astro:before-swap', (event) => {
           const next = event.newDocument.documentElement
           next.dataset.theme = root.dataset.theme || 'light'
           next.dataset.particles = root.dataset.particles || 'on'
-          entrance(next, event.to.pathname)
+          entrance(next, event.to)
+          // 快速后退后立刻重放时，Astro 也会取消上一次过渡。仅处理预期的取消。
+          event.viewTransition?.ready.catch((error) => {
+            if (error.name !== 'AbortError') throw error
+          })
+          if (!next.dataset.arrival) return
+          event.viewTransition?.skipTransition()
+          // 快速后退时地址可能先于页面更新。同页重放只替换幕布，保留正在初始化的组件。
+          if (document.querySelector('#main[data-view-path="/"]')) {
+            const template = event.newDocument.getElementById('arrival-template')
+            if (template)
+              event.swap = () => {
+                root.dataset.arrival = next.dataset.arrival
+                document.body.prepend(template)
+              }
+          }
         })
       })()
     </script>
@@ -80,6 +101,7 @@ const track = !['/studio/', '/blog/read/'].includes(viewPath)
     <link rel="alternate" type="application/rss+xml" title={site.rss.title} href="/rss.xml" />
   </head>
   <body>
+    <ArrivalVeil />
     <a href="#main" class="skip">跳到正文</a>
     <TopBar />
     <MarginHud />

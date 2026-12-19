@@ -19,6 +19,8 @@ npm run dev:full
 
 打开 [首页](http://localhost:4321/)、[写作台](http://localhost:4321/studio/)、[订阅页](http://localhost:4321/rss/)、[简历](http://localhost:4321/resume/) 或 [健康探针](http://localhost:4321/api/health)。终端按 `Ctrl+C` 停止。默认使用前端 4321 和后端 8000，若端口已占用，先检查已有服务。开发服务器仅用于本机。生产页面由 Nginx 或 Caddy 提供。
 
+[重温「晨雾微光 × 银杏掠镜」](http://localhost:4321/?replay=1)。开场持续 1.2 秒，点击幕布或按 `Esc` 可跳过。同一标签页会话只在首次进入首页播放，直达内页不播放。重放参数 `?replay=1` 使用后会从地址栏移除。系统开启「减少动态效果」后，自动播放和手动重放都会停用。
+
 ### 首次安装
 
 在项目根目录执行，使用真实解释器路径，避开 WindowsApps 占位程序。

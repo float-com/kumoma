@@ -1,0 +1,399 @@
+/* 晨雾微光 × 银杏掠镜。由站内动效开关控制，不再受 Windows 系统动画设置锁死。 */
+#arrival-veil {
+  display: none;
+  pointer-events: none;
+}
+[data-arrival] #arrival-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  appearance: none;
+  user-select: none;
+  touch-action: manipulation;
+  color: var(--text-primary);
+  background: transparent;
+  pointer-events: auto;
+  transition: none;
+  animation: arrival-dissolve 950ms cubic-bezier(0.32, 0, 0.22, 1) both;
+}
+/* 点击跳过时直接平滑淡出，绝不回亮。 */
+[data-arrival='skip'] .arrival-film {
+  animation: arrival-skip 140ms ease-out both;
+}
+/* 58% 起整层薄纱连同题字一起同步透开，避免先清空文字留下黑屏空档。 */
+@keyframes arrival-dissolve {
+  0%,
+  58% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  99.99% {
+    visibility: visible;
+    pointer-events: auto;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.03);
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+@keyframes arrival-skip {
+  to {
+    opacity: 0;
+  }
+}
+
+.arrival-film {
+  --arrival-beam: color-mix(in srgb, var(--ivory) 72%, transparent);
+  --arrival-light: color-mix(in srgb, var(--accent-gold) 25%, transparent);
+  --arrival-shadow: color-mix(in srgb, var(--copper) 12%, transparent);
+  --arrival-orbit: color-mix(in srgb, var(--accent-gold) 72%, var(--tea));
+  --arrival-leaf-tip: color-mix(in srgb, var(--ivory) 45%, var(--accent-gold));
+  --arrival-leaf-gold: color-mix(in srgb, var(--accent-gold), var(--ivory) 13%);
+  --arrival-font: clamp(56px, min(9vw, 15vh), 130px);
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 34% 60% at 50% 46%, var(--arrival-beam), transparent),
+    radial-gradient(ellipse 56% 77% at 50% 45%, var(--arrival-light), transparent),
+    radial-gradient(ellipse 75% 75% at center, transparent 47%, var(--arrival-shadow)), var(--bg-canvas);
+}
+[data-theme='dark'] .arrival-film {
+  --arrival-beam: color-mix(in srgb, var(--accent-gold) 9%, transparent);
+  --arrival-light: color-mix(in srgb, var(--copper) 29%, transparent);
+  --arrival-shadow: var(--shade);
+  --arrival-orbit: var(--accent-gold);
+}
+.arrival-film > * {
+  pointer-events: none;
+}
+.arrival-haze {
+  position: absolute;
+  inset: -8%;
+  background:
+    linear-gradient(22deg, transparent 22%, var(--arrival-beam) 28%, transparent 38%),
+    linear-gradient(
+      22deg,
+      transparent 49%,
+      var(--arrival-beam) 55%,
+      transparent 64%,
+      var(--arrival-beam) 68%,
+      transparent 82%
+    ),
+    radial-gradient(ellipse 32% 22% at 14% 64%, var(--arrival-beam), transparent),
+    radial-gradient(ellipse 36% 20% at 84% 83%, var(--arrival-beam), transparent);
+  animation: morning-mist 950ms ease-out both;
+}
+@keyframes morning-mist {
+  from {
+    transform: translate3d(-3%, 2%, 0) scale(1.035);
+    opacity: 0.52;
+  }
+  to {
+    transform: translate3d(2%, -1%, 0);
+    opacity: 0.88;
+  }
+}
+.arrival-hills {
+  position: absolute;
+  width: 100%;
+  height: 57%;
+  left: 0;
+  bottom: 0;
+  color: var(--copper);
+  opacity: 0.19;
+  mask-image: linear-gradient(90deg, black, transparent 50%, black);
+}
+[data-theme='dark'] .arrival-hills {
+  color: var(--accent-gold);
+  opacity: 0.12;
+}
+.arrival-orbit {
+  position: absolute;
+  width: min(max(278px, var(--arrival-font) * 4.25), 96vw, 91vh);
+  color: var(--arrival-orbit);
+  animation: morning-halo 800ms cubic-bezier(0.18, 0.68, 0.22, 1) both;
+}
+@keyframes morning-halo {
+  from {
+    opacity: 0.08;
+    transform: scale(0.84) rotate(-7deg);
+  }
+  to {
+    opacity: 0.7;
+    transform: scale(1) rotate(0deg);
+  }
+}
+.arrival-wordmark {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 0.22em;
+  font: 740 var(--arrival-font)/1.2 var(--serif);
+  text-shadow: 0 0.04em 0.21em var(--arrival-light);
+}
+.arrival-title {
+  position: relative;
+  display: block;
+}
+.arrival-name {
+  display: block;
+  letter-spacing: 0.18em;
+  padding-left: 0.18em;
+  white-space: nowrap;
+  animation: morning-ink 520ms cubic-bezier(0.18, 0.72, 0.2, 1) both;
+}
+@keyframes morning-ink {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 0.12em, 0) scale(0.95);
+    filter: blur(5px);
+  }
+  70% {
+    filter: blur(0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: blur(0);
+  }
+}
+.arrival-seal {
+  position: absolute;
+  width: 0.355em;
+  bottom: 0.08em;
+  right: calc(100% - 0.04em);
+  transform-origin: 55% 78%;
+  animation: morning-seal 370ms 180ms cubic-bezier(0.19, 0.7, 0.24, 1) both;
+}
+.arrival-seal svg {
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 0 2px var(--arrival-light));
+}
+[data-theme='dark'] .arrival-seal svg {
+  filter: brightness(1.32) drop-shadow(0 0 0.5px var(--accent-gold))
+    drop-shadow(0 0 5px var(--arrival-light));
+}
+@keyframes morning-seal {
+  from {
+    opacity: 0;
+    transform: translateY(-38%) scale(1.25) rotate(-15deg);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(3%) scale(0.96) rotate(-6deg);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(-7deg);
+  }
+}
+.arrival-jp {
+  position: absolute;
+  top: 10%;
+  left: 104%;
+  padding-inline: 0.36em 0.12em;
+  border-block: 1px solid var(--arrival-orbit);
+  color: var(--tea);
+  writing-mode: vertical-rl;
+  font-size: max(12px, 0.141em);
+  line-height: 1.8;
+  letter-spacing: 0.24em;
+  white-space: nowrap;
+  animation: morning-script 430ms 105ms ease-out both;
+}
+.arrival-caption {
+  display: flex;
+  gap: 0.62em;
+  align-items: center;
+  font: 550 clamp(10px, 0.116em, 15px)/1.4 var(--mono);
+  letter-spacing: 0.28em;
+  color: var(--step);
+  white-space: nowrap;
+  animation: morning-script 420ms 155ms ease-out both;
+}
+.arrival-caption b {
+  color: var(--tea);
+  font-weight: 500;
+}
+.arrival-caption::before,
+.arrival-caption::after {
+  content: '';
+  width: 2.1em;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--arrival-orbit));
+}
+.arrival-caption::after {
+  transform: rotate(180deg);
+}
+@keyframes morning-script {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 7px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.arrival-skip {
+  position: absolute;
+  right: max(4vw, 22px, env(safe-area-inset-right));
+  bottom: max(5vh, 24px, env(safe-area-inset-bottom));
+  font: 500 12px/1.5 var(--sans);
+  color: var(--step);
+  letter-spacing: 0.08em;
+  opacity: 0.72;
+  animation: morning-hint 120ms 540ms ease-out forwards;
+}
+@keyframes morning-hint {
+  to {
+    opacity: 0;
+  }
+}
+.arrival-skip kbd {
+  margin: 0 1px;
+  padding: 1px 5px;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+.arrival-dust,
+.arrival-drawing {
+  position: absolute;
+  inset: 0;
+}
+.arrival-dust i {
+  position: absolute;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--accent-gold);
+  box-shadow: 0 0 7px 1px var(--accent-gold);
+  animation: morning-mote 880ms var(--glint) ease-out both;
+}
+.arrival-dust i:nth-child(4n) {
+  border-radius: 0;
+  transform: rotate(45deg);
+}
+@keyframes morning-mote {
+  from {
+    opacity: 0;
+    translate: -6px var(--lift);
+  }
+  48% {
+    opacity: 0.8;
+  }
+  to {
+    opacity: 0;
+    translate: 14px -15px;
+  }
+}
+
+/* 三片远中景轻旋，最近的一片沿镜头右下缘快速掠过。 */
+.arrival-leaf {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: auto;
+  overflow: visible;
+  transform-origin: 50% 65%;
+  animation: 950ms linear both;
+  pointer-events: none;
+}
+.leaf-far {
+  width: clamp(24px, 3vw, 62px);
+  opacity: 0.69;
+  animation-name: ginkgo-far;
+}
+@keyframes ginkgo-far {
+  from {
+    transform: translate(30vw, 6vh) perspective(700px) rotate(-32deg) rotateX(58deg) rotateY(-16deg);
+  }
+  46% {
+    transform: translate(24vw, 19vh) perspective(700px) rotate(-82deg) rotateX(14deg) rotateY(9deg);
+  }
+  to {
+    transform: translate(17vw, 24vh) perspective(700px) rotate(-118deg) rotateX(-39deg) rotateY(43deg);
+  }
+}
+.leaf-drift {
+  width: clamp(40px, 5.8vw, 104px);
+  animation-name: ginkgo-drift;
+}
+@keyframes ginkgo-drift {
+  from {
+    transform: translate(91vw, -3vh) perspective(700px) rotate(96deg) rotateX(-24deg) rotateY(-38deg);
+  }
+  42% {
+    transform: translate(74vw, 18vh) perspective(700px) rotate(45deg) rotateX(24deg) rotateY(6deg);
+  }
+  73% {
+    transform: translate(70vw, 25vh) perspective(700px) rotate(13deg) rotateX(53deg) rotateY(24deg);
+  }
+  to {
+    transform: translate(71vw, 33vh) perspective(700px) rotate(-23deg) rotateX(32deg) rotateY(53deg);
+  }
+}
+.leaf-turn {
+  width: clamp(54px, 7.7vw, 148px);
+  animation-name: ginkgo-turn;
+}
+@keyframes ginkgo-turn {
+  from {
+    transform: translate(24vw, 35vh) perspective(800px) rotate(51deg) rotateX(-60deg) rotateY(28deg);
+  }
+  36% {
+    transform: translate(13vw, 56vh) perspective(800px) rotate(-19deg) rotateX(-27deg) rotateY(12deg);
+  }
+  67% {
+    transform: translate(9vw, 62vh) perspective(800px) rotate(-66deg) rotateX(12deg) rotateY(-9deg);
+  }
+  to {
+    transform: translate(12vw, 78vh) perspective(800px) rotate(-117deg) rotateX(50deg) rotateY(-26deg);
+  }
+}
+.leaf-near {
+  width: clamp(132px, 20vw, 425px);
+  opacity: 0.88;
+  filter: blur(2px);
+  animation-name: ginkgo-sweep;
+}
+@media (max-width: 560px) {
+  .leaf-turn {
+    left: -10vw;
+  }
+  .leaf-near {
+    left: 4vw;
+  }
+}
+@keyframes ginkgo-sweep {
+  from {
+    transform: translate(117vw, 17vh) perspective(980px) rotate(-94deg) rotateX(-50deg) rotateY(37deg)
+      scale(0.7);
+  }
+  46% {
+    transform: translate(73vw, 54vh) perspective(980px) rotate(-39deg) rotateX(-33deg) rotateY(15deg)
+      scale(0.94);
+  }
+  72% {
+    transform: translate(46vw, 83vh) perspective(980px) rotate(16deg) rotateX(18deg) rotateY(-13deg)
+      scale(1.32);
+  }
+  to {
+    transform: translate(0vw, 128vh) perspective(980px) rotate(63deg) rotateX(57deg) rotateY(-38deg)
+      scale(1.65);
+  }
+}
