@@ -22,7 +22,10 @@ export function renderMarkdown(
   signal: AbortSignal,
   zoom: boolean,
 ): Heading[] {
-  const fragment = DOMPurify.sanitize(marked.parse(source, { async: false, gfm: true }), {
+  // 任务项以只读字符保留勾选状态，表单控件不进入清洗白名单。
+  const renderer = new marked.Renderer()
+  renderer.checkbox = ({ checked }) => (checked ? '☑︎ ' : '☐ ')
+  const fragment = DOMPurify.sanitize(marked.parse(source, { async: false, gfm: true, renderer }), {
     RETURN_DOM_FRAGMENT: true,
     ALLOW_DATA_ATTR: false,
     ALLOW_ARIA_ATTR: false,

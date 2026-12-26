@@ -79,9 +79,11 @@ export type Stats = {
 
 export class ApiError extends Error {
   readonly status: number
-  constructor(message: string, status: number) {
+  readonly data?: unknown
+  constructor(message: string, status: number, data?: unknown) {
     super(message)
     this.status = status
+    this.data = data
   }
 }
 
@@ -116,7 +118,7 @@ export async function api<T>(
     headers.set('Authorization', 'Bearer ' + token)
   }
   if (body && !(body instanceof FormData)) headers.set('Content-Type', 'application/json')
-  const timer = window.setTimeout(abort, timeout)
+  const timer = setTimeout(abort, timeout)
   try {
     const response = await fetch(path, {
       headers,
@@ -136,13 +138,17 @@ export async function api<T>(
       : null
     if (!response.ok || data === null || zip) {
       if (response.status === 401 && token) document.dispatchEvent(new CustomEvent('kumoma:auth-expired'))
+      const detail = data?.detail
+      const structured = detail && typeof detail === 'object' ? detail : undefined
+      const message = typeof detail === 'string' ? detail : structured?.message
       throw new ApiError(
-        typeof data?.detail === 'string'
-          ? data.detail
+        typeof message === 'string'
+          ? message
           : response.status === 413
             ? '请求过大，请缩小图片后重试。'
             : '暂时无法连接云隙后端，请稍后重试。',
         response.status,
+        structured,
       )
     }
     return data as T

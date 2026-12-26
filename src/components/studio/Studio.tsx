@@ -11,6 +11,7 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import { api, errorText } from '../../lib/api'
+import { cleanSnapshots } from '../../lib/studioSnapshots'
 import ArticleEditor from './ArticleEditor'
 import Dashboard from './Dashboard'
 import NoteDesk from './NoteDesk'
@@ -43,6 +44,7 @@ export default function Studio() {
   }
 
   useEffect(() => {
+    cleanSnapshots()
     setReady(true)
     const controller = new AbortController()
     const lock = () => {
@@ -207,7 +209,7 @@ export default function Studio() {
             </button>
           </header>
           <div hidden={tab !== 0}>
-            <ArticleEditor token={token} dirty={dirty} setDirty={setDirty} />
+            <ArticleEditor active={tab === 0 && !expired} token={token} dirty={dirty} setDirty={setDirty} />
           </div>
           {tab === 1 && <NoteDesk token={token} />}
           {tab === 2 && <Moderation token={token} />}
