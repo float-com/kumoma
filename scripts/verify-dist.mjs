@@ -1,5 +1,6 @@
 // 构建后检查静态站内部链接和资源。在 CI 中也能执行，无需浏览器或联网。
 import { readFile, readdir, stat } from 'node:fs/promises'
+import { gzipSync } from 'node:zlib'
 import { resolve, relative, sep } from 'node:path'
 import { navigation } from '../src/config/site.ts'
 import { resume } from '../src/config/resume.ts'
@@ -104,6 +105,55 @@ for (const file of documents) {
     if (!paths.has(pathname)) paths.set(pathname, file)
   }
 }
+
+// 从最终 HTML 的入口（含 Astro islands、预加载和内联模块）追踪静态及动态依赖。
+const graph = JSON.parse(await readFile('.astro/studio-chunks.json', 'utf8'))
+const editorFiles = Object.keys(graph).filter((file) => graph[file].editor.length)
+if (
+  !editorFiles.some((file) => graph[file].editor.includes('MarkdownEditor')) ||
+  !editorFiles.some((file) => graph[file].editor.includes('@codemirror/view'))
+)
+  throw Error('构建清单缺少 CodeMirror 编辑器')
+function dependencies(html, dynamic = true) {
+  const pending = Object.keys(graph).filter((file) => html.includes('/' + file))
+  const linked = new Set()
+  while (pending.length) {
+    const file = pending.pop()
+    if (linked.has(file) || !graph[file]) continue
+    linked.add(file)
+    pending.push(...graph[file].imports)
+    if (dynamic) pending.push(...graph[file].dynamic)
+  }
+  return linked
+}
+const studioHTML = await readFile(resolve(root, 'studio/index.html'), 'utf8')
+const studioFiles = dependencies(studioHTML)
+const eager = dependencies(studioHTML, false)
+let rawTotal = 0,
+  gzipTotal = 0
+for (const file of editorFiles) {
+  if (!studioFiles.has(file) || eager.has(file)) throw Error('编辑器必须仅在写作台动态加载 ' + file)
+  const bytes = await readFile(resolve(root, file))
+  const gzip = gzipSync(bytes).length
+  rawTotal += bytes.length
+  gzipTotal += gzip
+  console.log(`${file}  原始 ${bytes.length} B，gzip ${gzip} B`)
+}
+let publicCount = 0
+for (const file of documents.filter(
+  (name) => name.endsWith('.html') && name !== 'studio' + sep + 'index.html',
+)) {
+  const html = await readFile(resolve(root, file), 'utf8')
+  const linked = dependencies(html)
+  if (editorFiles.some((f) => linked.has(f)) || /@codemirror\/|@lezer\//.test(html))
+    throw Error('公开页面引入编辑器 ' + file)
+  if (!file.startsWith('demos' + sep) && !linked.size) throw Error('未识别页面入口 ' + file)
+  publicCount++
+}
+console.log(
+  `CodeMirror 6 合计原始 ${rawTotal} B，gzip ${gzipTotal} B。${publicCount} 个公开 HTML 入口引入 0 B。`,
+)
+if (gzipTotal > 160000) console.warn('CodeMirror 6 超过 160 KB gzip 目标，请检查依赖清单。')
 
 const registry = JSON.parse(await readFile(resolve(root, 'static-posts.json'), 'utf8'))
 for (const entry of registry) {

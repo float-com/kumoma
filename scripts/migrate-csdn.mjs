@@ -1,5 +1,5 @@
 /**
- * 用法：npm run migrate -- <导出目录> [--force]
+ * 用法：npm run migrate -- <单篇.md 或导出目录> [--dry-run] [--force]
  * 原稿只读。用 Markdown 语法树定位图片，只替换 URL，尽量保留原来的排版和代码。
  * 仅对自己有权迁移的文章及图片运行。下载失败会保留原链接、强制设为草稿并返回非零退出码。
  */
@@ -11,8 +11,11 @@ import { unified } from 'unified'
 import remarkParse from 'remark-parse'
 
 const md = unified().use(remarkParse)
-const source = process.argv[2]
-const force = process.argv.slice(3).includes('--force')
+const args = process.argv.slice(2)
+const inputs = args.filter((arg) => !arg.startsWith('--'))
+const source = inputs[0]
+const force = args.includes('--force')
+const dryRun = args.includes('--dry-run')
 const target = resolve('src/content/blog')
 const publicDir = resolve('public/images/blog')
 const hosts = ['csdnimg.cn', 'csdn.net', 'csdnimg.com']
@@ -41,6 +44,34 @@ function csdnURL(raw) {
   }
 }
 
+// 仅删除图床的处理参数，其他查询参数按原顺序、原编码保留。
+function stripWatermark(url) {
+  const clean = new URL(url)
+  clean.hash = ''
+  clean.search = clean.search
+    .slice(1)
+    .split('&')
+    .filter((part) => {
+      const [[name, value] = []] = new URLSearchParams(part)
+      return name?.toLowerCase() !== 'x-oss-process' && !/watermark/i.test(name + '=' + value)
+    })
+    .join('&')
+  return clean.href
+}
+
+class ImageUnavailable extends Error {}
+
+async function migrateImage(url, slug) {
+  const clean = stripWatermark(url)
+  try {
+    return await download(clean, slug)
+  } catch (error) {
+    if (url === clean || !(error instanceof ImageUnavailable)) throw error
+    console.warn('原图不可用，回退原带参链接', new URL(url).pathname, error.message)
+    return download(url, slug)
+  }
+}
+
 // 仅允许 CSDN 图床。手动校验重定向，省略 Referer，防止相同 URL 重复下载。
 async function download(url, slug, redirects = 0) {
   const response = await fetch(url, {
@@ -56,10 +87,12 @@ async function download(url, slug, redirects = 0) {
     if (next) return download(next, slug, redirects + 1)
     throw Error('图床重定向地址不在允许范围')
   }
-  if (!response.ok) throw Error('HTTP ' + response.status)
   const mime = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()
   const ext = formats.get(mime)
-  if (!ext) throw Error('非预期的图片类型 ' + mime)
+  if (!response.ok || !ext || !response.body) {
+    await response.body?.cancel()
+    throw new ImageUnavailable(!response.ok ? 'HTTP ' + response.status : '非预期的图片类型 ' + mime)
+  }
   const chunks = []
   let length = 0
   for await (const chunk of response.body) {
@@ -67,7 +100,7 @@ async function download(url, slug, redirects = 0) {
     if (length > maxBytes) throw Error('图片超过 16 MiB')
     chunks.push(chunk)
   }
-  if (!length) throw Error('空图片')
+  if (!length) throw new ImageUnavailable('空图片')
   const file = hash(url) + '.' + ext
   await mkdir(join(publicDir, slug), { recursive: true })
   await writeFile(join(publicDir, slug, file), Buffer.concat(chunks))
@@ -89,11 +122,14 @@ function images(nodes, body) {
     if (start == null) continue
     const raw = body.slice(start, node.position.end.offset)
     if (node.type === 'image' || (node.type === 'definition' && refs.has(node.identifier))) {
-      const pos = raw.indexOf(
-        node.url,
-        node.type === 'image' ? raw.indexOf('](') + 2 : raw.indexOf(']:') + 2,
-      )
-      if (pos >= 0) list.push({ pos: start + pos, url: node.url })
+      // remark 会解码实体。按源文本的长度替换，避免把 &amp; 的尾部留在新链接中。
+      const offset = node.type === 'image' ? raw.indexOf('](') + 2 : raw.indexOf(']:') + 2
+      for (const url of [node.url, node.url.replaceAll('&', '&amp;')]) {
+        const pos = raw.indexOf(url, offset)
+        if (pos < 0) continue
+        list.push({ pos: start + pos, url })
+        break
+      }
     } else if (node.type === 'html') {
       for (const match of raw.matchAll(/<img\b[^>]*?\ssrc\s*=\s*(['"])(.*?)\1/gi)) {
         list.push({ pos: start + match.index + match[0].lastIndexOf(match[2]), url: match[2] })
@@ -112,8 +148,8 @@ async function convert(input) {
       .replace(/[^a-z0-9\p{Script=Han}]+/gu, '-')
       .replace(/^-+|-+$/g, '') || 'post-' + hash(name)
   const file = join(target, slug + '.md')
-  if (resolve(input) === file) throw Error('来源不能是目标文章本身')
-  if (!force && (await stat(file).catch(() => null))) {
+  if (!dryRun && resolve(input) === file) throw Error('来源不能是目标文章本身')
+  if (!dryRun && !force && (await stat(file).catch(() => null))) {
     console.log('跳过已有文章', slug)
     return
   }
@@ -139,7 +175,11 @@ async function convert(input) {
     title: String(data.title || text(heading) || name),
     pubDate: date.toISOString().slice(0, 10),
     ...(data.updatedDate && { updatedDate: data.updatedDate }),
-    category: String(data.category || data.categories?.[0] || '技术笔记'),
+    category: String(
+      data.category ||
+        (Array.isArray(data.categories) ? data.categories[0] : data.categories) ||
+        '技术笔记',
+    ),
     tags: tags.filter(Boolean).map(String),
     summary: String(data.summary || data.description || text(paragraph).slice(0, 110) || name),
     ...(data.cover && { cover: String(data.cover) }),
@@ -147,13 +187,26 @@ async function convert(input) {
     ...(data.originalUrl && { originalUrl: data.originalUrl }),
     draft: data.draft === true,
   }
+  const pictures = images(nodes, body)
+  if (dryRun) {
+    const urls = pictures.map(({ url }) => url).reverse()
+    if (meta.cover) urls.push(meta.cover)
+    console.log('[试跑] Slug', slug, '· 标题', meta.title)
+    console.log('分类', meta.category, '· 标签', meta.tags.join('、') || '无', '· 日期', meta.pubDate)
+    console.log('图片总数', urls.length, '（含封面）')
+    urls.forEach((raw, i) => {
+      const url = csdnURL(raw)
+      console.log(i + 1, '原始链接', raw, '→ 去水印后', url ? stripWatermark(url) : raw)
+    })
+    return
+  }
   const cache = new Map()
   async function local(raw) {
     const url = csdnURL(raw)
     if (!url) return raw
     if (!cache.has(url)) {
       try {
-        cache.set(url, await download(url, slug))
+        cache.set(url, await migrateImage(url, slug))
       } catch (error) {
         console.error('图片下载失败', slug, new URL(url).pathname, error.message)
         meta.draft = true
@@ -163,7 +216,7 @@ async function convert(input) {
     }
     return cache.get(url)
   }
-  for (const { pos, url } of images(nodes, body)) {
+  for (const { pos, url } of pictures) {
     body = body.slice(0, pos) + (await local(url)) + body.slice(pos + url.length)
   }
   if (meta.cover) meta.cover = await local(meta.cover)
@@ -174,18 +227,36 @@ async function convert(input) {
   console.log(meta.draft ? '已生成草稿' : '已导入', file)
 }
 
-if (!source || source === '--help') {
-  console.log('用法：npm run migrate -- <CSDN Markdown 目录> [--force]')
-  if (!source) process.exitCode = 1
+if (
+  args.includes('--help') ||
+  inputs.length !== 1 ||
+  args.some((a) => a.startsWith('--') && !['--force', '--dry-run'].includes(a))
+) {
+  console.log('用法：npm run migrate -- <单篇.md 或导出目录> [--dry-run] [--force]')
+  if (!args.includes('--help')) process.exitCode = 1
 } else {
-  await mkdir(target, { recursive: true })
-  const items = await readdir(resolve(source), { withFileTypes: true })
-  for (const item of items.filter((f) => f.isFile() && /\.md$/i.test(f.name))) {
-    try {
-      await convert(resolve(source, item.name))
-    } catch (error) {
-      console.error(item.name, error.message)
-      process.exitCode = 1
+  try {
+    const path = resolve(source)
+    const info = await stat(path)
+    const files = info.isDirectory()
+      ? (await readdir(path, { withFileTypes: true }))
+          .filter((f) => f.isFile() && /\.md$/i.test(f.name))
+          .map((f) => join(path, f.name))
+      : info.isFile() && /\.md$/i.test(path)
+        ? [path]
+        : []
+    if (!files.length) throw Error('未找到 .md 文件，请检查导出路径')
+    if (!dryRun) await mkdir(target, { recursive: true })
+    for (const file of files) {
+      try {
+        await convert(file)
+      } catch (error) {
+        console.error(basename(file), error.message)
+        process.exitCode = 1
+      }
     }
+  } catch (error) {
+    console.error('无法迁移', error.message)
+    process.exitCode = 1
   }
 }
