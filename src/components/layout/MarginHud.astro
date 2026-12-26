@@ -72,7 +72,7 @@ import { site } from '../../config/site'
       --light-ray: color-mix(in srgb, var(--accent-amber) 7%, transparent);
     }
     :global([data-theme='dark']) .star-field {
-      color: color-mix(in srgb, var(--accent-amber) 34%, var(--step));
+      color: color-mix(in srgb, var(--accent-gold) 38%, var(--step));
       --light-ray: color-mix(in srgb, var(--accent-amber) 6%, transparent);
     }
     .star-field svg {
@@ -85,9 +85,8 @@ import { site } from '../../config/site'
       animation: orbit 45s linear infinite;
     }
     :global([data-theme='dark']) .star-field svg {
-      opacity: 0.28;
-      stroke-width: 1;
-      filter: drop-shadow(0 0 10px color-mix(in srgb, var(--accent-gold) 20%, transparent));
+      opacity: 0.34;
+      stroke-width: 1.05;
     }
     .north {
       right: -11vw;
@@ -166,7 +165,6 @@ import { site } from '../../config/site'
     .ruler-cursor {
       position: absolute;
       inset: 0;
-      filter: drop-shadow(0 0 6px var(--accent-gold));
       transform: translateY(var(--read, 0%));
       transition: transform 0.48s cubic-bezier(0.22, 1, 0.36, 1);
     }
@@ -177,8 +175,8 @@ import { site } from '../../config/site'
       top: -4px;
       width: 24px;
       height: 9px;
-      opacity: 0.9;
-      background: var(--accent-amber);
+      opacity: 0.94;
+      background: linear-gradient(90deg, var(--accent-amber), var(--accent-gold));
       clip-path: polygon(0 44%, 72% 44%, 72% 0, 100% 50%, 72% 100%, 72% 56%, 0 56%);
     }
     .axis {

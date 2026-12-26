@@ -24,6 +24,24 @@
   z-index: -1;
   overflow: hidden;
 }
+.stage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 42% 66% at 74% 48%,
+    color-mix(in srgb, var(--accent-gold) 22%, transparent),
+    transparent 74%
+  );
+}
+[data-theme='dark'] .stage::before {
+  background: radial-gradient(
+    ellipse 44% 68% at 74% 48%,
+    color-mix(in srgb, var(--accent-amber) 18%, transparent),
+    transparent 74%
+  );
+}
 .scenery {
   object-fit: cover;
   object-position: right;
@@ -119,27 +137,49 @@
   padding-inline: clamp(11px, 1.2vw, 18px);
 }
 .hero-resume {
-  color: var(--ivory);
-  background: linear-gradient(115deg, var(--deep), var(--shell));
-  box-shadow: inset 0 -2px var(--accent-gold);
+  position: relative;
+  overflow: hidden;
+  color: var(--text-primary);
+  border: 1px solid color-mix(in srgb, var(--copper) 44%, var(--border-line));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--accent-gold) 15%, var(--bg-surface)),
+    var(--bg-surface) 72%
+  );
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--accent-gold) 78%, transparent);
 }
 .hero-resume svg {
-  color: var(--accent-gold);
+  color: var(--tea);
 }
 .hero-resume:hover,
 .hero-resume:focus-visible {
-  color: var(--accent-gold);
+  color: var(--tea);
+  border-color: var(--accent-amber);
   transform: translateY(-2px);
+  box-shadow:
+    inset 0 -2px 0 var(--accent-amber),
+    0 8px 18px -8px color-mix(in srgb, var(--accent-gold) 45%, transparent);
 }
 [data-theme='dark'] .hero-resume {
-  background: var(--accent-gold);
-  color: var(--deep);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--accent-gold) 15%, var(--bg-subtle)),
+    color-mix(in srgb, var(--bg-surface) 92%, var(--deep))
+  );
+  border-color: color-mix(in srgb, var(--accent-gold) 56%, var(--border-line));
+  color: var(--text-primary);
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--accent-gold) 70%, transparent);
 }
 [data-theme='dark'] .hero-resume svg {
-  color: currentColor;
+  color: var(--accent-gold);
 }
+[data-theme='dark'] .hero-resume:hover,
 [data-theme='dark'] .hero-resume:focus-visible {
-  box-shadow: inset 0 0 0 3px var(--deep);
+  color: var(--accent-gold);
+  border-color: var(--accent-gold);
+  box-shadow:
+    inset 0 -2px 0 var(--accent-gold),
+    0 8px 20px -8px color-mix(in srgb, var(--accent-gold) 34%, transparent);
 }
 .dialogue {
   position: relative;
@@ -159,9 +199,10 @@
   position: absolute;
   top: -1px;
   left: 24px;
-  width: 60px;
+  width: 66px;
   height: 3px;
-  background: var(--accent-amber);
+  border-radius: 0 0 2px 2px;
+  background: linear-gradient(90deg, var(--accent-amber), var(--accent-gold));
 }
 .portrait {
   width: 56px;
@@ -297,6 +338,11 @@
   right: 2%;
   bottom: 7%;
   z-index: -1;
+  opacity: 0.84;
+  mask-image: linear-gradient(135deg, transparent 4%, black 38%);
+}
+[data-theme='dark'] .server-img {
+  opacity: 0.78;
 }
 .node-stats,
 .node-stack {
@@ -1005,6 +1051,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--text-body);
+}
+@media (max-width: 780px) {
+  .dialogue {
+    backdrop-filter: none;
+    background: color-mix(in srgb, var(--bg-surface) 96%, transparent);
+  }
 }
 @media (max-width: 700px) {
   .archive .section-head {

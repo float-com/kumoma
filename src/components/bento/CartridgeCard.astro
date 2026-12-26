@@ -16,7 +16,13 @@ const url = `/works/${flagship.slug}/`
     <div class="grip"><span>{site.brand}</span><i></i><b></b></div>
     <div class="cart-content">
       <a class="art" href={url}>
-        <img src={flagship.cover} alt={flagship.subtitle + ' · 游戏封面'} width="1512" height="672" />
+        <img
+          src={flagship.cover}
+          alt={flagship.subtitle + ' · 游戏封面'}
+          width="1152"
+          height="512"
+          decoding="async"
+        />
         {flagship.version && <span class="version cut">DEMO v{flagship.version}</span>}
       </a>
       <div class="game-info">

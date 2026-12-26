@@ -162,8 +162,13 @@ img {
   margin-inline: auto;
 }
 main.wrap {
+  position: relative;
+  z-index: 1;
   margin-block: 30px 44px;
   flex: 1;
+}
+:root:not([data-studio-focus='true']) main.wrap[data-view-path] {
+  view-transition-name: stage-main;
 }
 main.wrap:has(> .article-grid, > .detail, .online-reader) {
   max-width: var(--reading-width);
@@ -216,12 +221,22 @@ pre {
   line-height: 1.25;
 }
 .btn.primary {
-  background: linear-gradient(115deg, var(--accent-amber), var(--copper));
+  background: linear-gradient(122deg, var(--accent-amber), var(--copper));
   color: var(--ivory);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ivory) 28%, transparent),
+    0 6px 18px -6px color-mix(in srgb, var(--copper) 52%, transparent);
 }
 .btn.primary:hover {
-  background: var(--copper);
+  background: linear-gradient(122deg, color-mix(in srgb, var(--accent-amber) 82%, var(--copper)), var(--copper));
+  color: var(--ivory);
   transform: translateY(-2px);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ivory) 34%, transparent),
+    0 10px 22px -6px color-mix(in srgb, var(--accent-amber) 58%, transparent);
+}
+.btn.primary:active {
+  transform: translateY(0);
 }
 .btn.outline {
   border: 1px solid var(--rule);
@@ -332,22 +347,30 @@ pre {
   border: 1px solid var(--border-line);
   border-radius: 12px;
   box-shadow:
-    0 3px 0 var(--shade),
-    0 6px 20px color-mix(in srgb, var(--shade) 38%, transparent);
+    inset 0 1px 0 color-mix(in srgb, var(--ivory) 88%, transparent),
+    0 1px 2px color-mix(in srgb, var(--shade) 75%, transparent),
+    0 10px 28px -12px color-mix(in srgb, var(--deep) 14%, transparent);
   padding: var(--pad);
   transition:
-    border-color 0.22s,
-    transform 0.22s,
-    box-shadow 0.22s;
+    border-color 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+[data-theme='dark'] .panel {
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--accent-gold) 13%, transparent),
+    0 1px 2px #00000044,
+    0 14px 34px -14px #00000080;
 }
 .panel::after {
   --cross: linear-gradient(var(--text-muted), var(--text-muted));
   content: '';
   position: absolute;
   inset: 8px;
-  opacity: 0.62;
+  opacity: 0.24;
   pointer-events: none;
   z-index: 2;
+  transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1);
   background:
     var(--cross) 0 4px/9px 1px,
     var(--cross) 4px 0/1px 9px,
@@ -419,16 +442,30 @@ pre {
 }
 .status.online {
   color: color-mix(in srgb, var(--accent-sage) 75%, var(--text-primary));
+  border: 1px solid color-mix(in srgb, var(--accent-sage) 24%, var(--border-line));
 }
 .status.online i {
   background: var(--accent-sage);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-sage) 16%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-sage) 18%, transparent);
+}
+:root:not([data-particles='off']) .status.online i {
+  animation: status-breathe 3.6s ease-in-out infinite;
+}
+@keyframes status-breathe {
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-sage) 18%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent-sage) 28%, transparent);
+  }
 }
 .topbar {
   position: sticky;
   top: 0;
   z-index: 10;
-  border-bottom: 1px solid var(--border-line);
+  border-bottom: 1px solid color-mix(in srgb, var(--border-line) 85%, transparent);
+  view-transition-name: topbar;
 }
 /* 模糊层独立绘制，悬浮音乐开关仍能以视口为定位基准。 */
 .topbar::before {
@@ -437,8 +474,8 @@ pre {
   z-index: -1;
   inset: 0;
   pointer-events: none;
-  background: color-mix(in srgb, var(--bg-surface) 95%, transparent);
-  backdrop-filter: blur(14px);
+  background: color-mix(in srgb, var(--bg-surface) 90%, transparent);
+  backdrop-filter: blur(16px);
 }
 .top-inner,
 .brand,
@@ -466,6 +503,10 @@ pre {
 .brand img,
 .footer img {
   transform: rotate(-5deg);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.brand:hover img {
+  transform: rotate(0deg) scale(1.06);
 }
 .brand span {
   font: 600 13px/1.35 var(--serif);
@@ -488,6 +529,26 @@ pre {
   font-weight: 600;
   font-size: 15px;
 }
+.top-inner nav a::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  right: 0;
+  height: 2.5px;
+  border-radius: 2px 2px 0 0;
+  background: linear-gradient(90deg, var(--accent-amber), var(--accent-gold));
+  transform: scaleX(0);
+  transform-origin: center;
+  opacity: 0;
+  transition:
+    transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s;
+}
+.top-inner nav a:hover::after {
+  transform: scaleX(0.64);
+  opacity: 0.6;
+}
 .top-inner nav a[href='/resume/'] {
   color: var(--tea);
   gap: 6px;
@@ -504,13 +565,8 @@ pre {
   color: var(--tea);
 }
 .top-inner nav a[aria-current]::after {
-  content: '';
-  position: absolute;
-  bottom: -1px;
-  left: 0;
-  right: 0;
-  background: var(--accent-amber);
-  height: 3px;
+  transform: scaleX(1);
+  opacity: 1;
 }
 .top-tools {
   gap: 5px;
@@ -536,6 +592,8 @@ pre {
   color: var(--tea);
 }
 .footer {
+  position: relative;
+  z-index: 1;
   padding: 23px 0 30px;
   border-top: 1px solid var(--rule);
   gap: 20px;
@@ -819,7 +877,8 @@ html:has(dialog[open]) {
   .top-inner nav a[aria-current] {
     background: var(--tint);
   }
-  .top-inner nav a[aria-current]::after {
+  .top-inner nav a::after {
+    bottom: 4px;
     left: 32%;
     right: 32%;
     height: 2px;
@@ -849,6 +908,10 @@ html:has(dialog[open]) {
   :root {
     --gap: 15px;
     --pad: 21px;
+  }
+  .topbar::before {
+    backdrop-filter: none;
+    background: color-mix(in srgb, var(--bg-surface) 96%, transparent);
   }
   html {
     scroll-padding-top: 82px;
@@ -919,8 +982,13 @@ html:has(dialog[open]) {
     padding-inline: 7px;
   }
 }
-/* 由站内顶栏 ✨ 按钮主动关闭氛围动效，避免被操作系统设置强行锁死。 */
+/* 由站内顶栏 ✨ 按钮主动关闭氛围动效，避免被操作系统设置强行锁死；切到后台标签页时也暂停常驻动画省电。 */
 [data-particles='off'] .star-field svg,
-[data-particles='off'] .character {
+[data-particles='off'] .character,
+[data-tab-hidden='true'] .particles svg,
+[data-tab-hidden='true'] .particles i,
+[data-tab-hidden='true'] .star-field svg,
+[data-tab-hidden='true'] .character,
+[data-tab-hidden='true'] .status.online i {
   animation-play-state: paused !important;
 }

@@ -3,11 +3,26 @@
   grid-template-columns: 30px 82px minmax(0, 1fr) 100px 80px 18px;
   align-items: center;
   gap: 14px;
-  padding: 21px 6px;
+  padding: 20px 12px;
+  border-radius: 8px;
   border-bottom: 1px dashed var(--border-line);
+  transition:
+    background 0.22s ease,
+    border-color 0.22s ease;
+}
+.post-list a:hover {
+  background: color-mix(in srgb, var(--tint) 72%, transparent);
 }
 .post-list a:last-child {
   border-bottom: none;
+}
+.post-list a svg:last-child {
+  transition:
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.2s;
+}
+.post-list a:hover svg:last-child {
+  transform: translateX(4px);
 }
 .post-list a:hover strong,
 .post-list a:hover svg {
@@ -237,7 +252,7 @@
   transform: scaleX(0);
   transform-origin: left;
   height: 3px;
-  background: var(--accent-amber);
+  background: linear-gradient(90deg, var(--accent-amber), var(--accent-gold));
   z-index: 12;
 }
 @media (max-width: 940px) {
@@ -294,7 +309,7 @@
     width: 100%;
   }
   .post-list a {
-    padding: 16px 0;
+    padding: 16px 6px;
     grid-template-columns: auto 1fr auto auto;
     gap: 9px;
   }

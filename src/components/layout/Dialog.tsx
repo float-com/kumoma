@@ -28,6 +28,7 @@ export default function Dialog({
       document.dispatchEvent(new Event('kumoma:dialog'))
     }
   }, [variant])
+  const showMusic = !variant.includes('publish') && !variant.includes('version')
   return (
     <dialog
       ref={ref}
@@ -45,7 +46,7 @@ export default function Dialog({
       >
         <div className="modal-title">
           <h2>{title}</h2>
-          <div className="modal-music" />
+          {showMusic && <div className="modal-music" />}
           <button className="icon-button" aria-label="关闭弹窗" onClick={close}>
             <X size={21} />
           </button>

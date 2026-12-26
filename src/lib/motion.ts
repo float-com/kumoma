@@ -1,9 +1,19 @@
-// 委托指针事件，使筛选后新出现的卡片也能立即响应。
+// 委托指针高光、卡片滚动轻浮入场、顶部晨光路由进度线与克制金环点按反馈。
 const enabled = matchMedia('(hover: hover) and (pointer: fine)')
+const revealSelector =
+  '.bento > .panel:not(.hero), .gallery > .panel, .detail > .panel, .resume-section, .about-grid .panel, .timeline li'
+const tapSelector = '.btn, .topbar nav a, .more, .desk-tabs button, .mode-tabs button'
+
 let panel: HTMLElement | null = null
 let tile: HTMLElement | null = null
 let sample: PointerEvent | undefined
 let frame = 0
+let revealObserver: IntersectionObserver | null = null
+let beamTimer = 0
+
+function particlesOn() {
+  return document.documentElement.dataset.particles !== 'off'
+}
 
 function reset(el: HTMLElement | null) {
   if (!el) return
@@ -67,9 +77,114 @@ function bindPointer() {
   document.removeEventListener('pointermove', move)
   if (enabled.matches) document.addEventListener('pointermove', move, { passive: true })
 }
+
+function markShown(el: HTMLElement, delayMs: number) {
+  el.style.setProperty('--reveal-delay', `${delayMs}ms`)
+  el.dataset.reveal = 'shown'
+  const settle = () => {
+    if (el.dataset.reveal === 'shown') el.dataset.reveal = 'done'
+    el.style.removeProperty('--reveal-delay')
+  }
+  el.addEventListener('animationend', settle, { once: true })
+  window.setTimeout(settle, 650 + delayMs)
+}
+
+// 仅对初载时位于视口折线以下的卡片启用柔和浮现，保证首屏 0 延迟、0 闪烁，并幂等兼容多次 page-load。
+function setupReveal() {
+  revealObserver?.disconnect()
+  revealObserver = null
+  const nodes = [...document.querySelectorAll<HTMLElement>(revealSelector)]
+  if (!particlesOn() || typeof IntersectionObserver === 'undefined') {
+    for (const el of nodes) {
+      if (el.dataset.reveal === 'pending') delete el.dataset.reveal
+    }
+    return
+  }
+  const thresholdY = window.innerHeight * 0.96
+  const targets: HTMLElement[] = []
+  for (const el of nodes) {
+    if (el.closest('astro-island')) continue
+    if (el.dataset.reveal === 'shown' || el.dataset.reveal === 'done') continue
+    const rect = el.getBoundingClientRect()
+    if (rect.height <= 0) continue
+    if (rect.top > thresholdY) {
+      targets.push(el)
+    } else if (el.dataset.reveal === 'pending') {
+      markShown(el, 0)
+    }
+  }
+  if (!targets.length) return
+  revealObserver = new IntersectionObserver(
+    (entries) => {
+      let batch = 0
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue
+        const el = entry.target as HTMLElement
+        markShown(el, Math.min(batch++, 4) * 45)
+        revealObserver?.unobserve(el)
+      }
+    },
+    { rootMargin: '0px 0px 24px 0px', threshold: 0.01 },
+  )
+  for (const el of targets) {
+    el.dataset.reveal = 'pending'
+    revealObserver.observe(el)
+  }
+}
+
+function startBeam() {
+  if (!particlesOn()) return
+  const beam = document.querySelector<HTMLElement>('.route-beam')
+  if (!beam) return
+  clearTimeout(beamTimer)
+  delete beam.dataset.state
+  void beam.offsetWidth
+  beam.dataset.state = 'loading'
+}
+
+function finishBeam() {
+  const beam = document.querySelector<HTMLElement>('.route-beam')
+  if (!beam || !beam.dataset.state) return
+  beam.dataset.state = 'done'
+  clearTimeout(beamTimer)
+  beamTimer = window.setTimeout(() => {
+    if (beam.dataset.state === 'done') delete beam.dataset.state
+  }, 420)
+}
+
+function spawnGlint(e: PointerEvent) {
+  if (!particlesOn() || e.button !== 0 || !(e.target instanceof Element)) return
+  if (e.target.closest('#arrival-veil, .cm-editor')) return
+  if (!e.target.closest(tapSelector)) return
+  const ring = document.createElement('span')
+  ring.className = 'tap-glint'
+  ring.style.left = `${e.clientX}px`
+  ring.style.top = `${e.clientY}px`
+  ring.addEventListener('animationend', () => ring.remove(), { once: true })
+  document.body.append(ring)
+  window.setTimeout(() => ring.remove(), 500)
+}
+
+function syncVisibility() {
+  if (document.hidden) document.documentElement.dataset.tabHidden = 'true'
+  else delete document.documentElement.dataset.tabHidden
+}
+
 bindPointer()
+setupReveal()
+syncVisibility()
 enabled.addEventListener('change', bindPointer)
-document.addEventListener('astro:before-swap', clear)
+document.addEventListener('visibilitychange', syncVisibility)
+document.addEventListener('pointerdown', spawnGlint, { passive: true })
+document.addEventListener('astro:before-preparation', startBeam)
+document.addEventListener('astro:before-swap', () => {
+  clear()
+  revealObserver?.disconnect()
+})
+document.addEventListener('astro:page-load', () => {
+  finishBeam()
+  setupReveal()
+})
 document.addEventListener('pointerleave', clear)
 document.addEventListener('pointercancel', clear)
 window.addEventListener('blur', clear)

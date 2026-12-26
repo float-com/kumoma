@@ -273,6 +273,10 @@ body:has(.audio-capsule[data-playing='true']) .supply-track i {
   flex-wrap: wrap;
 }
 @media (max-width: 760px) {
+  .audio-capsule {
+    backdrop-filter: none;
+    background: linear-gradient(115deg, var(--tint), color-mix(in srgb, var(--bg-surface) 97%, transparent));
+  }
   .footer {
     padding-right: 0;
     padding-bottom: calc(max(18px, env(safe-area-inset-bottom)) + 80px);
