@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta
 from pathlib import Path
 import sqlite3
 
@@ -7,9 +8,9 @@ from fastapi.responses import FileResponse
 from ..auth import require_admin
 from ..backup import backup_dir, create_backup
 from ..db import DB, as_post, insert_post, post_values, public_entry, require, timestamp, update_post
-from ..media import remove_file, save_upload
+from ..media import save_upload
 from ..metrics import stats, today
-from ..models import Note, Pin, Post, SiteNow, Slug
+from ..models import Note, Pin, Post, PostUpdate, SiteNow, Slug
 
 router = APIRouter(prefix="/api/studio", dependencies=[Depends(require_admin)], tags=["写作台"])
 
@@ -46,14 +47,28 @@ def create_post(body: Post, conn: DB):
 
 
 @router.put("/posts/{slug}")
-def edit_post(slug: Slug, body: Post, request: Request, conn: DB):
-    if slug in request.app.state.static_posts and (slug != body.slug or body.status == "draft"):
-        raise HTTPException(409, "静态源文件仍在发布，请先移除静态源并重建，再改名或转为草稿")
+def edit_post(slug: Slug, body: PostUpdate, request: Request, conn: DB):
     try:
         with conn:
             conn.execute("BEGIN IMMEDIATE")
-            online(conn, slug)
-            update_post(conn, slug, {**post_values(body), "updated_at": timestamp()})
+            existing = online(conn, slug)
+            previous = existing["updated_at"]
+            if body.expected_updated_at is not None and previous != body.expected_updated_at:
+                raise HTTPException(409, detail={
+                    "code": "VERSION_CONFLICT",
+                    "message": "文章已在其他设备更新，请先核对服务端版本再决定拉取或覆盖。",
+                    "server_updated_at": previous,
+                    "server_post": as_post(existing),
+                })
+            if slug in request.app.state.static_posts and (slug != body.slug or body.status == "draft"):
+                raise HTTPException(409, "静态源文件仍在发布，请先移除静态源并重建，再改名或转为草稿")
+            # 版本与正文在同一把写锁内更新。同毫秒多次写入和时钟回拨也不能复用版本。
+            next_ts = timestamp()
+            if next_ts <= previous:
+                next_ts = (datetime.fromisoformat(previous) + timedelta(milliseconds=1)).isoformat(
+                    timespec="milliseconds"
+                )
+            update_post(conn, slug, {**post_values(body), "updated_at": next_ts})
             return as_post(online(conn, body.slug))
     except sqlite3.IntegrityError:
         raise HTTPException(409, "该 Slug 已被其他文章使用") from None
@@ -122,7 +137,7 @@ def remove_comment(id: int, conn: DB):
 
 @router.post("/upload", status_code=201)
 def upload(file: UploadFile, request: Request, conn: DB):
-    return save_upload(file, request.app.state.settings.uploads, conn)
+    return save_upload(file, request.app.state.media_storage, conn)
 
 
 @router.get("/media")
@@ -134,7 +149,7 @@ def media(conn: DB):
 def remove_media(id: int, request: Request, conn: DB):
     with conn:
         row = require(conn.execute("DELETE FROM media_assets WHERE id=? RETURNING url", (id,)).fetchone())
-        remove_file(request.app.state.settings.uploads, row["url"])
+        request.app.state.media_storage.delete(row["url"])
 
 
 @router.get("/stats")

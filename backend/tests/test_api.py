@@ -15,6 +15,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 import jwt
 import yaml
@@ -24,7 +25,7 @@ from app.auth import hash_password, verify_password
 from app.config import Settings
 from app.db import connect
 from app.main import create_app
-from app.media import MAX_SIZE
+from app.media import MAX_SIZE, CosMediaStorage, LocalMediaStorage
 from app import webhook
 from scripts.import_static_posts import import_posts
 
@@ -195,6 +196,61 @@ class API(unittest.TestCase):
         self.assertEqual(self.client.delete(admin_url, headers=self.admin).status_code, 204)
         self.assertEqual(self.client.get(url).status_code, 404)
 
+    def test_conditional_post_update_monotonic_and_compatible(self):
+        original = self.publish(status="draft")
+        url = "/api/studio/posts/cloud"
+        previous = original["updated_at"]
+        with patch("app.routes.studio.timestamp", return_value=previous):
+            for version in (True, True, None, False):
+                data = {**POST, "title": "修改 " + previous}
+                if version is not False:
+                    data["expected_updated_at"] = previous if version else None
+                result = self.client.put(url, json=data, headers=self.admin)
+                self.assertEqual(result.status_code, 200, result.text)
+                post = result.json()
+                self.assertNotIn("expected_updated_at", post)
+                self.assertEqual(datetime.fromisoformat(post["updated_at"]) - datetime.fromisoformat(previous),
+                                 timedelta(milliseconds=1))
+                previous = post["updated_at"]
+        self.assertEqual(self.client.put(
+            url, json={**POST, "expected_updated_at": "x" * 65}, headers=self.admin
+        ).status_code, 422)
+        self.assertEqual(self.client.post(
+            "/api/studio/posts", json={**POST, "slug": "copy", "expected_updated_at": previous},
+            headers=self.admin
+        ).status_code, 422)
+
+    def test_stale_update_returns_current_version_without_modification(self):
+        original = self.publish()
+        url = "/api/studio/posts/cloud"
+        first = {**POST, "expected_updated_at": original["updated_at"], "summary": "新版本", "title": "已改"}
+        server = self.client.put(url, json=first, headers=self.admin).json()
+        for title in ["第二台设备", "核对时又有人修改"]:
+            stale = {**first, "title": "本地编辑", "status": "draft", "slug": "renamed"}
+            rejected = self.client.put(url, json=stale, headers=self.admin)
+            self.assertEqual(rejected.status_code, 409)
+            detail = rejected.json()["detail"]
+            self.assertEqual(detail["code"], "VERSION_CONFLICT")
+            self.assertIn("其他设备", detail["message"])
+            self.assertEqual(detail["server_updated_at"], server["updated_at"])
+            self.assertEqual(detail["server_post"], server)
+            self.assertEqual(self.client.get(url, headers=self.admin).json(), server)
+            first = {**POST, "expected_updated_at": server["updated_at"], "title": title}
+            server = self.client.put(url, json=first, headers=self.admin).json()
+        self.assertEqual(self.client.get("/api/posts/cloud").json()["title"], "核对时又有人修改")
+
+    def test_two_conditional_writers_only_one_wins(self):
+        version = self.publish()["updated_at"]
+
+        def write(title):
+            return self.client.put("/api/studio/posts/cloud", headers=self.admin,
+                                   json={**POST, "title": title, "expected_updated_at": version})
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            success, conflict = sorted(pool.map(write, ["甲", "乙"]), key=lambda r: r.status_code)
+        self.assertEqual((success.status_code, conflict.status_code), (200, 409))
+        self.assertEqual(conflict.json()["detail"]["server_post"], success.json())
+
     def test_search_filters_and_invalid_input(self):
         self.publish()
         self.publish(slug="test-2", category="游戏", title="星轨", tags=["C"], content_md="正文")
@@ -283,6 +339,95 @@ class API(unittest.TestCase):
             path = "/api/studio/media/" + str(media["id"])
             self.assertEqual(self.client.delete(path, headers=self.admin).status_code, 204)
             self.assertEqual(self.client.get(media["url"]).status_code, 404)
+
+    def cos_settings(self):
+        return replace(self.settings, media_storage="cos", cos_bucket="yun-picture-1234567890",
+                       cos_region="ap-shanghai", cos_secret_id="mock-id", cos_secret_key="mock-key",
+                       cos_cdn_base="https://img.kumoma.cn", cos_prefix="blog/images")
+
+    def test_storage_settings_and_lazy_import(self):
+        self.assertIsInstance(self.client.app.state.media_storage, LocalMediaStorage)
+        settings = self.cos_settings()
+        for field in ["cos_bucket", "cos_region", "cos_secret_id", "cos_secret_key", "cos_cdn_base"]:
+            with self.assertRaises(ValueError):
+                replace(settings, **{field: ""})
+        for base in [
+            "http://img.kumoma.cn", "https://img.kumoma.cn/", "https://", "https://id@img.kumoma.cn",
+            "https://img.kumoma.cn:invalid", "https://img.kumoma.cn:70000", "https://img.kumoma.cn?x=1",
+            "https://img.kumoma.cn/a/../b", "https://img.kumoma.cn%2fblog",
+        ]:
+            with self.assertRaises(ValueError):
+                replace(settings, cos_cdn_base=base)
+        for prefix in ["../posts", "a/../b", "/blog", "blog//post", "a%2Fb", "a\\b"]:
+            with self.assertRaises(ValueError):
+                replace(settings, cos_prefix=prefix)
+        with self.assertRaises(ValueError):
+            replace(settings, media_storage="other")
+        with patch.dict("sys.modules", {"qcloud_cos": None}):
+            app = create_app(settings)
+            with self.assertRaises(HTTPException) as caught:
+                _ = app.state.media_storage.client
+            self.assertEqual(caught.exception.status_code, 503)
+            self.assertIn("pip install cos-python-sdk-v5", caught.exception.detail)
+
+    def test_private_cos_upload_optimized_and_delete_dispatch(self):
+        def upload():
+            data = BytesIO()
+            Image.new("RGB", (2100, 800), "white").save(data, "JPEG", exif=Image.Exif().tobytes())
+            result = self.client.post("/api/studio/upload", headers=self.admin,
+                                      files={"file": ("x.jpg", data.getvalue(), "image/jpeg")})
+            self.assertEqual(result.status_code, 201, result.text)
+            return result.json()
+
+        def delete(item):
+            return self.client.delete("/api/studio/media/" + str(item["id"]), headers=self.admin)
+
+        local = upload()
+        settings, cos = self.cos_settings(), MagicMock()
+        store = CosMediaStorage(settings, client=cos)
+        self.client.app.state.media_storage = store
+        saved = upload()
+        args = cos.put_object.call_args.kwargs
+        self.assertEqual(args["Bucket"], settings.cos_bucket)
+        self.assertRegex(args["Key"], r"^blog/images/[0-9]{6}/[a-f0-9]{32}\.webp$")
+        self.assertEqual(saved["url"], settings.cos_cdn_base + "/" + args["Key"])
+        self.assertEqual(saved["filename"], args["Key"].split("/")[-1])
+        self.assertNotIn("ACL", args)
+        self.assertEqual(args["ContentType"], "image/webp")
+        self.assertEqual(len(args["Body"]), saved["size_bytes"])
+        with Image.open(BytesIO(args["Body"])) as image:
+            self.assertEqual(image.width, 2048)
+            self.assertFalse(image.getexif())
+        for url in ["https://img.kumoma.cn.fake/" + args["Key"], store.base + "../evil.png",
+                    "/uploads/../other.png", store.base + "%2Fbad.png", "other.png"]:
+            with self.assertRaises(HTTPException) as caught:
+                store.delete(url)
+            self.assertEqual(caught.exception.status_code, 400)
+        self.assertEqual(delete(local).status_code, 204)
+        self.assertEqual(self.client.get(local["url"]).status_code, 404)
+        cos.delete_object.assert_not_called()
+        cos.delete_object.side_effect = RuntimeError("private")
+        failure = delete(saved)
+        self.assertEqual(failure.status_code, 502)
+        self.assertNotIn("private", failure.text)
+        self.assertEqual(self.client.get("/api/studio/media", headers=self.admin).json()[0]["id"], saved["id"])
+        cos.delete_object.side_effect = None
+        self.assertEqual(delete(saved).status_code, 204)
+        cos.delete_object.assert_called_with(Bucket=settings.cos_bucket, Key=args["Key"])
+
+    def test_media_insert_failure_removes_local_and_cos_objects(self):
+        settings, cos = self.cos_settings(), MagicMock()
+        with closing(connect(settings.db)) as db:
+            db.execute("""CREATE TRIGGER reject_asset BEFORE INSERT ON media_assets
+                          BEGIN SELECT RAISE(ABORT, 'forced failure'); END""")
+        for storage in (LocalMediaStorage(settings.uploads), CosMediaStorage(settings, client=cos)):
+            self.client.app.state.media_storage = storage
+            with self.assertRaises(sqlite3.IntegrityError):
+                self.client.post("/api/studio/upload", headers=self.admin,
+                                 files={"file": ("one.png", picture(), "image/png")})
+        self.assertFalse(any(p.is_file() for p in settings.uploads.rglob("*")))
+        cos.delete_object.assert_called_once_with(Bucket=settings.cos_bucket, Key=cos.put_object.call_args.kwargs["Key"])
+        self.assertEqual(self.client.get("/api/studio/media", headers=self.admin).json(), [])
 
     def test_bad_media(self):
         png = picture()

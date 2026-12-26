@@ -1,8 +1,10 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import logging
 import os
 from pathlib import Path
+import re
 import secrets
+from urllib.parse import urlsplit
 
 from dotenv import dotenv_values
 
@@ -21,6 +23,35 @@ class Settings:
     production: bool = False
     site_url: str = ""
     webhook_url: str = ""
+    media_storage: str = "local"
+    cos_bucket: str = ""
+    cos_region: str = ""
+    cos_secret_id: str = field(default="", repr=False)
+    cos_secret_key: str = field(default="", repr=False)
+    cos_cdn_base: str = ""
+    cos_prefix: str = "blog"
+
+    def __post_init__(self):
+        if self.media_storage not in {"local", "cos"}:
+            raise ValueError("KUMOMA_MEDIA_STORAGE 仅支持 local 或 cos")
+        if self.media_storage != "cos":
+            return
+        for name in ("cos_bucket", "cos_region", "cos_secret_id", "cos_secret_key", "cos_cdn_base"):
+            if not getattr(self, name).strip():
+                raise ValueError(f"使用 COS 需要配置 KUMOMA_{name.upper()}")
+        if not all(re.fullmatch(r"[a-zA-Z0-9-]+", s) for s in (self.cos_bucket, self.cos_region)):
+            raise ValueError("请检查 KUMOMA_COS_BUCKET 和 KUMOMA_COS_REGION")
+        cdn = urlsplit(self.cos_cdn_base)
+        # 强制解析端口；urlsplit 本身会接受非数字和超范围端口。
+        if cdn.netloc.endswith(":") or cdn.port == 0:
+            raise ValueError("请检查 KUMOMA_COS_CDN_BASE 的端口")
+        if (not self.cos_cdn_base.startswith("https://") or not cdn.hostname
+                or cdn.username is not None or cdn.path or cdn.query or cdn.fragment
+                or not re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+)*", cdn.hostname)
+                or re.search(r"[\s\\?#]", self.cos_cdn_base)):
+            raise ValueError("KUMOMA_COS_CDN_BASE 必须为 HTTPS 域名，不含路径或尾斜杠")
+        if not re.fullmatch(r"[\w-]+(?:/[\w-]+)*", self.cos_prefix):
+            raise ValueError("KUMOMA_COS_PREFIX 请使用相对目录名，不能包含空段或路径穿越")
 
     @classmethod
     def load(cls) -> "Settings":
@@ -47,4 +78,11 @@ class Settings:
             production=production,
             site_url=(env.get("KUMOMA_SITE_URL") or "").strip(),
             webhook_url=(env.get("KUMOMA_WEBHOOK_URL") or "").strip(),
+            media_storage=(env.get("KUMOMA_MEDIA_STORAGE") or "local").strip().lower(),
+            cos_bucket=(env.get("KUMOMA_COS_BUCKET") or "").strip(),
+            cos_region=(env.get("KUMOMA_COS_REGION") or "").strip(),
+            cos_secret_id=(env.get("KUMOMA_COS_SECRET_ID") or "").strip(),
+            cos_secret_key=(env.get("KUMOMA_COS_SECRET_KEY") or "").strip(),
+            cos_cdn_base=(env.get("KUMOMA_COS_CDN_BASE") or "").strip(),
+            cos_prefix=(env.get("KUMOMA_COS_PREFIX") or "blog").strip(),
         )

@@ -99,7 +99,7 @@ def public_entry(row: sqlite3.Row) -> dict:
 
 
 def post_values(item: Post) -> dict:
-    data = item.model_dump()
+    data = item.model_dump(exclude={"expected_updated_at"})
     for key in ("tags", "related_projects"):
         data[key + "_json"] = json.dumps(data.pop(key), ensure_ascii=False)
     return data

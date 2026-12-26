@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import Settings
 from .db import initialize
-from .media import FORMATS
+from .media import FORMATS, CosMediaStorage, LocalMediaStorage
 from .routes import auth, public, studio
 from .security import RateLimiter
 
@@ -30,6 +30,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url=None, openapi_url=None if settings.production else "/api/openapi.json",
     )
     api.state.settings = settings
+    api.state.media_storage = (
+        CosMediaStorage(settings) if settings.media_storage == "cos" else LocalMediaStorage(settings.uploads)
+    )
     api.state.limiter = RateLimiter()
     api.state.view_limits = RateLimiter(capacity=16384)
 

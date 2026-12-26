@@ -62,6 +62,10 @@ class Post(Form):
         return self
 
 
+class PostUpdate(Post):
+    expected_updated_at: str | None = Field(default=None, max_length=64)
+
+
 class Note(Form):
     content: str = Field(min_length=1, max_length=800)
     tag: Tag = "日常"

@@ -1,13 +1,17 @@
 from datetime import UTC, datetime
+from functools import cached_property
 from io import BytesIO
 from pathlib import Path
+import re
 import sqlite3
 from threading import BoundedSemaphore
+from typing import Protocol
 from uuid import uuid4
 
 from fastapi import HTTPException, UploadFile
 from PIL import Image, ImageOps
 
+from .config import Settings
 from .db import timestamp
 
 MAX_SIZE = 8 * 1024 * 1024
@@ -80,34 +84,110 @@ def validate(file: UploadFile) -> tuple[bytes, str, int]:
         raise HTTPException(415, "无法读取图片，请检查文件是否完整") from None
 
 
-def save_upload(file: UploadFile, root: Path, conn: sqlite3.Connection) -> dict:
+class MediaStorage(Protocol):
+    def save(self, key: str, data: bytes, content_type: str) -> str: ...
+    def delete(self, url: str) -> None: ...
+
+
+def checked_key(url: str, base: str) -> str:
+    # 仅接受本站生成的年月及 UUID，不解码外来路径或接受相似域名。
+    key = url.removeprefix(base)
+    if (not url.startswith(base) or not re.fullmatch(r"[0-9]{6}/[a-f0-9]{32}\.[a-z]+", key)
+            or Path(key).suffix not in FORMATS):
+        raise HTTPException(400, "图床路径无效")
+    return key
+
+
+class LocalMediaStorage:
+    base = "/uploads/"
+
+    def __init__(self, root: Path):
+        self.root = root.resolve()
+
+    def _path(self, url: str) -> Path:
+        path = self.root / checked_key(url, self.base)
+        if not path.resolve().is_relative_to(self.root) or path.is_symlink():
+            raise HTTPException(400, "图床路径无效")
+        return path
+
+    def save(self, key: str, data: bytes, content_type: str) -> str:
+        url = self.base + key
+        path = self._path(url)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        stream = path.open("xb")
+        try:
+            with stream:
+                stream.write(data)
+        except Exception:
+            path.unlink(missing_ok=True)
+            raise
+        return url
+
+    def delete(self, url: str) -> None:
+        self._path(url).unlink(missing_ok=True)
+
+
+class CosMediaStorage:
+    def __init__(self, settings: Settings, client=None):
+        self.settings = settings
+        self.local = LocalMediaStorage(settings.uploads)
+        self.base = f"{settings.cos_cdn_base}/{settings.cos_prefix}/"
+        self._client = client
+
+    @cached_property
+    def client(self):
+        if self._client is not None:
+            return self._client
+        try:
+            from qcloud_cos import CosConfig, CosS3Client
+        except ImportError:
+            raise HTTPException(503, "COS 存储未安装，请运行 pip install cos-python-sdk-v5") from None
+        return CosS3Client(CosConfig(
+            Region=self.settings.cos_region, SecretId=self.settings.cos_secret_id,
+            SecretKey=self.settings.cos_secret_key, Scheme="https",
+        ))
+
+    def save(self, key: str, data: bytes, content_type: str) -> str:
+        url = self.base + key
+        checked_key(url, self.base)
+        client = self.client
+        try:
+            client.put_object(Bucket=self.settings.cos_bucket, Key=f"{self.settings.cos_prefix}/{key}",
+                              Body=data, ContentType=content_type)
+        except Exception:
+            raise HTTPException(502, "COS 图片上传失败，请检查图床配置和网络") from None
+        return url
+
+    def delete(self, url: str) -> None:
+        # 切换后原有本地图片仍可访问和删除。
+        if url.startswith(self.local.base):
+            self.local.delete(url)
+            return
+        key = checked_key(url, self.base)
+        client = self.client
+        try:
+            client.delete_object(Bucket=self.settings.cos_bucket, Key=f"{self.settings.cos_prefix}/{key}")
+        except Exception:
+            raise HTTPException(502, "COS 图片删除失败，请稍后重试") from None
+
+
+def save_upload(file: UploadFile, storage: MediaStorage, conn: sqlite3.Connection) -> dict:
     with _processing:
         data, ext, original_size = validate(file)
     folder = datetime.now(UTC).strftime("%Y%m")
     name = uuid4().hex + ext
-    path = root / folder / name
-    url = f"/uploads/{folder}/{name}"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    stream = path.open("xb")
+    mime = FORMATS[ext][0]
+    url = storage.save(f"{folder}/{name}", data, mime)
     try:
-        with stream:
-            stream.write(data)
         with conn:
             record = dict(conn.execute("""
                 INSERT INTO media_assets(filename,url,mime_type,size_bytes,created_at)
                 VALUES (?,?,?,?,?) RETURNING *
-            """, (name, url, FORMATS[ext][0], len(data), timestamp())).fetchone())
-        return {
-            **record, "original_size_bytes": original_size,
-            "saved_percent": max(0, round(100 * (original_size - len(data)) / original_size, 1)),
-        }
+            """, (name, url, mime, len(data), timestamp())).fetchone())
     except Exception:
-        path.unlink(missing_ok=True)
+        storage.delete(url)
         raise
-
-
-def remove_file(root: Path, url: str) -> None:
-    path = (root / url.removeprefix("/uploads/")).resolve()
-    if not path.is_relative_to(root.resolve()) or path.suffix not in FORMATS:
-        raise HTTPException(400, "图床路径无效")
-    path.unlink(missing_ok=True)
+    return {
+        **record, "original_size_bytes": original_size,
+        "saved_percent": max(0, round(100 * (original_size - len(data)) / original_size, 1)),
+    }
