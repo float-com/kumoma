@@ -117,11 +117,20 @@ test('简历直达与路由切入始终静默、强制折叠，覆盖锚点、�
 
 test('普通页面保持首次交互淡入，移动端只折叠，已主动关停或用过首次交互均不再自动播放', () => {
   assert.equal(compactQuery, '(max-width: 640px)')
-  for (const path of ['/', '/studio/', '/works/', '/blog/resume/', '/resume-lab/', '/?to=/resume/']) {
+  for (const path of [
+    '/',
+    '/studio/',
+    '/blog/',
+    '/works/',
+    '/blog/resume/',
+    '/resume-lab/',
+    '/?to=/resume/',
+  ]) {
     assert.equal(isResumePath(path), false)
     for (const narrow of [false, true]) {
-      assert.deepEqual(audioPolicy(path, narrow, false), { quiet: false, compact: narrow, automatic: true })
-      assert.deepEqual(audioPolicy(path, narrow, true), { quiet: false, compact: narrow, automatic: false })
+      const compact = narrow || path === '/studio/'
+      assert.deepEqual(audioPolicy(path, narrow, false), { quiet: false, compact, automatic: true })
+      assert.deepEqual(audioPolicy(path, narrow, true), { quiet: false, compact, automatic: false })
     }
   }
 })

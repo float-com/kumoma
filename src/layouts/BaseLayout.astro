@@ -7,7 +7,7 @@ import '../styles/library.css'
 import '../styles/blog.css'
 import '../styles/interaction.css'
 import '../styles/audio.css'
-import { isResumePath } from '../lib/audioPolicy'
+import { audioPolicy } from '../lib/audioPolicy'
 import AudioCapsule from '../components/layout/AudioCapsule'
 import TopBar from '../components/layout/TopBar.astro'
 import ArrivalVeil from '../components/layout/ArrivalVeil.astro'
@@ -28,6 +28,7 @@ const fullTitle = title ? `${title} · ${identity}` : identity
 const summary = `${site.name}（${site.brand}）｜${description}`
 const canonical = new URL(Astro.url.pathname, Astro.site)
 const viewPath = canonical.pathname.replace(/\/?$/, '/')
+const audio = audioPolicy(Astro.url.pathname, false, false)
 const track = !['/studio/', '/blog/read/'].includes(viewPath)
 ---
 
@@ -123,7 +124,12 @@ const track = !['/studio/', '/blog/read/'].includes(viewPath)
       <slot />
     </main>
     <Footer />
-    <AudioCapsule initialQuiet={isResumePath(Astro.url.pathname)} client:load transition:persist="player" />
+    <AudioCapsule
+      initialQuiet={audio.quiet}
+      initialCompact={audio.compact}
+      client:load
+      transition:persist="player"
+    />
     <FeedbackHud />
     <script>
       import '../lib/motion'

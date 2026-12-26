@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Bell, BellRing, Pause, Play, ChevronsRight } from 'lucide-react'
 import { site } from '../../config/site'
-import { audioPolicy, compactQuery, isResumePath } from '../../lib/audioPolicy'
+import { audioPolicy, compactQuery, isResumePath, isStudioPath } from '../../lib/audioPolicy'
 import { notify } from '../../lib/feedback'
 
 const offKey = 'kumoma-music-off'
@@ -42,9 +42,15 @@ function leadsToResume(target: Element) {
 }
 
 // 首页和内页共用这一个持久化的播放器、音源与频谱分析器。
-export default function AudioCapsule({ initialQuiet }: { initialQuiet: boolean }) {
+export default function AudioCapsule({
+  initialQuiet,
+  initialCompact,
+}: {
+  initialQuiet: boolean
+  initialCompact: boolean
+}) {
   const audio = useRef<HTMLAudioElement>(null)
-  const [defaultCompact, setDefaultCompact] = useState(initialQuiet)
+  const [defaultCompact, setDefaultCompact] = useState(initialCompact)
   const [folded, setFolded] = useState<boolean | null>(null)
   const compact = folded ?? defaultCompact
   const quiet = useRef(initialQuiet)
@@ -164,9 +170,12 @@ export default function AudioCapsule({ initialQuiet }: { initialQuiet: boolean }
       // 禁用存储时仍在本次访问内记住关闭状态。
     }
 
+    let studio = isStudioPath(location.pathname)
     function sync(pathname: string, reset = false) {
       const policy = audioPolicy(pathname, viewport.matches, first.signal.aborted)
-      if (!reset && policy.quiet === quiet.current) return
+      const nextStudio = isStudioPath(pathname)
+      if (!reset && policy.quiet === quiet.current && nextStudio === studio) return
+      studio = nextStudio
       quiet.current = policy.quiet
       if (policy.quiet) {
         pauseTrack()
@@ -199,7 +208,7 @@ export default function AudioCapsule({ initialQuiet }: { initialQuiet: boolean }
     viewport.addEventListener(
       'change',
       () => {
-        setDefaultCompact(quiet.current || viewport.matches)
+        setDefaultCompact(quiet.current || studio || viewport.matches)
         setFolded(null)
       },
       routeOptions,
