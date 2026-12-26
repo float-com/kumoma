@@ -1,33 +1,7 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
-import {
-  Bold,
-  Code2,
-  Columns2,
-  Eye,
-  GitFork,
-  Heading1,
-  Heading2,
-  Heading3,
-  ImagePlus,
-  Italic,
-  Link2,
-  Link2Off,
-  List,
-  ListChecks,
-  ListOrdered,
-  ListTree,
-  Maximize2,
-  Minimize2,
-  Minus,
-  PenLine,
-  Quote,
-  SquareCode,
-  Strikethrough,
-  Table2,
-  X,
-} from 'lucide-react'
-import { errorText, upload, uploadSummary, type UploadResult } from '../../lib/api'
-import { words } from '../../lib/articles'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
+import { ArrowUpRight, ChevronLeft, CloudAlert, Crosshair, Save, Send } from 'lucide-react'
+import { errorText, upload, uploadSummary, type UploadResult, type Preset } from '../../lib/api'
+import { words, readUrl } from '../../lib/articles'
 import { notify } from '../../lib/feedback'
 import {
   linkScroll,
@@ -37,71 +11,73 @@ import {
   syncEnabled,
   type StudioView,
 } from '../../lib/scrollSync'
-import type { Format } from '../../lib/studioMarkdown'
 import MarkdownView from '../blog/MarkdownView'
-import type { EditorHandle } from './MarkdownEditor'
-import { clockTime, type useArticleDraft } from './useArticleDraft'
+import { ThemeToggle } from '../layout/Preferences'
+import type { EditorHandle, CursorPosition, HistoryState } from './MarkdownEditor'
+import EditorSidebar, { type Drawer } from './EditorSidebar'
+import EditorToolbar from './EditorToolbar'
+import { clockTime, type ArticleModel } from './useArticleDraft'
 
 const MarkdownEditor = lazy(() => import('./MarkdownEditor'))
-const tools: [Format, string, typeof Bold][][] = [
-  [
-    ['h1', '一级标题', Heading1],
-    ['h2', '二级标题', Heading2],
-    ['h3', '三级标题', Heading3],
-  ],
-  [
-    ['bold', '粗体', Bold],
-    ['italic', '斜体', Italic],
-    ['strike', '删除线', Strikethrough],
-    ['quote', '引用', Quote],
-  ],
-  [
-    ['inline', '行内代码', Code2],
-    ['code', '代码块', SquareCode],
-    ['table', '表格模板', Table2],
-    ['divider', '分割线', Minus],
-  ],
-  [
-    ['unordered', '无序列表', List],
-    ['ordered', '有序列表', ListOrdered],
-    ['task', '任务列表', ListChecks],
-  ],
-  [
-    ['link', '插入链接', Link2],
-    ['mermaid', 'Mermaid 图表', GitFork],
-  ],
-]
-const shortcuts: Partial<Record<Format, string>> = { bold: 'B', italic: 'I', link: 'K' }
-const views = [
-  ['edit', '仅编辑', PenLine],
-  ['split', '分栏', Columns2],
-  ['preview', '仅预览', Eye],
-] as const
 const narrowQuery = '(max-width: 910px)'
-const placeholder = '## 从一行文字开始\n\n写下第一段手记，或把截图直接粘贴到编辑区。'
-
 type Props = {
-  model: ReturnType<typeof useArticleDraft>
+  model: ArticleModel
   token: string
   active: boolean
-  focus: boolean
-  toggleFocus: () => void
+  initialView: StudioView
+  preset: Preset
+  open: (slug: string) => void
+  back: () => void
+  publish: () => void
 }
-
-export default function EditorWorkspace({ model, token, active, focus, toggleFocus }: Props) {
-  const { draft, epoch, busy, readOnly, update, begin, end, loadMarkdown, setMessage, status, savedAt } =
-    model
+export default function EditorWorkspace({
+  model,
+  token,
+  active,
+  initialView,
+  preset,
+  open,
+  back,
+  publish,
+}: Props) {
+  const {
+    draft,
+    epoch,
+    busy,
+    readOnly,
+    update,
+    begin,
+    end,
+    loadMarkdown,
+    setMessage,
+    status,
+    savedAt,
+    original,
+    published,
+    archived,
+    snapshot,
+    restore,
+    discard,
+    message,
+    conflict,
+    comparing,
+    setComparing,
+    save,
+  } = model
   const [narrow, setNarrow] = useState(() => matchMedia(narrowQuery).matches)
-  const [layout, setLayout] = useState<StudioView>('split')
+  const [layout, setLayout] = useState<StudioView>(initialView)
   const view = narrow && layout === 'split' ? 'edit' : layout
   const [sync, setSync] = useState(true)
-  const [outline, setOutline] = useState(false)
   const [drag, setDrag] = useState(false)
+  const [drawer, setDrawer] = useState<Drawer | null>(null)
   const [editor, setEditor] = useState<EditorHandle | null>(null)
+  const [history, setHistory] = useState<HistoryState>({ canUndo: false, canRedo: false })
+  const [cursor, setCursor] = useState<CursorPosition>({ line: 1, col: 1 })
   const preview = useRef<HTMLDivElement>(null)
   const picker = useRef<HTMLInputElement>(null)
-  const outlineBox = useRef<HTMLDivElement>(null)
+  const toggle = useCallback((key: Drawer | null) => setDrawer((prev) => (prev === key ? null : key)), [])
   const jumpingUntil = useRef(0)
+  const previousEpoch = useRef(epoch)
   const text = draft.content_md
   const headings = useMemo(() => markdownHeadings(text), [text])
   const headingRef = useRef(headings)
@@ -131,28 +107,15 @@ export default function EditorWorkspace({ model, token, active, focus, toggleFoc
       previous === 'preview' ? 'preview' : previous === 'edit' ? 'editor' : undefined,
     )
   }, [active, editor, view, sync])
-  useEffect(() => {
-    setOutline(false)
-  }, [epoch, active])
-  useEffect(() => {
-    if (preview.current) preview.current.scrollTop = 0
-  }, [epoch])
-  useEffect(() => {
-    if (!outline) return
-    const outside = (event: PointerEvent) => {
-      if (!outlineBox.current?.contains(event.target as Node)) setOutline(false)
-    }
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !document.querySelector('dialog[open]')) setOutline(false)
-    }
-    document.addEventListener('pointerdown', outside)
-    document.addEventListener('keydown', escape)
-    return () => {
-      document.removeEventListener('pointerdown', outside)
-      document.removeEventListener('keydown', escape)
-    }
-  }, [outline])
 
+  useEffect(() => {
+    if (previousEpoch.current !== epoch) {
+      previousEpoch.current = epoch
+      if (preview.current) preview.current.scrollTop = 0
+      setDrawer(null)
+      setLayout((current) => (current === 'preview' ? 'split' : current))
+    }
+  }, [epoch])
   function goTo(index: number) {
     const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
     jumpingUntil.current = performance.now() + (behavior === 'smooth' ? 900 : 100)
@@ -162,12 +125,12 @@ export default function EditorWorkspace({ model, token, active, focus, toggleFoc
       const heading = previewHeadings(page)[index]
       if (heading) page.scrollTo({ top: previewOffset(page, heading), behavior })
     }
-    setOutline(false)
-    outlineBox.current?.querySelector('button')?.focus({ preventScroll: true })
+    if (narrow) setDrawer(null)
   }
-
   async function addImages(files: File[], point?: { x: number; y: number }) {
     if (!editor || !files.length || !begin('upload')) return
+    if (view === 'preview') setLayout(narrow ? 'edit' : 'split')
+    if (narrow) setDrawer(null)
     const range = editor.rangeAt(point)
     const uploaded: UploadResult[] = []
     const refs: string[] = []
@@ -192,202 +155,264 @@ export default function EditorWorkspace({ model, token, active, focus, toggleFoc
       end()
     }
   }
+  function receiveFiles(files: File[], point?: { x: number; y: number }) {
+    if (files.some((file) => /\.md$/i.test(file.name))) void loadMarkdown(files)
+    else void addImages(files, point)
+  }
   function drop(event: DragEvent) {
     setDrag(false)
     const files = Array.from(event.dataTransfer.files)
     if (!files.length) return
     event.preventDefault()
     event.stopPropagation()
-    if (files.some((f) => /\.md$/i.test(f.name))) void loadMarkdown(files)
-    else void addImages(files, { x: event.clientX, y: event.clientY })
+    receiveFiles(files, { x: event.clientX, y: event.clientY })
   }
 
+  const pending = !!busy
+  const locked = !editor || readOnly
+  const titled = draft.title.trim()
+  const state = published ? '已发布' : original ? '已存草稿' : '新草稿'
+  const timestamp = savedAt ? ' · ' + clockTime(savedAt) : ''
+  function withEditor(action: (target: EditorHandle) => void) {
+    if (!editor || readOnly) return
+    if (narrow) setDrawer(null)
+    if (view === 'preview') {
+      setLayout(narrow ? 'edit' : 'split')
+      requestAnimationFrame(() => action(editor))
+    } else action(editor)
+  }
   return (
-    <div className="editor-workspace" data-view={view}>
-      <div className="work-controls">
-        <div className="view-picker" role="group" aria-label="编辑器布局">
-          {views.map(([id, label, Icon]) =>
-            id === 'split' && narrow ? null : (
-              <button
-                key={id}
-                type="button"
-                aria-label={label}
-                aria-pressed={view === id}
-                onClick={() => setLayout(id)}
-              >
-                <Icon size={15} />
-                {narrow ? label.replace('仅', '') : label}
-              </button>
-            ),
-          )}
-        </div>
-        <div className="view-actions">
-          {view === 'split' && (
-            <button type="button" aria-pressed={sync} onClick={() => setSync(!sync)}>
-              {sync ? <Link2 size={16} /> : <Link2Off size={16} />}滚动同步
-            </button>
-          )}
-          <div className="editor-outline" ref={outlineBox}>
-            <button
-              type="button"
-              aria-expanded={outline}
-              aria-controls="studio-outline"
-              onClick={() => setOutline(!outline)}
-            >
-              <ListTree size={16} />
-              大纲
-            </button>
-            <nav aria-label="文章大纲" id="studio-outline" hidden={!outline}>
-              <header>
-                <strong>文章大纲</strong>
-                <small>{headings.length} 节</small>
-                <button type="button" aria-label="收起大纲" onClick={() => setOutline(false)}>
-                  <X size={15} />
-                </button>
-              </header>
-              {!headings.length && <p>添加 Markdown 标题后，这里会生成目录。</p>}
-              {headings.map((h, i) => (
-                <button
-                  key={h.line}
-                  type="button"
-                  onClick={() => goTo(i)}
-                  style={{ paddingInlineStart: 10 + (h.level - 1) * 10 }}
-                >
-                  <span>{h.title}</span>
-                  <small>L{h.line}</small>
-                </button>
-              ))}
-            </nav>
-          </div>
-          <button
-            className="focus-switch"
-            type="button"
-            aria-label={focus ? '退出全屏' : '全屏专注'}
-            aria-pressed={focus}
-            title={focus ? '退出全屏 (Esc)' : '全屏专注'}
-            onClick={toggleFocus}
-          >
-            {focus ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-            {narrow ? (focus ? '退出' : '专注') : focus ? '退出全屏' : '全屏专注'}
-          </button>
-        </div>
-      </div>
-      <div className="format-tools" role="toolbar" aria-label="插入语法" hidden={view === 'preview'}>
-        {tools.map((group) => (
-          <div key={group[0][0]}>
-            {group.map(([action, label, Icon]) => (
-              <button
-                key={action}
-                type="button"
-                disabled={readOnly || !editor}
-                aria-label={label}
-                title={shortcuts[action] ? label + ' (Ctrl / ⌘ + ' + shortcuts[action] + ')' : label}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => editor?.format(action)}
-              >
-                <Icon size={17} />
-              </button>
-            ))}
-          </div>
-        ))}
-        <button
-          type="button"
-          className="media-action"
-          aria-label="插入图片"
-          title="上传图片或 Ctrl + V 粘贴"
-          disabled={!!busy || !editor}
-          onClick={() => picker.current?.click()}
-        >
-          <ImagePlus size={17} />
-          <span>图片</span>
+    <section className="editor-workspace" aria-label="文章编辑器" data-view={view}>
+      <header className="writer-head">
+        <img src="/images/placeholders/seal.svg" width="30" height="30" alt="云隙" />
+        <button className="writer-back" aria-label="返回" type="button" onClick={back} disabled={pending}>
+          <ChevronLeft size={17} />
+          <span>返回</span>
         </button>
+        <label className="writer-title">
+          <input
+            aria-label="文章标题"
+            name="title"
+            maxLength={150}
+            placeholder="请输入文章标题（5~150字）"
+            value={draft.title}
+            readOnly={readOnly}
+            onChange={(e) => update({ title: e.target.value })}
+          />
+          <small>{draft.title.length}/150</small>
+        </label>
+        <span className="writer-state" data-published={published}>
+          {state}
+        </span>
+        {published && (
+          <a
+            className="writer-read"
+            target="_blank"
+            rel="noopener"
+            href={readUrl(original)}
+            aria-label="阅读"
+          >
+            <span>阅读</span>
+            <ArrowUpRight size={15} />
+          </a>
+        )}
+        <ThemeToggle />
+      </header>
+      <div className="writer-shelf">
+        <EditorToolbar
+          draft={draft}
+          view={view}
+          narrow={narrow}
+          history={history}
+          locked={locked}
+          busy={pending}
+          setLayout={setLayout}
+          format={(action) => withEditor((cm) => cm.format(action))}
+          travel={(key) => withEditor((cm) => cm[key]())}
+          styleOpen={drawer === 'styles'}
+          style={() => toggle('styles')}
+          chooseImage={() => picker.current?.click()}
+          importFile={() => setDrawer('import')}
+          create={() => open('')}
+        />
         <input
           ref={picker}
           hidden
-          type="file"
           multiple
+          type="file"
+          aria-label="插入图片"
           accept="image/png,image/jpeg,image/webp,image/gif"
           onChange={(e) => {
             void addImages(Array.from(e.target.files || []))
             e.target.value = ''
           }}
         />
-        <small>可拖入 .md 或粘贴图片 · 每张 ≤ 8 MB</small>
-      </div>
-      <div className="writing-area">
-        <div
-          className="editor-pane"
-          data-drag={drag}
-          hidden={view === 'preview'}
-          onPasteCapture={(e) => {
-            const files = Array.from(e.clipboardData.files)
-            if (!files.length) return
-            e.preventDefault()
-            e.stopPropagation()
-            void addImages(files)
-          }}
-          onDragOverCapture={(e) => {
-            if (!e.dataTransfer.types.includes('Files')) return
-            e.preventDefault()
-            e.stopPropagation()
-            setDrag(true)
-          }}
-          onDragLeave={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDrag(false)
-          }}
-          onDropCapture={drop}
-        >
-          <div className="pane-label">
-            <i />
-            MARKDOWN <span>编辑区</span>
+        {snapshot && (
+          <div className="recovery-bar" role="status">
+            <CloudAlert size={16} />
+            <span>
+              发现本地快照 · <time>{new Date(snapshot.savedAt).toLocaleString('zh-CN')}</time>
+            </span>
+            <button type="button" disabled={pending} onClick={() => restore(snapshot)}>
+              恢复本地快照
+            </button>
+            <button type="button" disabled={pending} onClick={discard}>
+              丢弃快照
+            </button>
           </div>
-          <Suspense
-            fallback={
-              <div className="editor-loading" role="status">
-                正在载入编辑器…
-              </div>
-            }
+        )}
+        {conflict && !comparing && (
+          <div className="recovery-bar" role="alert">
+            <CloudAlert size={16} />
+            <span>版本冲突，自动保存已暂停。</span>
+            <button type="button" onClick={() => setComparing(true)}>
+              核对版本
+            </button>
+          </div>
+        )}
+      </div>
+      <div className="writer-body" data-expanded={!!drawer}>
+        <div className="writing-area" inert={narrow && !!drawer}>
+          <div
+            className="editor-pane"
+            hidden={view === 'preview'}
+            data-drag={drag}
+            onPasteCapture={(e) => {
+              const files = Array.from(e.clipboardData.files)
+              if (!files.length) return
+              e.preventDefault()
+              e.stopPropagation()
+              receiveFiles(files)
+            }}
+            onDragOverCapture={(e) => {
+              if (!e.dataTransfer.types.includes('Files')) return
+              e.preventDefault()
+              e.stopPropagation()
+              setDrag(true)
+            }}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDrag(false)
+            }}
+            onDropCapture={drop}
           >
-            <MarkdownEditor
-              key={epoch}
-              onReady={setEditor}
-              initial={text}
-              readOnly={readOnly}
-              onChange={(content_md) => update({ content_md })}
-            />
-          </Suspense>
-        </div>
-        <div className="preview-pane" hidden={view === 'edit'}>
-          <div className="pane-label">
-            <i />
-            PREVIEW <span>实时预览</span>
+            <Suspense
+              fallback={
+                <div className="editor-loading" role="status">
+                  正在载入编辑器…
+                </div>
+              }
+            >
+              <MarkdownEditor
+                key={epoch}
+                initial={text}
+                onReady={setEditor}
+                readOnly={readOnly}
+                onChange={(content_md) => update({ content_md })}
+                onCursor={setCursor}
+                onHistory={setHistory}
+              />
+            </Suspense>
           </div>
           <div
             className="preview-page"
-            data-preset={draft.style_preset}
+            hidden={view === 'edit'}
             ref={preview}
+            data-preset={preset}
             role="region"
             aria-label="文章实时预览"
             tabIndex={0}
           >
-            <h2>{draft.title || '未命名的手记'}</h2>
-            {draft.summary && <p className="lead-summary">{draft.summary}</p>}
+            {titled && <h1>{draft.title}</h1>}
             {draft.cover && /^\/(?!\/)|^https?:\/\//.test(draft.cover) && (
-              <img className="article-cover" src={draft.cover} alt="封面预览" />
+              <img
+                className="article-cover"
+                alt="封面预览"
+                src={draft.cover}
+                referrerPolicy="no-referrer"
+              />
             )}
-            <MarkdownView text={text || placeholder} preset={draft.style_preset} />
+            {!titled && !text && !draft.cover && <p className="empty-preview">实时预览</p>}
+            <MarkdownView text={text} preset={preset} />
           </div>
+          {view === 'split' && (
+            <button
+              type="button"
+              aria-label="滚动同步"
+              className="sync-target"
+              aria-pressed={sync}
+              title={sync ? '关闭滚动同步' : '开启滚动同步'}
+              onClick={() => setSync(!sync)}
+            >
+              <Crosshair size={17} />
+            </button>
+          )}
         </div>
+        <EditorSidebar
+          model={model}
+          drawer={drawer}
+          narrow={narrow}
+          headings={headings}
+          toggle={toggle}
+          pick={(slug) => {
+            if (slug && slug === original) setDrawer(null)
+            else open(slug)
+          }}
+          jump={goTo}
+          insert={(snippet) => withEditor((cm) => cm.insertSnippet(snippet))}
+          disabled={locked}
+          showPreview={() => {
+            if (narrow) {
+              setLayout('preview')
+              setDrawer(null)
+            } else if (view === 'edit') setLayout('split')
+          }}
+        />
       </div>
       <footer className="editor-status">
-        <span>
-          {count} 字 · {lines} 行 · 约 {Math.max(1, Math.ceil(count / 350))} 分钟
-        </span>
-        <span role="status">
-          {status}
-          {savedAt ? ' · ' + clockTime(savedAt) : ''}
-        </span>
+        <div className="writer-metrics">
+          <div>
+            <b>Markdown</b>
+            <span>{count} 字</span>
+            <span>{lines} 行</span>
+            <span
+              className="cursor-position"
+              aria-label={'当前行 ' + cursor.line + '，当前列 ' + cursor.col}
+            >
+              <span>当前行 </span>
+              {cursor.line}
+              <span>，当前列 </span>
+              {cursor.col}
+            </span>
+          </div>
+          {message ? (
+            <p role="alert" title={message}>
+              {message}
+            </p>
+          ) : (
+            <p role="status">
+              <span>约 {Math.max(1, Math.ceil(count / 350))} 分钟阅读 · </span>
+              {status}
+              {timestamp}
+            </p>
+          )}
+        </div>
+        <div className="writer-actions">
+          <button
+            className="btn outline"
+            type="button"
+            title={archived ? '静态归档不能转为草稿' : '保存草稿'}
+            disabled={archived || pending}
+            onClick={() => void save('draft')}
+          >
+            <Save size={16} />
+            保存草稿
+          </button>
+          <button className="btn primary cut" type="button" disabled={pending} onClick={publish}>
+            <Send size={16} />
+            {published ? '更新发布' : '发布文章'}
+          </button>
+        </div>
       </footer>
-    </div>
+    </section>
   )
 }

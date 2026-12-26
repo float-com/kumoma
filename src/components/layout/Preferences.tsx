@@ -11,12 +11,39 @@ function save(key: string, value: string) {
   }
 }
 
-export default function Preferences() {
+// 顶栏和写作画布共用主题偏好，切换后两个按钮都跟随根节点。
+export function ThemeToggle() {
   const [dark, setDark] = useState(false)
+  useEffect(() => {
+    const root = document.documentElement
+    const sync = () => setDark(root.dataset.theme === 'dark')
+    sync()
+    const observer = new MutationObserver(sync)
+    observer.observe(root, { attributes: true, attributeFilter: ['data-theme'] })
+    return () => observer.disconnect()
+  }, [])
+  return (
+    <button
+      type="button"
+      className="icon-button"
+      aria-label="切换日夜主题"
+      aria-pressed={dark}
+      title={dark ? '切换日间' : '切换夜间'}
+      onClick={() => {
+        save('theme', dark ? 'light' : 'dark')
+        setDark(!dark)
+        unlock('night')
+      }}
+    >
+      {dark ? <Sun size={19} /> : <Moon size={19} />}
+    </button>
+  )
+}
+
+export default function Preferences() {
   const [ambient, setAmbient] = useState(true)
   useEffect(() => {
-    const { theme, particles } = document.documentElement.dataset
-    setDark(theme === 'dark')
+    const { particles } = document.documentElement.dataset
     setAmbient(particles !== 'off')
   }, [])
   return (
@@ -33,19 +60,7 @@ export default function Preferences() {
       >
         <Sparkles size={19} />
       </button>
-      <button
-        className="icon-button"
-        aria-label="切换日夜主题"
-        aria-pressed={dark}
-        title={dark ? '切换日间' : '切换夜间'}
-        onClick={() => {
-          save('theme', dark ? 'light' : 'dark')
-          setDark(!dark)
-          unlock('night')
-        }}
-      >
-        {dark ? <Sun size={19} /> : <Moon size={19} />}
-      </button>
+      <ThemeToggle />
     </>
   )
 }

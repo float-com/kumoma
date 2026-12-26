@@ -13,18 +13,26 @@ import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { markdownKeymap, markdownLanguage } from '@codemirror/lang-markdown'
 import { tags } from '@lezer/highlight'
 import { formatChange, type Format, type EditRange } from '../../lib/studioMarkdown'
+import { cursorPosition, historyState, runHistory } from '../../lib/studioCommands'
 
+export type CursorPosition = ReturnType<typeof cursorPosition>
+export type HistoryState = ReturnType<typeof historyState>
 export interface EditorHandle {
   scroller: HTMLElement
   lineTop(line: number): number
   jump(line: number, behavior: ScrollBehavior): void
   format(action: Format): void
+  undo(): void
+  redo(): void
+  insertSnippet(markdown: string): void
   rangeAt(point?: { x: number; y: number }): EditRange
   insertImages(range: EditRange, text: string): void
 }
 
 type Props = {
   initial: string
+  onCursor?: (pos: CursorPosition) => void
+  onHistory?: (value: HistoryState) => void
   readOnly: boolean
   onChange: (text: string) => void
   onReady: (handle: EditorHandle | null) => void
@@ -87,15 +95,26 @@ function pair(view: EditorView, text: string) {
 }
 
 // 每次打开/恢复文章才重建视图。输入、切换布局和保存均沿用同一份撤销历史。
-export default function MarkdownEditor({ initial, readOnly, onChange, onReady }: Props) {
+export default function MarkdownEditor({
+  initial,
+  readOnly,
+  onChange,
+  onReady,
+  onCursor,
+  onHistory,
+}: Props) {
   const host = useRef<HTMLDivElement>(null)
   const active = useRef<{ view: EditorView; lock: Compartment } | null>(null)
-  const change = useRef(onChange)
+  const callbacks = useRef({ onChange, onCursor, onHistory })
   useLayoutEffect(() => {
-    change.current = onChange
-  }, [onChange])
+    callbacks.current = { onChange, onCursor, onHistory }
+  }, [onChange, onCursor, onHistory])
   useLayoutEffect(() => {
     const lock = new Compartment()
+    function report(state: EditorState, historyChanged: boolean) {
+      callbacks.current.onCursor?.(cursorPosition(state))
+      if (historyChanged) callbacks.current.onHistory?.(historyState(state))
+    }
     const view = new EditorView({
       parent: host.current!,
       doc: initial,
@@ -136,11 +155,16 @@ export default function MarkdownEditor({ initial, readOnly, onChange, onReady }:
         EditorView.inputHandler.of((view, _from, _to, text) => pair(view, text)),
         keymap.of([...markdownKeymap, indentWithTab, ...historyKeymap, ...standardKeymap]),
         EditorView.updateListener.of((update) => {
-          if (update.docChanged) change.current(update.state.doc.toString())
+          if (update.docChanged) callbacks.current.onChange(update.state.doc.toString())
+          if (update.docChanged || update.selectionSet) report(update.state, update.docChanged)
         }),
       ],
     })
     active.current = { view, lock }
+    report(view.state, true)
+    function travel(action: 'undo' | 'redo') {
+      if (runHistory(view, action)) view.focus()
+    }
     function position(line: number) {
       const doc = view.state.doc
       return doc.line(Math.min(doc.lines, Math.max(1, line))).from
@@ -155,6 +179,22 @@ export default function MarkdownEditor({ initial, readOnly, onChange, onReady }:
       },
       format(action) {
         if (format(view, action)) view.focus()
+      },
+      undo: () => travel('undo'),
+      redo: () => travel('redo'),
+      insertSnippet(markdown) {
+        if (view.state.readOnly) return
+        const { head } = view.state.selection.main
+        const line = view.state.doc.lineAt(head)
+        const insert = (head > line.from ? '\n\n' : '') + markdown + (head < line.to ? '\n\n' : '\n')
+        view.dispatch({
+          changes: { from: head, insert },
+          selection: { anchor: head + insert.length },
+          annotations: isolateHistory.of('full'),
+          scrollIntoView: true,
+          userEvent: 'input.snippet',
+        })
+        view.focus()
       },
       rangeAt(point) {
         const pos = point ? view.posAtCoords(point) : null

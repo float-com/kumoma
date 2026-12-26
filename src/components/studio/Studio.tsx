@@ -1,4 +1,4 @@
-import { useEffect, useState, type SubmitEvent } from 'react'
+import { lazy, Suspense, useEffect, useState, type SubmitEvent } from 'react'
 import {
   ArrowRight,
   ChartNoAxesCombined,
@@ -12,14 +12,14 @@ import {
 } from 'lucide-react'
 import { api, errorText } from '../../lib/api'
 import { cleanSnapshots } from '../../lib/studioSnapshots'
-import ArticleEditor from './ArticleEditor'
 import Dashboard from './Dashboard'
 import NoteDesk from './NoteDesk'
 import Moderation from './Moderation'
 
+const ArticleEditor = lazy(() => import('./ArticleEditor'))
 const key = 'kumoma-studio-session'
 const tabs = [
-  { label: '写文章', icon: Feather },
+  { label: '文章管理', icon: Feather },
   { label: '微动态发布', icon: Radio },
   { label: '纸笺 & 图床管理', icon: Library },
   { label: '看板 & 备份', icon: ChartNoAxesCombined },
@@ -209,7 +209,14 @@ export default function Studio() {
             </button>
           </header>
           <div hidden={tab !== 0}>
-            <ArticleEditor active={tab === 0 && !expired} token={token} dirty={dirty} setDirty={setDirty} />
+            <Suspense fallback={<p role="status">正在读取文章库…</p>}>
+              <ArticleEditor
+                active={tab === 0 && !expired}
+                token={token}
+                dirty={dirty}
+                setDirty={setDirty}
+              />
+            </Suspense>
           </div>
           {tab === 1 && <NoteDesk token={token} />}
           {tab === 2 && <Moderation token={token} />}

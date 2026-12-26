@@ -1,3 +1,70 @@
+import { Lexer, type Token, type Tokens } from 'marked'
+
+export function slugifyTitle(title: string, now = new Date()): string {
+  // 与 validSlug 的字符集对齐，截断时不要留下不完整的增补区汉字。
+  const slug = title
+    // 先分隔符号，避免 NFKC 把纯符号标题（如 ™）变成文字。
+    .replace(/\p{S}+/gu, '-')
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^a-z0-9\p{Script=Han}]+/gu, '-')
+    .replace(/^-/, '')
+    .slice(0, 64)
+    .replace(/[\uD800-\uDBFF]$/, '')
+    .replace(/-+$/, '')
+  if (slug) return slug
+  const part = (n: number) => String(n).padStart(2, '0')
+  const date = Number.isFinite(now.getTime()) ? now : new Date(0)
+  const year = String(date.getFullYear()).padStart(4, '0').slice(-4)
+  return (
+    'draft-' +
+    year +
+    part(date.getMonth() + 1) +
+    part(date.getDate()) +
+    '-' +
+    part(date.getHours()) +
+    part(date.getMinutes()) +
+    part(date.getSeconds())
+  )
+}
+
+function inlineText(tokens: Token[]): string {
+  return tokens
+    .map((token): string => {
+      if (token.type === 'image' || token.type === 'html' || token.type === 'checkbox') return ''
+      if (token.type === 'br') return ' '
+      if ('tokens' in token && token.tokens) return inlineText(token.tokens)
+      return 'text' in token ? token.text : ''
+    })
+    .join('')
+}
+
+function firstParagraph(blocks: Token[]): string {
+  for (const block of blocks) {
+    if (block.type === 'blockquote' || block.type === 'list') {
+      const children =
+        block.type === 'list'
+          ? block.items.flatMap((item: Tokens.ListItem) => item.tokens)
+          : 'tokens' in block
+            ? block.tokens
+            : []
+      const nested = firstParagraph(children)
+      if (nested) return nested
+    }
+    if (block.type !== 'paragraph' && block.type !== 'text') continue
+    const text = (block.tokens ? inlineText(block.tokens) : block.text).replace(/\s+/g, ' ').trim()
+    if (text) return text
+  }
+  return ''
+}
+
+// 只提取文本，不渲染 HTML，不改写粘贴到编辑器中的 Markdown。
+export function extractSummary(markdown: string, maxLen = 120): string {
+  if (maxLen <= 0) return ''
+  const text = firstParagraph(Lexer.lex(markdown, { gfm: true }))
+  return Array.from(text).slice(0, maxLen).join('')
+}
+
 const surrounds = {
   bold: ['**', '重点', '**'],
   italic: ['*', '斜体', '*'],
@@ -13,6 +80,7 @@ const prefixes = {
   h1: '# ',
   h2: '## ',
   h3: '### ',
+  h4: '#### ',
   quote: '> ',
   unordered: '- ',
   ordered: '1. ',

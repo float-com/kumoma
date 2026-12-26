@@ -1,0 +1,285 @@
+import { useState } from 'react'
+import { ImagePlus, Save, Send, WandSparkles } from 'lucide-react'
+import { projects } from '../../config/projects'
+import { errorText, upload, uploadSummary, type Article, type Preset } from '../../lib/api'
+import { readUrl, validSlug } from '../../lib/articles'
+import { notify } from '../../lib/feedback'
+import { extractSummary, slugifyTitle } from '../../lib/studioMarkdown'
+import { parseTags } from '../../lib/studioSnapshots'
+import Dialog from '../layout/Dialog'
+import StylePicker from './StylePicker'
+import type { ArticleModel } from './useArticleDraft'
+
+const categories = ['技术笔记', '独立游戏', '算法竞赛', '全栈开发', '随笔']
+type Props = { model: ArticleModel; token: string; close: () => void; previewStyle: (key: Preset) => void }
+
+export default function PublishDialog({ model, token, close, previewStyle }: Props) {
+  const { published, archived, busy, save, begin, end, message, setMessage } = model
+  // 预填与取消都不写入编辑器和自动保存队列。只有确认时才将这一版设置提交给保存逻辑。
+  const [fields, setFields] = useState<Article>(() => ({
+    ...model.draft,
+    slug: model.draft.slug.trim() || slugifyTitle(model.draft.title),
+  }))
+  const [tags, setTags] = useState(model.tags)
+  const badges = parseTags(tags)
+  const patch = (changes: Partial<Article>) => {
+    setFields((prev) => ({ ...prev, ...changes }))
+    setMessage('')
+  }
+  const slug = fields.slug.trim()
+  const cover = fields.cover?.trim()
+  const safeCover =
+    !cover ||
+    (!/[\s\\]/.test(cover) &&
+      (/^\/(?!\/)/.test(cover) ||
+        (/^https?:\/\//i.test(cover) &&
+          URL.canParse(cover) &&
+          !new URL(cover).username &&
+          !new URL(cover).password)))
+  async function addCover(file: File) {
+    if (!begin('upload')) return
+    try {
+      const image = await upload(file, token)
+      patch({ cover: image.url })
+      notify('封面已上传', 'note', uploadSummary([image]))
+    } catch (error) {
+      setMessage(errorText(error))
+    } finally {
+      end()
+    }
+  }
+  async function submit(status: Article['status']) {
+    if (busy) return
+    if (slug && !validSlug(slug)) {
+      setMessage('请检查 Slug，只可使用汉字、小写字母、数字、短横线和下划线，首字不能是符号。')
+      return
+    }
+    if (!safeCover) {
+      setMessage('请填写站内绝对路径或有效的 HTTP(S) 封面地址。')
+      return
+    }
+    if (badges.length > 18 || badges.some((tag) => tag.length > 32)) {
+      setMessage('最多填写 18 个标签，每个标签不超过 32 字。')
+      return
+    }
+    if (
+      fields.series_order !== null &&
+      (!Number.isInteger(fields.series_order) || fields.series_order < 1 || fields.series_order > 100000)
+    ) {
+      setMessage('篇序请填写 1 到 100000 之间的整数。')
+      return
+    }
+    if (await save(status, 'manual', { draft: { ...fields, cover: cover || null }, tags })) close()
+  }
+  function cancel() {
+    setMessage('')
+    close()
+  }
+  return (
+    <Dialog title="发布设置" variant="publish-dialog" close={cancel}>
+      <form
+        className="publish-form"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void submit('published')
+        }}
+      >
+        <div className="publish-scroll">
+          <fieldset className="publish-fields" disabled={!!busy}>
+            <label>
+              Slug（文章网址路径）
+              <input
+                data-initial
+                name="slug"
+                autoComplete="off"
+                spellCheck={false}
+                maxLength={96}
+                value={fields.slug}
+                readOnly={archived}
+                onChange={(e) => patch({ slug: e.target.value.toLowerCase() })}
+              />
+              <small className="url-preview">
+                {slug ? decodeURI(readUrl(slug)) : '留空时按文章标题自动生成网址'}
+                {archived && ' · 静态归档不可改名'}
+              </small>
+            </label>
+            <div className="publish-taxonomy">
+              <div>
+                <label>
+                  分类
+                  <input
+                    name="category"
+                    value={fields.category}
+                    maxLength={32}
+                    onChange={(e) => patch({ category: e.target.value })}
+                  />
+                </label>
+                <div className="meta-chips">
+                  {categories.map((category) => (
+                    <button
+                      type="button"
+                      key={category}
+                      aria-pressed={category === fields.category}
+                      onClick={() => patch({ category })}
+                    >
+                      {category}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label>
+                  标签
+                  <input
+                    name="tags"
+                    value={tags}
+                    placeholder="用逗号或顿号分隔"
+                    onChange={(e) => {
+                      setTags(e.target.value)
+                      setMessage('')
+                    }}
+                  />
+                </label>
+                <div className="meta-chips">
+                  {badges.map((tag) => (
+                    <span key={tag}>{tag}</span>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <div>
+              <div className="publish-line">
+                <label htmlFor="publish-summary">摘要</label>
+                <button
+                  type="button"
+                  className="more"
+                  onClick={() => {
+                    const summary = extractSummary(fields.content_md)
+                    if (summary) patch({ summary })
+                    else setMessage('没有找到可提取的正文段落，原摘要已保留。')
+                  }}
+                >
+                  <WandSparkles size={14} />
+                  自动提取首段
+                </button>
+              </div>
+              <textarea
+                name="summary"
+                id="publish-summary"
+                rows={3}
+                maxLength={500}
+                placeholder="用几句话介绍这篇文章"
+                value={fields.summary}
+                onChange={(e) => patch({ summary: e.target.value })}
+              />
+            </div>
+            <div className="cover-row">
+              <label>
+                封面图
+                <input
+                  name="cover"
+                  maxLength={2048}
+                  value={fields.cover ?? ''}
+                  placeholder="/uploads/… 或 https://"
+                  onChange={(e) => patch({ cover: e.target.value || null })}
+                />
+              </label>
+              <label className="file-label">
+                <ImagePlus size={16} />
+                上传封面
+                <input
+                  aria-label="上传封面"
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0]
+                    if (file) void addCover(file)
+                    e.target.value = ''
+                  }}
+                />
+              </label>
+              {cover && safeCover && <img src={cover} referrerPolicy="no-referrer" alt="封面预览" />}
+            </div>
+            <div>
+              <h3>文章背景风格</h3>
+              <StylePicker
+                compact
+                value={fields.style_preset}
+                onChange={(key) => {
+                  patch({ style_preset: key })
+                  previewStyle(key)
+                }}
+              />
+            </div>
+            <details className="extra-fields">
+              <summary>进阶信息 · 系列专栏与关联作品</summary>
+              <div>
+                <label>
+                  系列专栏
+                  <input
+                    value={fields.series ?? ''}
+                    name="series"
+                    maxLength={80}
+                    onChange={(e) => patch({ series: e.target.value || null })}
+                  />
+                </label>
+                <label>
+                  篇序
+                  <input
+                    type="number"
+                    min={1}
+                    max={100000}
+                    value={fields.series_order ?? ''}
+                    name="seriesOrder"
+                    onChange={(e) =>
+                      patch({ series_order: e.target.value ? Number(e.target.value) : null })
+                    }
+                  />
+                </label>
+              </div>
+              <fieldset className="related-choices">
+                <legend>关联作品</legend>
+                {projects.map((p) => (
+                  <label key={p.slug}>
+                    <input
+                      type="checkbox"
+                      value={p.slug}
+                      checked={fields.related_projects.includes(p.slug)}
+                      onChange={(e) =>
+                        patch({
+                          related_projects: e.target.checked
+                            ? [...fields.related_projects, p.slug]
+                            : fields.related_projects.filter((s) => s !== p.slug),
+                        })
+                      }
+                    />
+                    {p.kind === 'game' ? p.subtitle : p.name}
+                  </label>
+                ))}
+              </fieldset>
+            </details>
+          </fieldset>
+        </div>
+        <div className="publish-actions">
+          {message ? <p role="alert">{message}</p> : busy && <p role="status">{busy}</p>}
+          <button type="button" className="more" onClick={cancel}>
+            取消
+          </button>
+          <button
+            type="button"
+            className="btn outline"
+            disabled={!!busy || archived}
+            onClick={() => void submit('draft')}
+          >
+            <Save size={15} />
+            存为草稿
+          </button>
+          <button type="submit" className="btn primary cut" disabled={!!busy}>
+            <Send size={15} />
+            {published ? '确认更新' : '确认发布'}
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  )
+}

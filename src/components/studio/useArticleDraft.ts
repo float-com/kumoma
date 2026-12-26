@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, errorText, type Article, type EditorEntry, type PublishedPost } from '../../lib/api'
+import { slugifyTitle } from '../../lib/studioMarkdown'
 import { validSlug } from '../../lib/articles'
 import { notify } from '../../lib/feedback'
 import { useRemote } from '../../lib/remote'
@@ -27,6 +28,8 @@ type Job = keyof typeof jobs
 
 const collection = '/api/studio/posts'
 const endpoint = (slug: string) => collection + '/' + encodeURIComponent(slug)
+export type ArticleModel = ReturnType<typeof useArticleDraft>
+type SaveFields = { draft: Article; tags: string }
 type Status = Article['status']
 type Conflict = { server: PublishedPost; intent: Status; message: string }
 type Stamp = { label: string; at?: number }
@@ -60,8 +63,15 @@ function serverConflict(error: unknown) {
 }
 
 // 已发布文章和新稿都没有后台自动写权限。发布状态取自实际载入的文章，不能依赖异步列表刷新。
-export function useArticleDraft({ token, dirty, setDirty, active }: EditorProps) {
-  const { data: entries = [], reload, error } = useRemote<EditorEntry[]>(collection, token)
+export function useArticleDraft({
+  token,
+  dirty,
+  setDirty,
+  active,
+  onImported,
+}: EditorProps & { onImported: () => void }) {
+  const { data, reload, error } = useRemote<EditorEntry[]>(collection, token)
+  const entries = data ?? []
   const [draft, setDraft] = useState(blankArticle)
   const [tags, setTags] = useState('')
   const [record, setRecord] = useState<PublishedPost | null>(null)
@@ -141,16 +151,21 @@ export function useArticleDraft({ token, dirty, setDirty, active }: EditorProps)
     setSnapshot(null)
     setStamp({ label: '已恢复本地快照', at: saved.savedAt })
   }
+  function canLeave() {
+    return !locked.current && (!dirty || confirm('当前文章有未提交的修改，确定离开并放弃这些更改？'))
+  }
+  function leave() {
+    if (!canLeave()) return false
+    load(null)
+    return true
+  }
   async function edit(slug: string) {
-    if (locked.current || (dirty && !confirm('放弃尚未保存的更改？'))) return
-    if (!slug) {
-      load(null)
-      return
-    }
+    if (!slug) return leave()
+    if (!canLeave()) return false
     if (!begin('load')) return
     try {
       load(await api<PublishedPost>(endpoint(slug), { token }))
-      window.scrollTo({ top: 0 })
+      return true
     } catch (e) {
       setMessage(errorText(e))
     } finally {
@@ -158,7 +173,11 @@ export function useArticleDraft({ token, dirty, setDirty, active }: EditorProps)
     }
   }
 
-  async function save(status: Status, mode: 'manual' | 'auto' | 'overwrite' = 'manual') {
+  async function save(
+    status: Status,
+    mode: 'manual' | 'auto' | 'overwrite' = 'manual',
+    fields?: SaveFields,
+  ) {
     if (locked.current) return
     if (conflict && mode !== 'overwrite') {
       setComparing(true)
@@ -166,16 +185,20 @@ export function useArticleDraft({ token, dirty, setDirty, active }: EditorProps)
     }
     const auto = mode === 'auto'
     if (auto && (plan?.target !== 'server' || status !== 'draft' || snapshot)) return
-    const slug = draft.slug.trim()
-    if (!draft.title.trim() || !slug) {
-      setMessage('请填写标题和 Slug。')
+    const input = fields?.draft ?? draft
+    const nextTags = fields?.tags ?? tags
+    const slug = input.slug.trim() || slugifyTitle(input.title)
+    // 接口要求标题非空。临时标题仅用于草稿，正文和第一行标题始终独立。
+    const title = input.title.trim() || (status === 'draft' ? '未命名草稿 · ' + slug : '')
+    if (!title) {
+      setMessage('发布前请先填写文章标题。')
       return
     }
     if (!validSlug(slug)) {
       setMessage('Slug 可含汉字、小写字母、数字、下划线和短横线，请用汉字或字母数字开头。')
       return
     }
-    if (status === 'published' && !draft.content_md.trim()) {
+    if (status === 'published' && !input.content_md.trim()) {
       setMessage('发布前请写一点正文。')
       return
     }
@@ -194,11 +217,12 @@ export function useArticleDraft({ token, dirty, setDirty, active }: EditorProps)
     const sent = revision.current
     const expected = mode === 'overwrite' ? conflict?.server.updated_at : version
     const body = {
-      ...draft,
+      ...input,
+      title,
       slug,
       status,
-      category: draft.category.trim() || '随笔',
-      tags: parseTags(tags),
+      category: input.category.trim() || '随笔',
+      tags: parseTags(nextTags),
       ...(original && { expected_updated_at: expected }),
     }
     try {
@@ -231,9 +255,12 @@ export function useArticleDraft({ token, dirty, setDirty, active }: EditorProps)
       setStamp({ label: newer ? '等待自动保存' : label, at: Date.parse(saved.updated_at) })
       if (!auto) notify(label, 'note', saved.title)
       void reload()
+      return true
     } catch (e) {
       const server = serverConflict(e)
       if (server) {
+        // 弹窗的改动只在明确提交后进入冲突版本，保证覆盖重试带上本次填写的信息。
+        if (fields) update({ ...input, title, slug }, nextTags)
         setConflict({ server, intent: status, message: errorText(e) })
         setComparing(true)
       } else {
@@ -287,7 +314,17 @@ export function useArticleDraft({ token, dirty, setDirty, active }: EditorProps)
 
   async function remove(p: EditorEntry) {
     const note = p.has_source ? '静态归档及其评论将保留。' : '文章评论也会一起删除，无法恢复。'
-    if (locked.current || !confirm('确认删除《' + p.title + '》的在线版本？' + note) || !begin('delete'))
+    if (
+      locked.current ||
+      !confirm(
+        '确认删除《' +
+          p.title +
+          '》的在线版本？' +
+          (dirty && original === p.slug ? '当前未保存的修改也会丢失。' : '') +
+          note,
+      ) ||
+      !begin('delete')
+    )
       return
     try {
       await api(endpoint(p.slug), { token, method: 'DELETE' })
@@ -318,6 +355,7 @@ export function useArticleDraft({ token, dirty, setDirty, active }: EditorProps)
       const { importMarkdown } = await import('../../lib/importMarkdown')
       const imported = await importMarkdown(files[0])
       load(null, imported)
+      onImported()
       if (entries.some((p) => p.slug === imported.slug))
         setMessage('此 Slug 已存在，请修改后保存。原文章保持不变。')
       notify('已导入本地 Markdown', 'note', '已填入新草稿，确认内容后再保存。')
@@ -336,10 +374,12 @@ export function useArticleDraft({ token, dirty, setDirty, active }: EditorProps)
         : failed
           ? '保存失败'
           : dirty && !plan
-            ? '补全标题和 Slug 后自动保存'
+            ? '请保存草稿以补全文章信息'
             : stamp.label)
   return {
     entries,
+    loading: !data && !error,
+    leave,
     reload,
     error,
     draft,
