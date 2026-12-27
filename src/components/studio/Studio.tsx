@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type SubmitEvent } from 'react'
+import { Suspense, useEffect, useState, type SubmitEvent } from 'react'
 import {
   ArrowRight,
   ChartNoAxesCombined,
@@ -16,8 +16,9 @@ import { cleanSnapshots } from '../../lib/studioSnapshots'
 import Dashboard from './Dashboard'
 import NoteDesk from './NoteDesk'
 import Moderation from './Moderation'
+import { lazyStudio } from './lazyStudio'
 
-const ArticleEditor = lazy(() => import('./ArticleEditor'))
+const ArticleEditor = lazyStudio('ArticleEditor', () => import('./ArticleEditor'))
 const key = 'kumoma-studio-session'
 const tabs = [
   { label: '文章管理', icon: Feather },
@@ -69,7 +70,9 @@ export default function Studio() {
         .catch((error) => {
           if (!controller.signal.aborted) setMessage(errorText(error))
         })
-        .finally(() => setBusy(false))
+        .finally(() => {
+          if (!controller.signal.aborted) setBusy(false)
+        })
     }
     return () => {
       controller.abort()

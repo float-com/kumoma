@@ -198,6 +198,7 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
     let raf = 0
     let talkTimer = 0
     let hideBubbleTimer = 0
+    let returnTimer = 0
     let lastBrushAt = 0
 
     // 脚下压痕扰动（踩过时落叶堆微微凹陷又温柔回弹）
@@ -232,9 +233,17 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
 
     function resize() {
       const rect = stage.getBoundingClientRect()
-      cw = Math.max(240, Math.round(rect.width))
-      ch = Math.max(100, Math.round(rect.height))
-      dpr = Math.min(2, window.devicePixelRatio || 1)
+      const width = Math.max(240, Math.round(rect.width))
+      const height = Math.max(100, Math.round(rect.height))
+      const ratio = Math.min(2, window.devicePixelRatio || 1)
+      if (cw === width && ch === height && dpr === ratio) return
+      cw = width
+      ch = height
+      dpr = ratio
+      const { min, max } = bounds()
+      x = Math.max(min, Math.min(max, x))
+      if (targetX !== null) targetX = Math.max(min, Math.min(max, targetX))
+      renderWalkerPos()
       canvas.width = Math.round(cw * dpr)
       canvas.height = Math.round(ch * dpr)
       ambientStars = Array.from({ length: Math.min(26, Math.max(12, Math.floor(cw / 56))) }, (_, i) => ({
@@ -440,7 +449,7 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
 
     function tick(now: number) {
       raf = 0
-      if (!visible || signal.aborted) return
+      if (!visible || signal.aborted || !particlesOn()) return
       const dt = lastTime ? Math.min(0.05, (now - lastTime) / 1000) : 0.016
       lastTime = now
 
@@ -491,11 +500,7 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
       landingSquash *= Math.exp(-13 * dt)
 
       let targetVx = 0
-      if (!particlesOn()) {
-        vx = 0
-        kumo.dataset.walking = 'false'
-        kumo.dataset.hopping = 'false'
-      } else if (dashing && targetX !== null) {
+      if (dashing && targetX !== null) {
         pendingDir = 0
         const diff = targetX - x
         if (Math.abs(diff) <= 4) {
@@ -550,7 +555,7 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
       x = Math.max(min, Math.min(max, x + step))
 
       const speed = Math.abs(vx)
-      const moving = speed > 5 && particlesOn()
+      const moving = speed > 5
       const footX = x + walkerWidth() * 0.5
 
       // 跟随金秋叶堆局部坡度微倾，脚掌更贴地自然
@@ -647,38 +652,68 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
     }
 
     function startLoop() {
-      if (raf || !visible) return
+      if (raf || !visible || signal.aborted || !particlesOn()) return
       lastTime = 0
       raf = requestAnimationFrame(tick)
+    }
+
+    function stopLoop() {
+      cancelAnimationFrame(raf)
+      raf = 0
+      clearInterval(talkTimer)
+      talkTimer = 0
+      clearTimeout(hideBubbleTimer)
+      hovered = false
+      kumo.dataset.talking = 'false'
+    }
+
+    function syncLoop() {
+      if (signal.aborted || !visible || !particlesOn()) {
+        stopLoop()
+        return
+      }
+      startLoop()
+      if (!talkTimer) {
+        showBubble(strollLines[lineIdx++ % strollLines.length], 3600)
+        talkTimer = window.setInterval(() => {
+          if (!hovered && !dashing) showBubble(strollLines[lineIdx++ % strollLines.length], 3400)
+        }, 6800)
+      }
+    }
+
+    function restWalker() {
+      dashing = false
+      targetX = null
+      vx = pendingDir = pauseUntil = celebrateUntil = landingSquash = dentDepth = leanDeg = 0
+      frameFloat = prevWalkFrame = 2
+      leaves.length = motes.length = 0
+      kumo.dataset.walking = kumo.dataset.hopping = 'false'
+      rig.style.removeProperty('transform')
+      shadow.style.removeProperty('transform')
+      shadow.style.removeProperty('opacity')
+      setSpriteFrame(2)
+      renderWalkerPos()
     }
 
     const ro = new ResizeObserver(resize)
     ro.observe(stage)
     setSpriteFrame(2)
     resize()
-    renderWalkerPos()
 
-    const themeObs = new MutationObserver(() => drawScene(performance.now() * 0.001))
-    themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    const themeObs = new MutationObserver((mutations) => {
+      if (mutations.some((mutation) => mutation.attributeName === 'data-particles')) {
+        if (document.documentElement.dataset.particles === 'off') restWalker()
+        syncLoop()
+      }
+      drawScene(performance.now() * 0.001)
+    })
+    themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-particles'] })
+    document.addEventListener('visibilitychange', syncLoop, { signal })
 
     const io = new IntersectionObserver(
       (entries) => {
         visible = Boolean(entries[0]?.isIntersecting)
-        if (visible) {
-          startLoop()
-          if (!talkTimer) {
-            showBubble(strollLines[lineIdx++ % strollLines.length], 3600)
-            talkTimer = window.setInterval(() => {
-              if (!visible || hovered || dashing || !particlesOn()) return
-              showBubble(strollLines[lineIdx++ % strollLines.length], 3400)
-            }, 6800)
-          }
-        } else {
-          cancelAnimationFrame(raf)
-          raf = 0
-          clearInterval(talkTimer)
-          talkTimer = 0
-        }
+        syncLoop()
       },
       { threshold: 0.05 },
     )
@@ -703,7 +738,7 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
     stage.addEventListener(
       'click',
       (e) => {
-        if (e.target instanceof Element && e.target.closest('[data-chibi-btn]')) return
+        if (!particlesOn() || (e.target instanceof Element && e.target.closest('[data-chibi-btn]'))) return
         const rect = stage.getBoundingClientRect()
         const localX = e.clientX - rect.left
         const { min, max } = bounds()
@@ -722,16 +757,18 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
     )
 
     btn.addEventListener(
-      'mouseenter',
-      () => {
+      'pointerenter',
+      (e) => {
+        if (e.pointerType !== 'mouse') return
         hovered = true
         showBubble('点我带你回顶部晒太阳 ☀', 4200)
       },
       { signal },
     )
     btn.addEventListener(
-      'mouseleave',
-      () => {
+      'pointerleave',
+      (e) => {
+        if (e.pointerType !== 'mouse') return
         hovered = false
         kumo.dataset.talking = 'false'
       },
@@ -743,12 +780,18 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
       'click',
       (e) => {
         e.stopPropagation()
+        clearTimeout(returnTimer)
+        if (!particlesOn()) {
+          window.scrollTo({ top: 0, behavior: 'instant' })
+          return
+        }
         dashing = false
         targetX = null
         celebrateUntil = performance.now() + 340
         stirLeaves(x + walkerWidth() * 0.5, 9, 1.25, 0)
         showBubble('走咯，回顶部晒太阳！', 1400)
-        window.setTimeout(() => {
+        returnTimer = window.setTimeout(() => {
+          if (signal.aborted) return
           window.scrollTo({
             top: 0,
             behavior: document.documentElement.dataset.particles === 'off' ? 'instant' : 'smooth',
@@ -762,9 +805,8 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
       io.disconnect()
       ro.disconnect()
       themeObs.disconnect()
-      cancelAnimationFrame(raf)
-      clearInterval(talkTimer)
-      clearTimeout(hideBubbleTimer)
+      stopLoop()
+      clearTimeout(returnTimer)
     })
   })
 </script>

@@ -1,5 +1,6 @@
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
+import { outlineTokens } from './scrollSync'
 import { enhanceCode } from './codeBlocks'
 
 export type Heading = { id: string; text: string; sub: boolean }
@@ -25,7 +26,16 @@ export function renderMarkdown(
   // 任务项以只读字符保留勾选状态，表单控件不进入清洗白名单。
   const renderer = new marked.Renderer()
   renderer.checkbox = ({ checked }) => (checked ? '☑︎ ' : '☐ ')
-  const fragment = DOMPurify.sanitize(marked.parse(source, { async: false, gfm: true, renderer }), {
+  const { tokens, positions } = outlineTokens(source)
+  const heading = renderer.heading.bind(renderer)
+  // 临时类名只在本次清洗中传递行号，外部 HTML 的 data-* 仍不放行。
+  const marker = 'km-outline-' + Math.random().toString(36).slice(2) + '-'
+  renderer.heading = (token) => {
+    const item = positions.get(token)
+    const html = heading(token)
+    return item ? html.replace(/^<h([1-6])>/, '<h$1 class="' + marker + item.line + '">') : html
+  }
+  const fragment = DOMPurify.sanitize(marked.parser(tokens, { gfm: true, renderer }), {
     RETURN_DOM_FRAGMENT: true,
     ALLOW_DATA_ATTR: false,
     ALLOW_ARIA_ATTR: false,
@@ -71,6 +81,8 @@ export function renderMarkdown(
   }
   // 输入的类名不能影响页面控件。只读取围栏语言，图标和复制按钮均在清洗后创建。
   for (const el of fragment.querySelectorAll('[class]')) {
+    if (el instanceof HTMLElement && el.className.startsWith(marker) && /^H[1-6]$/.test(el.tagName))
+      el.dataset.sourceLine = el.className.slice(marker.length)
     const language = el.className.match(/^language-([\w+-]{1,32})$/i)?.[1]
     if (language && el.matches('pre > code') && el.parentElement)
       el.parentElement.dataset.language = language.toLowerCase()
@@ -98,7 +110,7 @@ export function renderMarkdown(
     }
   }
   const headings = [...fragment.querySelectorAll<HTMLElement>('h2,h3')].map((el, i) => {
-    el.id = 'section-' + (i + 1)
+    if (zoom) el.id = 'section-' + (i + 1)
     return { id: el.id, text: el.textContent || '章节 ' + (i + 1), sub: el.tagName === 'H3' }
   })
   const snippets = [

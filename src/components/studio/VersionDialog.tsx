@@ -1,3 +1,4 @@
+import { siteDateTime } from '../../lib/siteDate.ts'
 import { useState } from 'react'
 import { CloudDownload, Code2, Eye, FileWarning, Upload } from 'lucide-react'
 import type { Article, PublishedPost } from '../../lib/api'
@@ -23,9 +24,7 @@ type Props = {
 }
 
 function stamp(time: string | null) {
-  return time
-    ? new Date(time).toLocaleString('zh-CN', { hour12: false }) + '.' + time.slice(20, 23)
-    : '尚未保存'
+  return time ? siteDateTime(time) + '.' + time.slice(20, 23) : '尚未保存'
 }
 
 export default function VersionDialog({

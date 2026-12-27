@@ -39,8 +39,21 @@ export async function copyText(text: string, label: string, fallback: Node) {
     notify(label + '已复制', 'copy')
     return true
   } catch {
-    const selection = window.getSelection()
-    selection?.selectAllChildren(fallback)
+    if (fallback instanceof HTMLInputElement) {
+      fallback.value = text
+      fallback.hidden = false
+      fallback.focus({ preventScroll: true })
+      fallback.select()
+      fallback.addEventListener(
+        'blur',
+        () => {
+          fallback.hidden = true
+        },
+        { once: true },
+      )
+    } else {
+      window.getSelection()?.selectAllChildren(fallback)
+    }
     notify('请手动复制' + label, 'warning', '浏览器未允许写入剪贴板。')
     return false
   }

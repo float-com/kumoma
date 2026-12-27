@@ -40,6 +40,7 @@ export type EditorProps = {
 
 export function clockTime(value: number | string) {
   return new Date(value).toLocaleTimeString('zh-CN', {
+    timeZone: 'Asia/Shanghai',
     hour12: false,
     hour: '2-digit',
     minute: '2-digit',
@@ -92,7 +93,7 @@ export function useArticleDraft({
   const recovery = useDraftRecovery(data)
   const { snapshot, discard } = recovery
   const [stamp, setStamp] = useState<Stamp>({ label: '尚未保存' })
-  const locked = useRef(false)
+  const locked = useRef<Job | null>(null)
   const revision = useRef(0)
   const latest = useRef({ draft, tags })
   const plan = autosavePlan(record, !!draft.title.trim() && validSlug(draft.slug))
@@ -100,15 +101,20 @@ export function useArticleDraft({
     plan?.target === 'snapshot' || missing || !!conflict || failed === 'server' || failed === 'auth'
   const readOnly = job !== null && job !== 'autosave'
 
+  function fileBlocked() {
+    if (!locked.current) return false
+    notify(jobs[locked.current], 'warning', '文件尚未接收，请稍后重新粘贴、拖入或选择。')
+    return true
+  }
   function begin(job: Job) {
-    if (locked.current) return false
-    locked.current = true
+    if (job === 'upload' ? fileBlocked() : locked.current) return false
+    locked.current = job
     setJob(job)
     setMessage('')
     return true
   }
   function end() {
-    locked.current = false
+    locked.current = null
     setJob(null)
   }
   function persist() {
@@ -407,7 +413,7 @@ export function useArticleDraft({
   }
 
   async function loadMarkdown(files: File[]) {
-    if (locked.current || !files.length) return
+    if (!files.length || fileBlocked()) return
     if (files.length !== 1 || !/.+\.md$/i.test(files[0].name)) {
       setMessage('请一次选择一个 .md 文件。')
       return

@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { siteDate, siteDateTime } from '../src/lib/siteDate.ts'
 import { mergePosts, words, readUrl, filterPosts, validSlug } from '../src/lib/articles.ts'
 import { plain, presets, api, ApiError, errorText } from '../src/lib/api.ts'
 
@@ -39,6 +41,30 @@ const online = [
     style_preset: 'journal',
   },
 ]
+test('阅读器、编辑器、在线列表与后端共用词数样例，链接和代码不能按字符数估算', () => {
+  const cases = JSON.parse(readFileSync('backend/tests/reading.json', 'utf8'))
+  for (const [source, repeat, expected] of cases) {
+    assert.equal(words(source.repeat(repeat)), expected)
+    const [post] = mergePosts([], [{ ...online[0], word_count: expected }])
+    assert.equal(post.minutes, expected > 350 ? 2 : 1)
+  }
+})
+test('站点展示使用 UTC+8，纯日期原样，列表排序保留原时间点', () => {
+  for (const [created_at, day] of [
+    ['2026-12-31T16:00:00.000Z', '2027-01-01'],
+    ['2026-12-31T15:59:59.999Z', '2026-12-31'],
+    ['2026-12-31T09:00:00-07:00', '2027-01-01'],
+    ['2026-12-31T23:59:00+10:00', '2026-12-31'],
+    ['2026-12-31', '2026-12-31'],
+  ]) {
+    assert.equal(siteDate(created_at), day)
+    const [post] = mergePosts([], [{ ...online[0], created_at }])
+    assert.equal(post.date, day)
+    assert.equal(post.timestamp, Date.parse(created_at))
+  }
+  assert.equal(siteDateTime('2026-05-31T16:30:45Z'), '2026-06-01 00:30:45')
+  assert.equal(siteDateTime('2026-05-31'), '2026-05-31')
+})
 test('同 Slug 的在线正文优先，统一按时间排序，离线不丢静态入口', () => {
   const sorted = mergePosts(local, online)
   assert.deepEqual(
@@ -79,4 +105,24 @@ test('写作台令牌仅允许发送至管理接口', async () => {
   for (const path of ['/api/posts', 'https://example.com/api/studio/posts', '/uploads/file.png']) {
     await assert.rejects(api(path, { token: 'test-only' }), /工坊验证范围无效/)
   }
+})
+
+test('代理返回 HTML 或格式错误的 JSON 401 都能派发过期事件，公共请求不会影响登录', async (t) => {
+  const doc = Object.getOwnPropertyDescriptor(globalThis, 'document')
+  const fetch = globalThis.fetch
+  globalThis.document = new EventTarget()
+  t.after(() => {
+    globalThis.fetch = fetch
+    if (doc) Object.defineProperty(globalThis, 'document', doc)
+    else delete globalThis.document
+  })
+  let expired = 0
+  document.addEventListener('kumoma:auth-expired', () => expired++)
+  for (const type of ['text/html', 'application/json']) {
+    globalThis.fetch = async () =>
+      new Response('<html>expired</html>', { status: 401, headers: { 'Content-Type': type } })
+    for (const token of ['test', ''])
+      await assert.rejects(api('/api/auth/me', { token }), (e) => e instanceof ApiError && e.status === 401)
+  }
+  assert.equal(expired, 2)
 })

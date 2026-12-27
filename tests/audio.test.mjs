@@ -1,0 +1,231 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mount, mockGlobals, walk, text } from './helpers/components.mjs'
+
+const { default: AudioCapsule } = await import('../src/components/layout/AudioCapsule.tsx')
+
+function player(t, path = '/', responses = []) {
+  const store = new Map(),
+    history = [],
+    warnings = []
+  let audio
+  const media = {
+    paused: true,
+    volume: 1,
+    muted: false,
+    error: null,
+    isConnected: true,
+    src: 'https://localhost/audio/track.m4a',
+    load() {
+      history.push('load')
+      this.error = null
+    },
+    async play() {
+      history.push('play')
+      const response = responses.shift()
+      if (response) await response()
+      this.paused = false
+      audio.onPlay({ currentTarget: this })
+    },
+    pause() {
+      this.paused = true
+      audio.onPause({ currentTarget: this })
+    },
+  }
+  const ctx = {
+    state: 'running',
+    currentTime: 1,
+    resume: async () => {
+      ctx.state = 'running'
+    },
+    createAnalyser() {
+      return { connect: (n) => n }
+    },
+    createGain() {
+      return {
+        context: ctx,
+        connect: (n) => n,
+        gain: {
+          value: 1,
+          cancelScheduledValues() {},
+          setValueAtTime(v) {
+            this.value = v
+            history.push(v)
+          },
+          linearRampToValueAtTime(v, time) {
+            history.push(['gain', v, time])
+            this.value = v
+          },
+        },
+      }
+    },
+    createMediaElementSource(el) {
+      history.push(['graph', el.paused, this.state])
+      return { connect: (n) => n }
+    },
+  }
+  class Pointer extends Event {
+    constructor(name, kind = 'mouse', y = 0) {
+      super(name)
+      Object.assign(this, {
+        pointerType: kind,
+        pointerId: 1,
+        clientX: 0,
+        clientY: y,
+        button: 0,
+        isPrimary: true,
+      })
+    }
+  }
+  const page = Object.assign(new EventTarget(), { querySelector: () => null, hidden: false })
+  page.addEventListener('kumoma:toast', (e) => warnings.push(e.detail.title))
+  const window = Object.assign(new EventTarget(), {
+    setTimeout,
+    clearTimeout,
+    AudioContext: class {
+      constructor() {
+        return ctx
+      }
+    },
+  })
+  const frames = []
+  mockGlobals(t, {
+    location: new URL(path, 'https://localhost'),
+    AudioContext: window.AudioContext,
+    window,
+    document: page,
+    matchMedia: () => Object.assign(new EventTarget(), { matches: false }),
+    Element: class {},
+    PointerEvent: Pointer,
+    KeyboardEvent: class extends Event {},
+    sessionStorage: {
+      getItem: (k) => store.get(k),
+      setItem: (k, v) => store.set(k, v),
+      removeItem: (k) => store.delete(k),
+    },
+    cancelAnimationFrame() {},
+    requestAnimationFrame: (fn) => frames.push(fn),
+  })
+  const view = mount(() => {
+    const result = AudioCapsule({ initialQuiet: path === '/resume/', initialCompact: path === '/resume/' })
+    audio = walk(result).find((n) => n.type === 'audio').props
+    audio.ref.current = media
+    return result
+  })
+  const route = (path) => {
+    const to = new URL(path, location)
+    page.dispatchEvent(Object.assign(new Event('astro:before-swap'), { to }))
+    location.href = to.href
+    page.dispatchEvent(new Event('astro:after-swap'))
+  }
+  return {
+    view,
+    ctx,
+    history,
+    media,
+    store,
+    warnings,
+    frames,
+    responses,
+    route,
+    press: () => view.find((n) => n.props.className === 'music-switch cut').onClick(),
+    point: (...args) => page.dispatchEvent(new Pointer(...args)),
+    get audio() {
+      return audio
+    },
+  }
+}
+
+test('探测和首次交互两次被拒时不接管输出，下一次触摸轻点可起播，滑动不唤醒', async (t) => {
+  const denied = () => Promise.reject(new DOMException('blocked', 'NotAllowedError'))
+  const { media, history, point, view, route } = player(t, '/blog/', [denied, denied])
+  assert.match(text(await view.flush()), /点击任意处播放/)
+  point('pointerdown')
+  assert.match(text(await view.flush()), /点击任意处播放/)
+  point('pointerdown', 'touch', 10)
+  point('pointerup', 'touch', 160)
+  assert.deepEqual(history, ['play', 'play'])
+  point('pointerdown', 'touch')
+  point('pointerup', 'touch')
+  await view.flush()
+  assert.deepEqual(history, ['play', 'play', 'play', ['graph', false, 'running'], 0, ['gain', 0.45, 1.8]])
+  route('/resume/')
+  point('pointerdown')
+  const ui = await view.flush()
+  assert.equal(ui.props['data-compact'], true)
+  assert.equal(media.paused, false)
+  assert.equal(ui.props['data-playing'], true)
+  assert.equal(history.filter((v) => v === 'play').length, 3)
+})
+
+test('探测失败不发警告，媒体错误下一次启动前先调用 load', async (t) => {
+  const { media, history, point, view, warnings } = player(t, '/about/', [
+    () => Promise.reject(new DOMException('502', 'NotSupportedError')),
+  ])
+  await view.flush()
+  assert.deepEqual(warnings, [])
+  media.error = { code: 4 }
+  point('pointerdown')
+  await view.flush()
+  assert.deepEqual(history.slice(0, 4), ['play', 'load', 'play', ['graph', false, 'running']])
+})
+
+test('有媒体错误先重载，明确关停后拒绝外部恢复，手动重开不重复接图', async (t) => {
+  const { view, history, media, store, press, point } = player(t, '/resume/')
+  await view.flush()
+  media.error = { code: 4 }
+  press()
+  await view.flush()
+  assert.deepEqual(history.slice(0, 3), ['load', 'play', ['graph', false, 'running']])
+  press()
+  await view.flush()
+  assert.equal(store.get('kumoma-music-off'), '1')
+  await media.play()
+  point('pointerdown')
+  assert.equal(media.paused, true)
+  assert.equal((await view.flush()).props['data-playing'], false)
+  press()
+  await view.flush()
+  assert.equal(store.size, 0)
+  assert.equal(history.filter((e) => e[0] === 'graph').length, 1)
+  assert.deepEqual(history.at(-1), ['gain', 0.45, 1.8])
+})
+
+test('上下文恢复被拒走原生淡入，延迟成功才接图，外部暂停恢复后增益非零', async (t) => {
+  const { view, history, media, frames, ctx, point, route } = player(t, '/resume/')
+  route('/works/')
+  ctx.state = 'suspended'
+  ctx.resume = async () => {
+    throw Error('blocked')
+  }
+  point('pointerdown')
+  await view.flush()
+  frames.shift()(performance.now() + 1000)
+  assert.equal(media.volume, 0.45)
+  assert.deepEqual(history, ['play'])
+  media.pause()
+  await view.flush()
+  const active = Promise.withResolvers()
+  ctx.resume = () => active.promise
+  await media.play()
+  await view.flush()
+  assert.deepEqual(history, ['play', 'play'])
+  ctx.state = 'running'
+  active.resolve()
+  assert.equal((await view.flush()).props['data-playing'], true)
+  assert.deepEqual(history.at(-1), ['gain', 0.45, 1.8])
+})
+
+test('直达简历免探测，启动尚未完成切入简历会取消，迟到的 play 事件不能自动复活', async (t) => {
+  const { view, history, media, responses, route, point } = player(t, '/resume/')
+  assert.deepEqual(history, [])
+  route('/works/')
+  const gate = Promise.withResolvers()
+  responses.push(() => gate.promise)
+  point('pointerdown')
+  route('/resume/')
+  gate.resolve()
+  assert.equal((await view.flush()).props['data-playing'], false)
+  assert.equal(media.paused, true)
+  assert.deepEqual(history, ['play'])
+})

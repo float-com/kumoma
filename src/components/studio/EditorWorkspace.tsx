@@ -1,6 +1,7 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
+import { siteDateTime } from '../../lib/siteDate.ts'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { ArrowUpRight, ChevronLeft, CloudAlert, Crosshair, Save, Send } from 'lucide-react'
-import { errorText, upload, uploadSummary, type UploadResult, type Preset } from '../../lib/api'
+import { ApiError, errorText, upload, uploadSummary, type UploadResult, type Preset } from '../../lib/api'
 import { words, readUrl } from '../../lib/articles'
 import { notify } from '../../lib/feedback'
 import {
@@ -17,8 +18,9 @@ import type { EditorHandle, CursorPosition, HistoryState } from './MarkdownEdito
 import EditorSidebar, { type Drawer } from './EditorSidebar'
 import EditorToolbar, { downloadMarkdown } from './EditorToolbar'
 import { clockTime, type ArticleModel } from './useArticleDraft'
+import { lazyStudio } from './lazyStudio'
 
-const MarkdownEditor = lazy(() => import('./MarkdownEditor'))
+const MarkdownEditor = lazyStudio('MarkdownEditor', () => import('./MarkdownEditor'))
 const narrowQuery = '(max-width: 910px)'
 type Props = {
   model: ArticleModel
@@ -49,7 +51,6 @@ export default function EditorWorkspace({
     begin,
     end,
     loadMarkdown,
-    setMessage,
     status,
     savedAt,
     original,
@@ -72,6 +73,7 @@ export default function EditorWorkspace({
   const view = narrow && layout === 'split' ? 'edit' : layout
   const [sync, setSync] = useState(true)
   const [drag, setDrag] = useState(false)
+  const [failedUploads, setFailedUploads] = useState<{ file: File; reason: string }[]>([])
   const [drawer, setDrawer] = useState<Drawer | null>(null)
   const [editor, setEditor] = useState<EditorHandle | null>(null)
   const [history, setHistory] = useState<HistoryState>({ canUndo: false, canRedo: false })
@@ -98,14 +100,20 @@ export default function EditorWorkspace({
   }, [])
   useEffect(() => {
     const page = preview.current
+    if (!active) return
+    if (!syncEnabled(view, sync)) {
+      previousView.current = view
+      return
+    }
+    // 等待懒加载的 CM6 就绪之后才消费上次单栏位置。
+    if (!editor || !page) return
     const previous = previousView.current
     previousView.current = view
-    if (!editor || !page || !active || !syncEnabled(view, sync)) return
     // 从单栏返回时以刚阅读的一侧为准。输入只更新锚点来源，无需逐字拆挂监听。
     return linkScroll(
       editor.scroller,
       page,
-      () => headingRef.current.map((h) => editor.lineTop(h.line)),
+      () => new Map(headingRef.current.map((h) => [h.line, editor.lineTop(h.line)])),
       () => performance.now() < jumpingUntil.current,
       previous === 'preview' ? 'preview' : previous === 'edit' ? 'editor' : undefined,
     )
@@ -114,6 +122,7 @@ export default function EditorWorkspace({
   useEffect(() => {
     if (previousEpoch.current !== epoch) {
       previousEpoch.current = epoch
+      setFailedUploads([])
       if (preview.current) preview.current.scrollTop = 0
       setDrawer(null)
       setLayout((current) => (current === 'preview' ? 'split' : current))
@@ -125,36 +134,50 @@ export default function EditorWorkspace({
     if (view !== 'preview') editor?.jump(headings[index].line, behavior)
     const page = preview.current
     if (page && view !== 'edit') {
-      const heading = previewHeadings(page)[index]
+      const heading = previewHeadings(page).get(headings[index].line)
       if (heading) page.scrollTo({ top: previewOffset(page, heading), behavior })
     }
     if (narrow) setDrawer(null)
   }
   async function addImages(files: File[], point?: { x: number; y: number }) {
-    if (!editor || !files.length || !begin('upload')) return
-    if (view === 'preview') setLayout(narrow ? 'edit' : 'split')
-    if (narrow) setDrawer(null)
-    const range = editor.rangeAt(point)
-    const uploaded: UploadResult[] = []
-    const refs: string[] = []
+    if (!files.length) return
+    if (!editor) {
+      notify('编辑器尚未就绪', 'warning', '请在编辑器加载后重新插入图片。')
+      return
+    }
+    if (!begin('upload')) return
     try {
-      for (const file of files) {
-        const image = await upload(file, token)
-        uploaded.push(image)
-        const alt =
-          file.name
-            .replace(/\.[^.]+$/, '')
-            .replace(/[\[\]\\\r\n]/g, '')
-            .trim() || '配图'
-        refs.push('![' + alt + '](' + image.url + ')')
+      if (view === 'preview') setLayout(narrow ? 'edit' : 'split')
+      if (narrow) setDrawer(null)
+      const range = editor.rangeAt(point)
+      const uploaded: UploadResult[] = []
+      const refs: string[] = []
+      const failed: typeof failedUploads = []
+      for (const [i, file] of files.entries()) {
+        try {
+          const image = await upload(file, token)
+          uploaded.push(image)
+          const alt =
+            file.name
+              .replace(/\.[^.]+$/, '')
+              .replace(/[\[\]\\\r\n]/g, '')
+              .trim() || '配图'
+          refs.push('![' + alt + '](' + image.url + ')')
+        } catch (e) {
+          failed.push({ file, reason: errorText(e) })
+          if (e instanceof ApiError && e.status === 401) {
+            for (const rest of files.slice(i + 1)) failed.push({ file: rest, reason: '登录失效，未上传' })
+            break
+          }
+        }
       }
-    } catch (e) {
-      setMessage(errorText(e))
-    } finally {
       if (refs.length) {
         editor.insertImages(range, refs.join('\n'))
         notify('已插入 ' + refs.length + ' 张图片', 'note', uploadSummary(uploaded))
       }
+      // 插入正文会清空常规消息，失败队列独立保留，手动重试只提交失败项。
+      setFailedUploads((prev) => [...prev.filter(({ file }) => !files.includes(file)), ...failed])
+    } finally {
       end()
     }
   }
@@ -250,6 +273,27 @@ export default function EditorWorkspace({
             e.target.value = ''
           }}
         />
+        {failedUploads.length > 0 && (
+          <div className="recovery-bar upload-failures" role="alert">
+            <ul>
+              {failedUploads.map(({ file, reason }, index) => (
+                <li key={index}>
+                  {file.name} · {reason}
+                </li>
+              ))}
+            </ul>
+            <button
+              type="button"
+              disabled={pending || !editor}
+              onClick={() => void addImages(failedUploads.map(({ file }) => file))}
+            >
+              重试失败项 ({failedUploads.length})
+            </button>
+            <button type="button" disabled={pending} onClick={() => setFailedUploads([])}>
+              忽略
+            </button>
+          </div>
+        )}
         {snapshot && (
           <div className="recovery-bar" role="status">
             <CloudAlert size={16} />
@@ -261,14 +305,13 @@ export default function EditorWorkspace({
               >
                 {choices.map((item, index) => (
                   <option key={item.instanceId ?? index} value={index}>
-                    {item.draft.title || '未命名'} · {new Date(item.savedAt).toLocaleString('zh-CN')}
+                    {item.draft.title || '未命名'} · {siteDateTime(item.savedAt)}
                   </option>
                 ))}
               </select>
             ) : (
               <span title={snapshot.draft.title}>
-                发现本地快照 · {snapshot.draft.title}{' '}
-                <time>{new Date(snapshot.savedAt).toLocaleString('zh-CN')}</time>
+                发现本地快照 · {snapshot.draft.title} <time>{siteDateTime(snapshot.savedAt)}</time>
               </span>
             )}
             <button type="button" disabled={pending} onClick={() => restore(snapshot)}>
@@ -338,6 +381,7 @@ export default function EditorWorkspace({
               <MarkdownEditor
                 key={epoch}
                 initial={text}
+                exportDraft={() => downloadMarkdown(draft)}
                 onReady={setEditor}
                 readOnly={readOnly}
                 onChange={(content_md) => update({ content_md })}

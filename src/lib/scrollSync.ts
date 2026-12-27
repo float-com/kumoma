@@ -1,27 +1,30 @@
+import { marked, type Token } from 'marked'
+
 export type StudioView = 'split' | 'edit' | 'preview'
 export type OutlineItem = { line: number; level: number; title: string }
 type Side = 'editor' | 'preview'
 export type Anchor = Record<Side, number>
 
-export function markdownHeadings(source: string): OutlineItem[] {
-  const headings: OutlineItem[] = []
-  let fence = ''
-  for (const [index, line] of source.split(/\r?\n/).entries()) {
-    const delimiter = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
-    if (fence) {
-      if (delimiter?.[1].startsWith(fence) && !delimiter[2].trim()) fence = ''
-      continue
+// 大纲和预览都使用 marked 的顶层 token。引用、列表和原始 HTML 内的标题不占用锚点。
+export function outlineTokens(source: string) {
+  const tokens = marked.lexer(source.replace(/\r\n?/g, '\n'), { gfm: true })
+  const positions = new Map<Token, OutlineItem>()
+  let line = 1
+  for (const token of tokens) {
+    if (token.type === 'heading') {
+      positions.set(token, {
+        line,
+        level: token.depth,
+        title: token.text.trim().replace(/\s*\n\s*/g, ' ') || '未命名标题',
+      })
     }
-    if (delimiter && !(delimiter[1][0] === '`' && delimiter[2].includes('`'))) {
-      fence = delimiter[1]
-      continue
-    }
-    const match = /^ {0,3}(#{1,6})(?:[ \t]+(.*)|$)/.exec(line)
-    if (!match) continue
-    const title = (match[2] || '').replace(/(?:^|\s)#+\s*$/, '').trim()
-    headings.push({ line: index + 1, level: match[1].length, title: title || '未命名标题' })
+    line += token.raw.match(/\n/g)?.length ?? 0
   }
-  return headings
+  return { tokens, positions }
+}
+
+export function markdownHeadings(source: string): OutlineItem[] {
+  return [...outlineTokens(source).positions.values()]
 }
 
 // 严格递增的坐标才可双向反查。忽略超出可滚动范围的标题，末行统一对齐到底部。
@@ -59,7 +62,10 @@ export function syncEnabled(view: StudioView, enabled: boolean) {
 }
 
 export function previewHeadings(preview: HTMLElement) {
-  return Array.from(preview.querySelectorAll<HTMLElement>('.online-markdown :is(h1,h2,h3,h4,h5,h6)'))
+  const headings = new Map<number, HTMLElement>()
+  for (const node of preview.querySelectorAll<HTMLElement>('.online-markdown [data-source-line]'))
+    headings.set(Number(node.dataset.sourceLine), node)
+  return headings
 }
 
 export function previewOffset(preview: HTMLElement, heading: HTMLElement) {
@@ -73,7 +79,7 @@ export function previewOffset(preview: HTMLElement, heading: HTMLElement) {
 export function linkScroll(
   editor: HTMLElement,
   preview: HTMLElement,
-  editorTops: () => number[],
+  editorTops: () => Map<number, number>,
   jumping: () => boolean,
   initial?: Side,
 ) {
@@ -87,25 +93,38 @@ export function linkScroll(
     if (jumping() || (sourceLock && sourceLock !== side)) return
     sourceLock = side
     clearTimeout(release)
-    release = window.setTimeout(() => {
-      sourceLock = null
-    }, 80)
     cancelAnimationFrame(frame)
     frame = requestAnimationFrame(() => {
-      if (jumping()) return
+      if (jumping()) {
+        sourceLock = null
+        return
+      }
       const end = {
         editor: editor.scrollHeight - editor.clientHeight,
         preview: preview.scrollHeight - preview.clientHeight,
       }
-      if (end.editor <= 0 || end.preview <= 0) return
-      const points = scrollAnchors(
-        editorTops(),
-        previewHeadings(preview).map((h) => previewOffset(preview, h)),
-        end,
-      )
+      if (end.editor <= 0 || end.preview <= 0) {
+        sourceLock = null
+        return
+      }
+      // 预览有防抖延迟，仅配对两边都已存在的源行。不可按标题序号配对。
+      const rendered = previewHeadings(preview)
+      const left: number[] = [],
+        right: number[] = []
+      for (const [line, top] of editorTops()) {
+        const heading = rendered.get(line)
+        if (!heading) continue
+        left.push(top)
+        right.push(previewOffset(preview, heading))
+      }
+      const points = scrollAnchors(left, right, end)
       const other = side === 'editor' ? preview : editor
       const y = mappedScroll(points, side, panes[side].scrollTop)
       if (Math.abs(y - other.scrollTop) > 0.5) other.scrollTop = y
+      // 背景页或繁忙帧可推迟很久，从实际写入时开始拦截回流。
+      release = window.setTimeout(() => {
+        sourceLock = null
+      }, 80)
     })
   }
   if (initial) follow(initial)
@@ -116,6 +135,7 @@ export function linkScroll(
       element.addEventListener(
         event,
         () => {
+          if (sourceLock && sourceLock !== side) cancelAnimationFrame(frame)
           sourceLock = null
         },
         options,

@@ -136,6 +136,24 @@ function setup(t, current = start, records = new Map(), session = new Map()) {
   }
 }
 
+test('自动保存期间收到图片和 Markdown 均提示重试，释放锁后允许接收文件', async (t) => {
+  const { model, writes } = setup(t)
+  const alerts = []
+  document.addEventListener('kumoma:toast', (e) => alerts.push(e.detail))
+  assert.equal(model().begin('autosave'), true)
+  assert.equal(model().begin('upload'), false)
+  await model().loadMarkdown([new File(['本地文档'], 'sample.md')])
+  assert.equal(alerts.length, 2)
+  for (const alert of alerts) {
+    assert.match(alert.title, /自动保存/)
+    assert.match(alert.detail, /重新粘贴/)
+  }
+  assert.equal(writes().length, 0)
+  model().end()
+  assert.equal(model().begin('upload'), true)
+  model().end()
+})
+
 test('选择的最新保存状态决定冲突覆盖请求，取消和后台重试均不写入', async (t) => {
   for (const [initial, latest] of [
     ['published', 'draft'],

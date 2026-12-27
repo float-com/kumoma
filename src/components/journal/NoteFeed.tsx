@@ -1,3 +1,4 @@
+import { siteDateTime } from '../../lib/siteDate.ts'
 import { useState } from 'react'
 import { ArrowUpRight, Coffee, Leaf, Radio, Sun } from 'lucide-react'
 import { notes, type Note } from '../../config/notes'
@@ -26,7 +27,7 @@ export function LatestNote() {
     items: [latest],
   } = useNotes()
   if (!latest) return null
-  const date = latest.id.startsWith('note-') ? localDate(latest.date) : latest.date
+  const date = siteDateTime(latest.date)
   return (
     <a className="latest-note" href="/notes/">
       <Radio size={16} />
@@ -36,10 +37,6 @@ export function LatestNote() {
       <ArrowUpRight size={15} />
     </a>
   )
-}
-function localDate(iso: string) {
-  const date = new Date(iso)
-  return new Date(+date - date.getTimezoneOffset() * 60000).toISOString()
 }
 
 export default function NoteFeed() {
@@ -80,7 +77,7 @@ export default function NoteFeed() {
       <ol className="note-feed">
         {visible.map((n, i) => {
           const Mood = moodIcons[i % moodIcons.length]
-          const date = n.id.startsWith('note-') ? localDate(n.date) : n.date
+          const date = siteDateTime(n.date)
           const [year, month, day] = date.slice(0, 10).split('-')
           const alt = n.tag + ' · ' + month + ' 月 ' + day + ' 日随记配图'
           return (

@@ -1,3 +1,4 @@
+import { siteDateTime } from '../../lib/siteDate.ts'
 import { useRef, useState, type SubmitEvent } from 'react'
 import { ArrowUpRight, ImagePlus, Send, Trash2 } from 'lucide-react'
 import { api, ApiError, errorText, upload, uploadSummary, type OnlineNote } from '../../lib/api'
@@ -133,7 +134,7 @@ export default function NoteDesk({ token, setDirty }: { token: string; setDirty:
               <strong>
                 {n.tag} · {n.mood}
               </strong>
-              <small>{new Date(n.created_at).toLocaleString('zh-CN')}</small>
+              <small>{siteDateTime(n.created_at)}</small>
               <p>{n.content}</p>
             </div>
             <button className="more" disabled={busy} onClick={() => remove(n)}>

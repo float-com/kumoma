@@ -1,3 +1,4 @@
+import { siteDate } from '../../lib/siteDate.ts'
 import { useEffect, useState } from 'react'
 import { ArrowUpRight, CalendarDays, Clock3, List, RotateCw } from 'lucide-react'
 import { presets, type PublishedPost } from '../../lib/api'
@@ -121,7 +122,7 @@ export default function OnlineReader({ posts }: { posts: Listing[] }) {
         <h1>{post.title}</h1>
         <div className="meta">
           <CalendarDays size={16} />
-          <time dateTime={post.created_at}>{post.created_at.slice(0, 10)}</time>
+          <time dateTime={post.created_at}>{siteDate(post.created_at)}</time>
           <span>{count} 字</span>
           <Clock3 size={16} />约 {Math.max(1, Math.ceil(count / 350))} 分钟
         </div>
@@ -156,7 +157,7 @@ export default function OnlineReader({ posts }: { posts: Listing[] }) {
             </div>
           </section>
         )}
-        <Conversation slug={post.slug} initialLikes={post.likes} />
+        <Conversation key={post.slug} slug={post.slug} initialLikes={post.likes} />
       </article>
       <Contents items={headings} />
     </div>

@@ -20,7 +20,7 @@ const works: SearchItem[] = projects.map((p) => ({
 export default function SearchModal({ entries }: { entries: SearchItem[] }) {
   const [open, show] = useState(false)
   const [query, setQuery] = useState('')
-  const [active, select] = useState(0)
+  const [selection, select] = useState({ href: '', index: 0 })
   const { data = [] } = useRemote<PostSummary[]>(open ? '/api/posts' : '')
   const live = data.map((p) => ({
     title: p.title,
@@ -32,10 +32,14 @@ export default function SearchModal({ entries }: { entries: SearchItem[] }) {
   const filtered = [...works, ...live, ...local].filter((e) =>
     `${e.title} ${e.type} ${e.keywords}`.toLowerCase().includes(query.toLowerCase().trim()),
   )
+  // 在线文章会插入、替换归档，选中链接仍在时跟随链接，否则收敛到最近的有效行。
+  const match = filtered.findIndex((entry) => entry.href === selection.href)
+  const active = match >= 0 ? match : Math.max(0, Math.min(selection.index, filtered.length - 1))
+  const activeHref = filtered[active]?.href ?? ''
   const close = () => {
     show(false)
     setQuery('')
-    select(0)
+    select({ href: '', index: 0 })
   }
   useEffect(() => {
     function keydown(e: KeyboardEvent) {
@@ -55,8 +59,13 @@ export default function SearchModal({ entries }: { entries: SearchItem[] }) {
     if (open) unlock('signal')
   }, [open])
   useEffect(() => {
-    if (open) document.getElementById(`hit-${active}`)?.scrollIntoView({ block: 'nearest' })
-  }, [active, open])
+    if (!open) return
+    if (activeHref !== selection.href || active !== selection.index) {
+      select({ href: activeHref, index: active })
+      return
+    }
+    if (activeHref) document.getElementById(`hit-${active}`)?.scrollIntoView({ block: 'nearest' })
+  }, [active, activeHref, selection, open])
   return (
     <>
       <button
@@ -79,7 +88,7 @@ export default function SearchModal({ entries }: { entries: SearchItem[] }) {
               placeholder="搜索作品、素材、文章…"
               onChange={(e) => {
                 setQuery(e.target.value)
-                select(0)
+                select({ href: '', index: 0 })
               }}
               onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing || !filtered.length) return
@@ -89,7 +98,9 @@ export default function SearchModal({ entries }: { entries: SearchItem[] }) {
                 }
                 if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                   e.preventDefault()
-                  select((active + (e.key === 'ArrowDown' ? 1 : -1) + filtered.length) % filtered.length)
+                  const index =
+                    (active + (e.key === 'ArrowDown' ? 1 : -1) + filtered.length) % filtered.length
+                  select({ index, href: filtered[index].href })
                 }
               }}
             />

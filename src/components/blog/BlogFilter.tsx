@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { navigate } from 'astro:transitions/client'
 import { Search, Shuffle } from 'lucide-react'
 import { useRemote } from '../../lib/remote'
 import { mergePosts, filterPosts } from '../../lib/articles'
@@ -29,10 +30,15 @@ export default function BlogFilter({ posts: staticPosts }: { posts: Post[] }) {
               type="button"
               className="btn outline random-post-btn"
               title="随机挑一篇文章阅读"
-              onClick={() => {
+              onClick={async () => {
                 const pool = results.length ? results : posts
                 const pick = pool[Math.floor(Math.random() * pool.length)]
-                if (pick) location.assign(pick.href)
+                if (!pick) return
+                try {
+                  await navigate(pick.href)
+                } catch {
+                  location.assign(pick.href)
+                }
               }}
             >
               <Shuffle size={15} />

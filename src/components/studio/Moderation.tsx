@@ -1,3 +1,4 @@
+import { siteDate, siteDateTime } from '../../lib/siteDate.ts'
 import { useState } from 'react'
 import { Copy, ImagePlus, Pin, PinOff, RefreshCw, Trash2 } from 'lucide-react'
 import {
@@ -103,7 +104,7 @@ export default function Moderation({ token }: { token: string }) {
                 <strong>
                   {plain(p.nickname)} · {plain(p.mood)}
                 </strong>
-                <small>{new Date(p.created_at).toLocaleString('zh-CN')}</small>
+                <small>{siteDateTime(p.created_at)}</small>
                 <p>{plain(p.content)}</p>
               </div>
               <button disabled={busy} className="more" onClick={() => pin(p)}>
@@ -128,7 +129,7 @@ export default function Moderation({ token }: { token: string }) {
                 <strong>
                   {plain(c.nickname)} · 《{c.title}》
                 </strong>
-                <small>{new Date(c.created_at).toLocaleString('zh-CN')}</small>
+                <small>{siteDateTime(c.created_at)}</small>
                 <p>{plain(c.content)}</p>
               </div>
               <button disabled={busy} className="more" onClick={() => remove('comments', c)}>
@@ -176,7 +177,7 @@ export default function Moderation({ token }: { token: string }) {
                 </a>
                 <small>
                   {photo.mime_type.split('/')[1].toUpperCase()} · {(photo.size_bytes / 1024).toFixed(1)} KB ·{' '}
-                  {photo.created_at.slice(0, 10)}
+                  {siteDate(photo.created_at)}
                 </small>
                 <code>{md}</code>
                 <div className="section-head">

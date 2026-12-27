@@ -8,6 +8,7 @@ export function scanDocument(file, body, base) {
   const references = new Map()
   const articles = []
   const anchors = new Set()
+  const svgIds = new Set()
   const page = new URL(file.replaceAll('\\', '/'), base)
   function add(raw, attribute) {
     if (!raw) return
@@ -30,6 +31,10 @@ export function scanDocument(file, body, base) {
     const attrs = node.attrs ?? []
     const property = attrs.find((attr) => attr.name === 'property')?.value
     for (const { name, value } of attrs) {
+      if (name === 'id' && node.namespaceURI === 'http://www.w3.org/2000/svg' && value) {
+        if (svgIds.has(value)) throw Error(file + ' 存在重复的 SVG ID #' + value)
+        svgIds.add(value)
+      }
       if (assets.has(name) || (name === 'content' && property === 'og:image')) add(value, name)
       if (name === 'href' && node.tagName === 'a') anchors.add(value)
       if (name === 'style') css(value)
@@ -76,4 +81,10 @@ export function checkRegistry(registry, generated) {
     }
   }
   return seen
+}
+
+// 延用项目的十进制体积预算，160 KB = 160,000 B。按实际分块独立 gzip 后求和。
+export function checkEditorBudget(gzipBytes) {
+  if (!Number.isSafeInteger(gzipBytes) || gzipBytes < 1 || gzipBytes > 160_000)
+    throw Error(`CodeMirror 6 的 gzip 合计 ${gzipBytes} B 未通过 160,000 B 预算检查`)
 }

@@ -118,6 +118,8 @@ export function formatChange(action: Format, text: string, range: EditRange) {
     if (action === 'divider') {
       from = to
       selected = example
+      // 紧贴段落的 --- 是 Setext 二级标题，分割线必须另起一段。
+      if (from > 1 && text[from - 1] === '\n' && text[from - 2] !== '\n') before = '\n'
     }
     if (!selected) selected = example
     if (['code', 'mermaid', 'table', 'divider'].includes(action)) {

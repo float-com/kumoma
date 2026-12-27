@@ -72,7 +72,7 @@ test('Astro 增量缓存会因入口 schema 收紧而失效，单层路径和保
     join(root, 'src/pages/index.astro'),
     "---\nimport { getCollection } from 'astro:content'\nconst articles = await getCollection('blog')\n---\n{articles.map(({id}) => id)}",
   )
-  for (const name of ['articles.ts', 'staticBlog.ts'])
+  for (const name of ['articles.ts', 'staticBlog.ts', 'siteDate.ts'])
     await copyFile('src/lib/' + name, join(root, 'src/lib', name))
   const md = '---\ntitle: 一篇\npubDate: 2026-01-01\ntags: []\ncategory: 测试\nsummary: 片段\n---\n\n正文\n'
   await writeFile(entry, config)

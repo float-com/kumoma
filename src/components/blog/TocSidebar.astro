@@ -7,16 +7,18 @@ interface Props {
 const headings = Astro.props.headings.filter((h) => h.depth === 2 || h.depth === 3)
 ---
 
-<aside class="panel toc">
-  <h2><List size={18} />文章目录</h2>
-  {
-    headings.map((h) => (
-      <a class:list={{ sub: h.depth === 3 }} href={`#${h.slug}`}>
-        {h.text}
-      </a>
-    ))
-  }
-</aside>
+{
+  headings.length > 0 && (
+    <aside class="panel toc">
+      <h2><List size={18} />文章目录</h2>
+      {headings.map((h) => (
+        <a class:list={{ sub: h.depth === 3 }} href={`#${h.slug}`}>
+          {h.text}
+        </a>
+      ))}
+    </aside>
+  )
+}
 <script>
   import { onPage } from '../../lib/page'
   onPage((signal) => {

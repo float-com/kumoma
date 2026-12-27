@@ -179,6 +179,15 @@ test('首次站内进入首页只取消该次默认过渡，正确处理浏览�
   page.finished()
 })
 
+test('后台切页的 InvalidStateError 可以正常结束，不向全局抛出未处理拒绝', async () => {
+  const page = visit('/resume/')
+  const { promise, reject } = Promise.withResolvers()
+  page.navigate('/blog/', { ready: promise })
+  reject(new DOMException('Hidden', 'InvalidStateError'))
+  await new Promise(setImmediate)
+  page.finished()
+})
+
 test('首页首次与手动刷新均触发开场，站内切回不重播，replay=1 只使用一次', () => {
   const page = visit('/')
   assert.equal(page.initial, 'yes')

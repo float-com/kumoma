@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Bell, BellRing, Pause, Play, ChevronsRight } from 'lucide-react'
 import { site } from '../../config/site'
-import { audioPolicy, compactQuery, isResumePath, isStudioPath } from '../../lib/audioPolicy'
+import { audioOnEntry, compactQuery, isResumePath, isStudioPath } from '../../lib/audioPolicy'
 import { notify } from '../../lib/feedback'
 
 const offKey = 'kumoma-music-off'
@@ -22,7 +22,10 @@ function rememberOff(off: boolean) {
 function useShortcut(playing: boolean) {
   const [dock, setDock] = useState<HTMLElement | null>(null)
   useEffect(() => {
-    if (!playing) return
+    if (!playing) {
+      setDock(null)
+      return
+    }
     const place = () => setDock(document.querySelector<HTMLElement>('dialog[open] .modal-music'))
     place()
     document.addEventListener('kumoma:dialog', place)
@@ -32,7 +35,7 @@ function useShortcut(playing: boolean) {
       document.removeEventListener('astro:after-swap', place)
     }
   }, [playing])
-  return playing ? dock : null
+  return playing && dock?.isConnected ? dock : null
 }
 
 // 导航的 pointerdown 发生在路由切换之前，直达简历前不提前唤醒音乐。
@@ -60,6 +63,8 @@ export default function AudioCapsule({
   const bars = useRef<HTMLSpanElement>(null)
   const firstGesture = useRef<AbortController | null>(null)
   const playId = useRef(0)
+  const pending = useRef<number | null>(null)
+  const userOff = useRef(false)
   const fade = useRef(0)
   const playingRef = useRef(false)
   const [playing, setPlaying] = useState(false)
@@ -73,85 +78,135 @@ export default function AudioCapsule({
     setPlaying(next)
   }
 
-  function getContext() {
+  async function getContext() {
     if (!window.AudioContext) return null
+    let timer: number | undefined
     try {
-      const context = (synth.current ??= new AudioContext())
-      if (context.state === 'suspended') void context.resume().catch(() => {})
-      return context
+      const ctx = (synth.current ??= new AudioContext())
+      if (ctx.state !== 'running') {
+        // 某些浏览器把 resume 挂到下一次交互。未接图时仍可通过原生音量淡入。
+        await Promise.race([
+          ctx.resume(),
+          new Promise<void>((resolve) => {
+            timer = window.setTimeout(resolve, 600)
+          }),
+        ])
+      }
+      return ctx.state === 'running' ? ctx : null
     } catch {
       return null
+    } finally {
+      window.clearTimeout(timer)
     }
   }
 
-  function prepareMeter(el: HTMLAudioElement) {
-    // 未开放跨域访问的远程音源保持原生播放。
-    if (new URL(el.src).origin !== location.origin) return
-    const ctx = getContext()
-    if (!ctx || analyser.current) return
+  function prepareMeter(el: HTMLAudioElement, ctx: AudioContext) {
+    if (gain.current || ctx.state !== 'running' || new URL(el.src).origin !== location.origin) return
     const meter = ctx.createAnalyser()
     meter.fftSize = 1024
     meter.smoothingTimeConstant = 0.68
     const output = ctx.createGain()
-    ctx.createMediaElementSource(el).connect(meter).connect(output).connect(ctx.destination)
-    gain.current = output
-    analyser.current = meter
-  }
-
-  async function start(automatic: boolean, probeOnly = false) {
-    if (automatic && (quiet.current || isResumePath(location.pathname))) return
-    if (!probeOnly) firstGesture.current?.abort()
-    const id = ++playId.current
-    if (!probeOnly) setWaiting(false)
-    const el = audio.current!
-    cancelAnimationFrame(fade.current)
+    output.gain.value = 0
+    meter.connect(output).connect(ctx.destination)
     try {
-      prepareMeter(el)
-      const output = gain.current
-      if (output) {
-        // 用音频图增益节点完成淡入，避免将元素音量设为 0 触发静音态误判。
-        el.volume = 1
-        setMuted(el.muted)
-        output.gain.cancelScheduledValues(output.context.currentTime)
-        output.gain.value = 0
-      } else {
-        el.volume = 0.01
-        setMuted(el.muted)
-      }
-      await el.play()
-      if (id !== playId.current || el.paused || !el.isConnected) return
-      firstGesture.current?.abort()
-      setWaiting(false)
-      setPlayingState(true)
-      if (!automatic) rememberOff(false)
-      if (output) {
-        const now = output.context.currentTime
-        output.gain.setValueAtTime(0, now)
-        output.gain.linearRampToValueAtTime(volume, now + fadeTime / 1000)
-        return
-      }
-      const begin = performance.now()
-      function ramp(now: number) {
-        if (id !== playId.current || el.paused) return
-        const t = Math.max(0, Math.min(1, (now - begin) / fadeTime))
-        el.volume = 0.01 + (volume - 0.01) * t * t * (3 - 2 * t)
-        if (t < 1) fade.current = requestAnimationFrame(ramp)
-      }
-      fade.current = requestAnimationFrame(ramp)
-    } catch (error) {
-      if (id !== playId.current || (error instanceof DOMException && error.name === 'AbortError')) return
-      setPlayingState(false)
-      if (automatic && error instanceof DOMException && error.name === 'NotAllowedError') {
-        if (probeOnly) setWaiting(true)
-        return
-      }
-      notify('音频暂时不可用', 'warning', '请检查音源后再试。')
+      ctx.createMediaElementSource(el).connect(meter)
+      gain.current = output
+      analyser.current = meter
+    } catch {
+      meter.disconnect()
+      output.disconnect()
     }
   }
 
+  function fadeIn(el: HTMLAudioElement, id: number) {
+    const output = gain.current
+    if (output) {
+      const now = output.context.currentTime
+      output.gain.cancelScheduledValues(now)
+      output.gain.setValueAtTime(0, now)
+      el.volume = 1
+      output.gain.linearRampToValueAtTime(volume, now + fadeTime / 1000)
+      return
+    }
+    const begin = performance.now()
+    function ramp(now: number) {
+      if (id !== playId.current || el.paused) return
+      const t = Math.max(0, Math.min(1, (now - begin) / fadeTime))
+      el.volume = 0.01 + (volume - 0.01) * t * t * (3 - 2 * t)
+      if (t < 1) fade.current = requestAnimationFrame(ramp)
+    }
+    fade.current = requestAnimationFrame(ramp)
+  }
+
+  async function start(source: 'probe' | 'gesture' | 'manual' | 'native') {
+    const el = audio.current
+    if (!el) return
+    const automatic = source === 'probe' || source === 'gesture'
+    if (
+      automatic &&
+      (quiet.current || isResumePath(location.pathname) || firstGesture.current?.signal.aborted)
+    )
+      return
+    if (source === 'manual') {
+      firstGesture.current?.abort()
+      setWaiting(false)
+    }
+    const id = ++playId.current
+    pending.current = id
+    cancelAnimationFrame(fade.current)
+    try {
+      if (el.error) el.load()
+      if (!gain.current) el.volume = 0.01
+      // 在手势内发起播放和恢复请求；媒体真正开始播放且音频上下文可用，才接管输出。
+      const playback = source === 'native' ? undefined : el.play()
+      const context = source === 'probe' ? null : getContext()
+      await playback
+      if (id !== playId.current || el.paused || !el.isConnected) return
+      const ctx = await (context ?? getContext())
+      if (id !== playId.current || el.paused || !el.isConnected) return
+      if (ctx) prepareMeter(el, ctx)
+      if (gain.current && gain.current.context.state !== 'running') {
+        el.pause()
+        throw Error('音频上下文尚未恢复')
+      }
+      fadeIn(el, id)
+      firstGesture.current?.abort()
+      setWaiting(false)
+      setMuted(el.muted)
+      setPlayingState(true)
+      if (source === 'manual') {
+        userOff.current = false
+        rememberOff(false)
+      }
+    } catch (error) {
+      if (id !== playId.current) return
+      setPlayingState(false)
+      if (automatic) setWaiting(!quiet.current && !firstGesture.current?.signal.aborted)
+      if (
+        source === 'probe' ||
+        (error instanceof DOMException &&
+          (error.name === 'AbortError' || (automatic && error.name === 'NotAllowedError')))
+      )
+        return
+      notify('音频暂时不可用', 'warning', '请检查音源后再试。')
+    } finally {
+      if (pending.current === id) pending.current = null
+    }
+  }
+
+  function nativePlay(el: HTMLAudioElement) {
+    // play 事件一般先于 play() Promise 到达，不能抢先展示播放成功。
+    if (el.paused || pending.current !== null || playingRef.current) return
+    if (userOff.current || quiet.current) {
+      pauseTrack()
+      return
+    }
+    void start('native')
+  }
   function pauseTrack() {
     // 让上一页未完成的 play() 和音量渐变一并失效。
     playId.current++
+    pending.current = null
     cancelAnimationFrame(fade.current)
     const output = gain.current
     if (output) {
@@ -165,6 +220,7 @@ export default function AudioCapsule({
   }
 
   function stop() {
+    userOff.current = true
     firstGesture.current?.abort()
     pauseTrack()
     rememberOff(true)
@@ -176,25 +232,22 @@ export default function AudioCapsule({
     firstGesture.current = first
     const viewport = matchMedia(compactQuery)
     try {
-      if (sessionStorage.getItem(offKey) === '1') first.abort()
+      userOff.current = sessionStorage.getItem(offKey) === '1'
+      if (userOff.current) first.abort()
     } catch {
       // 禁用存储时仍在本次访问内记住关闭状态。
     }
 
     let studio = isStudioPath(location.pathname)
     function sync(pathname: string, reset = false) {
-      const policy = audioPolicy(pathname, viewport.matches, first.signal.aborted)
+      const policy = audioOnEntry(pathname, viewport.matches, first.signal.aborted, playingRef.current)
       const nextStudio = isStudioPath(pathname)
       if (!reset && policy.quiet === quiet.current && nextStudio === studio) return
       studio = nextStudio
       quiet.current = policy.quiet
-      // 6-A 策略：若音乐已开始播放，站内逛入任何页面（含简历页）都保持无缝续播，仅收起胶囊不遮挡阅读；
-      // 外链直达简历且未起播时保持静默。
-      if (policy.quiet && !playingRef.current) {
-        pauseTrack()
-        setSound(false)
-      }
-      setWaiting(policy.automatic && !playingRef.current)
+      if (policy.cancelStart) pauseTrack()
+      if (policy.quiet) setSound(false)
+      setWaiting(policy.waiting)
       setDefaultCompact(policy.compact)
       setFolded(null)
     }
@@ -202,7 +255,7 @@ export default function AudioCapsule({
 
     // 若浏览器媒体信任度允许直接播放，在非静默页首帧即尝试静默淡入；被拦截时保留首次交互触发。
     if (!quiet.current && !first.signal.aborted) {
-      void start(true, true)
+      void start('probe')
     }
 
     const routeOptions = { signal: routes.signal }
@@ -231,6 +284,7 @@ export default function AudioCapsule({
       routeOptions,
     )
 
+    let touch: { id: number; x: number; y: number } | null = null
     function activate(event: PointerEvent | KeyboardEvent) {
       if (quiet.current || playingRef.current) return
       if (
@@ -239,7 +293,22 @@ export default function AudioCapsule({
           event.target.closest('[data-music-control], .nav-toggle, .search-trigger, .search-modal'))
       )
         return
-      if (event instanceof PointerEvent && (event.button !== 0 || !event.isPrimary)) return
+      if (event instanceof PointerEvent) {
+        if (event.button !== 0 || !event.isPrimary) return
+        if (event.pointerType === 'touch') {
+          if (event.type === 'pointerdown') {
+            touch = { id: event.pointerId, x: event.clientX, y: event.clientY }
+            return
+          }
+          const origin = touch
+          touch = null
+          if (
+            origin?.id !== event.pointerId ||
+            Math.hypot(origin.x - event.clientX, origin.y - event.clientY) > 12
+          )
+            return
+        } else if (event.type !== 'pointerdown') return
+      }
       if (
         event instanceof KeyboardEvent &&
         (event.repeat ||
@@ -247,33 +316,60 @@ export default function AudioCapsule({
           event.ctrlKey ||
           event.metaKey ||
           event.altKey ||
-          ['Shift', 'Tab', 'Escape'].includes(event.key))
+          [
+            'Shift',
+            'Tab',
+            'Escape',
+            'ArrowUp',
+            'ArrowDown',
+            'ArrowLeft',
+            'ArrowRight',
+            'PageUp',
+            'PageDown',
+            'Home',
+            'End',
+          ].includes(event.key))
       )
         return
-      void start(true)
+      void start('gesture')
     }
     const options = { capture: true, passive: true, signal: first.signal }
     document.addEventListener('pointerdown', activate, options)
+    document.addEventListener('pointerup', activate, options)
+    document.addEventListener(
+      'pointercancel',
+      () => {
+        touch = null
+      },
+      options,
+    )
     document.addEventListener('keydown', activate, options)
     return () => {
       routes.abort()
       first.abort()
+      playId.current++
+      pending.current = null
       cancelAnimationFrame(fade.current)
       void synth.current?.close()
+      synth.current = null
+      analyser.current = null
+      gain.current = null
     }
   }, [])
 
   useEffect(() => {
     if (!sound) return
-    function chime(e: MouseEvent) {
-      const ctx = synth.current
+    let active = true
+    async function chime(e: MouseEvent) {
       if (
-        !ctx ||
         !(e.target instanceof Element) ||
         leadsToResume(e.target) ||
+        e.target.closest('[data-music-control]') ||
         !e.target.closest('button, a')
       )
         return
+      const ctx = await getContext()
+      if (!active || !ctx || ctx.state !== 'running') return
       const g = ctx.createGain()
       const wave = ctx.createOscillator()
       wave.frequency.value = 880
@@ -284,7 +380,10 @@ export default function AudioCapsule({
       wave.stop(ctx.currentTime + 0.21)
     }
     document.addEventListener('click', chime)
-    return () => document.removeEventListener('click', chime)
+    return () => {
+      active = false
+      document.removeEventListener('click', chime)
+    }
   }, [sound])
 
   useEffect(() => {
@@ -359,7 +458,7 @@ export default function AudioCapsule({
             type="button"
             className="music-switch cut"
             tabIndex={compact ? -1 : undefined}
-            onClick={() => (playing ? stop() : void start(false))}
+            onClick={() => (playing ? stop() : void start('manual'))}
             aria-label={label}
             title={label + ' · ' + site.now.bgm}
           >
@@ -373,8 +472,9 @@ export default function AudioCapsule({
             aria-pressed={sound}
             title={(sound ? '关闭' : '开启') + '按键音效'}
             aria-label="按键音效"
-            onClick={() => {
-              if (getContext()) setSound(!sound)
+            onClick={async () => {
+              if (sound) setSound(false)
+              else if (await getContext()) setSound(true)
               else notify('当前浏览器不支持按键音效', 'warning')
             }}
           >
@@ -387,7 +487,8 @@ export default function AudioCapsule({
         src={site.now.audio}
         preload="none"
         loop
-        onPlay={(e) => setPlayingState(!e.currentTarget.paused)}
+        onPlay={(e) => nativePlay(e.currentTarget)}
+        onError={() => setPlayingState(false)}
         onPause={(e) => {
           if (e.currentTarget.paused) setPlayingState(false)
         }}

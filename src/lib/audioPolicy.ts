@@ -13,3 +13,9 @@ export function audioPolicy(pathname: string, narrow: boolean, autoConsumed: boo
   const quiet = isResumePath(pathname)
   return { quiet, compact: quiet || narrow || isStudioPath(pathname), automatic: !quiet && !autoConsumed }
 }
+
+// 简历禁用新的自动播放，已有的音乐保持时间和增益。只取消尚未成功的起播。
+export function audioOnEntry(pathname: string, narrow: boolean, autoConsumed: boolean, playing: boolean) {
+  const policy = audioPolicy(pathname, narrow, autoConsumed)
+  return { ...policy, cancelStart: policy.quiet && !playing, waiting: policy.automatic && !playing }
+}

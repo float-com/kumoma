@@ -87,9 +87,9 @@ const track = !['/studio/', '/blog/read/'].includes(viewPath)
           next.dataset.theme = root.dataset.theme || 'light'
           next.dataset.particles = root.dataset.particles || 'on'
           entrance(next, event.to, false)
-          // 快速后退后立刻重放时，Astro 也会取消上一次过渡。仅处理预期的取消。
+          // 快速返回或后台标签页可能取消过渡，保留其他异常便于排查。
           event.viewTransition?.ready.catch((error) => {
-            if (error.name !== 'AbortError') throw error
+            if (error.name !== 'AbortError' && error.name !== 'InvalidStateError') throw error
           })
           if (!next.dataset.arrival) return
           event.viewTransition?.skipTransition()

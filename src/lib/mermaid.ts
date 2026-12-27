@@ -1,6 +1,8 @@
 import { render, type InitializeConfig } from 'mermaid'
 import { copyText } from './feedback'
 
+let diagramId = 0
+
 function diagramTheme(root: HTMLElement): InitializeConfig {
   const css = getComputedStyle(root)
   const color = (key: string) => css.getPropertyValue('--' + key).trim()
@@ -92,11 +94,17 @@ export function mountDiagrams(blocks: HTMLPreElement[], signal: AbortSignal) {
     async function draw(force = false) {
       if (signal.aborted) return
       const available = Math.floor(figure.clientWidth - 24)
+      if (available <= 0) {
+        // 让未完成的旧绘制失效。ResizeObserver 会在重新可见时以实际宽度绘制。
+        width = 0
+        revision++
+        return
+      }
       if (!force && available === width) return
       width = available
       const version = ++revision
       try {
-        const { svg } = await render(`kumoma-diagram-${i}`, text, {
+        const { svg } = await render(`kumoma-diagram-${++diagramId}`, text, {
           config: diagramTheme(figure),
           availableWidth: available,
         })

@@ -133,11 +133,18 @@ export async function api<T>(
       const filename = response.headers.get('content-disposition')?.match(/kumoma-backup-\d{8}\.zip/)?.[0]
       return { blob: await response.blob(), filename: filename || 'kumoma-backup.zip' } as T
     }
-    const data = response.headers.get('content-type')?.includes('application/json')
-      ? await response.json()
-      : null
+    let data = null
+    if (response.headers.get('content-type')?.includes('application/json')) {
+      try {
+        data = await response.json()
+      } catch (error) {
+        if (controller.signal.aborted) throw error
+        // 代理可能声明为 JSON 却返回错误页。保留 HTTP 状态，走统一错误和鉴权处理。
+      }
+    }
     if (!response.ok || data === null || zip) {
-      if (response.status === 401 && token) document.dispatchEvent(new CustomEvent('kumoma:auth-expired'))
+      if (response.status === 401 && token && !signal?.aborted)
+        document.dispatchEvent(new CustomEvent('kumoma:auth-expired'))
       const detail = data?.detail
       const structured = detail && typeof detail === 'object' ? detail : undefined
       const message = typeof detail === 'string' ? detail : structured?.message

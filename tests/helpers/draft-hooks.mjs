@@ -48,3 +48,5 @@ export function useEffect(fn, deps) {
       slot.current = { deps, cleanup: fn() }
     })
 }
+
+export const useLayoutEffect = useEffect

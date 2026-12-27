@@ -1,7 +1,8 @@
+import { siteDate } from '../../lib/siteDate.ts'
 import { useEffect, useRef, useState, type SubmitEvent } from 'react'
 import { Bell, Globe, Leaf, LockKeyhole, Send, X } from 'lucide-react'
 import { moods, paperKey, parsePapers, type Paper } from '../../lib/papers'
-import { api, errorText, plain, type GuestPaper } from '../../lib/api'
+import { api, ApiError, errorText, plain, type GuestPaper } from '../../lib/api'
 import { useRemote } from '../../lib/remote'
 import WebsiteField from '../layout/WebsiteField'
 import { notify } from '../../lib/feedback'
@@ -45,7 +46,7 @@ function display(p: GuestPaper): WallPaper {
     name: plain(p.nickname),
     mood: plain(p.mood),
     message: plain(p.content),
-    date: p.created_at.slice(0, 10),
+    date: siteDate(p.created_at),
     style: p.paper_style,
     pinned: p.is_pinned,
     public: true,
@@ -87,16 +88,18 @@ function PaperCard({ paper, remove }: { paper: WallPaper; remove?: () => void })
 export default function PaperWall({ embedded = false }: { embedded?: boolean }) {
   const [style, setStyle] = useState<GuestPaper['paper_style']>('amber')
   const [sending, setSending] = useState(false)
-  const [local, setLocal] = useState(false)
+  const [mode, setMode] = useState<'public' | 'preview' | 'offline'>('public')
   const {
     data,
     error: offline,
     reload,
     setData,
   } = useRemote<GuestPaper[]>('/api/guestbook', undefined, 30000)
+  // 重新连上只恢复读取。用户选的预览和断网后的草稿，都要显式切回才能公开。
+  const local = !!offline || mode !== 'public'
   useEffect(() => {
-    if (offline && !data) setLocal(true)
-  }, [offline, data])
+    if (offline) setMode((current) => (current === 'public' ? 'offline' : current))
+  }, [offline])
   const loading = !data && !offline
   const visible = data?.map(display) ?? []
   const [mine, setMine] = useState<Paper[]>([])
@@ -136,6 +139,16 @@ export default function PaperWall({ embedded = false }: { embedded?: boolean }) 
       return false
     }
   }
+  function switchMode() {
+    if (
+      local &&
+      length &&
+      !window.confirm('切回公开留言后，当前草稿会保留。再次点击「公开投递纸笺」才会公开，确认切换吗？')
+    )
+      return
+    setMode(local ? 'public' : 'preview')
+    setError('')
+  }
   async function post(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = event.currentTarget
@@ -146,8 +159,7 @@ export default function PaperWall({ embedded = false }: { embedded?: boolean }) 
       setError('请填写昵称和一句话，不能只写空格。')
       return
     }
-    const now = new Date()
-    const date = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+    const date = siteDate(Date.now())
     if (sending || loading) return
     let newId = Date.now().toString(36)
     if (local) {
@@ -177,6 +189,10 @@ export default function PaperWall({ embedded = false }: { embedded?: boolean }) 
         void reload()
         notify('纸笺已挂上风铃', 'note', '留言墙上的访客都能看到了。')
       } catch (error) {
+        if (!(error instanceof ApiError) || error.status >= 500) {
+          setMode('offline')
+          void reload()
+        }
         setError(errorText(error))
         return
       } finally {
@@ -238,11 +254,15 @@ export default function PaperWall({ embedded = false }: { embedded?: boolean }) 
           <h2>{embedded ? '留下一句话' : '留一张纸笺'}</h2>
           <strong className="note-mood">
             {local ? <LockKeyhole size={15} /> : <Globe size={15} />}
-            {loading ? '正在连接驿站…' : local ? '离线本地模式' : '公开留言 · 无需登录'}
+            {loading ? '正在连接驿站…' : local ? '仅本机可见' : '公开留言 · 无需登录'}
           </strong>
           <p>
             {local
-              ? '当前未连接后端，留言暂存在本机浏览器中。'
+              ? offline
+                ? '驿站暂时离线，纸笺只保存在当前浏览器。'
+                : mode === 'offline'
+                  ? '草稿仍在本机。切回公开留言后需手动投递，本地纸笺不会上传。'
+                  : '本机预览中。已保存的纸笺不会上传。'
               : '写下问候、交流想法或申请友链。投递后实时展示，请勿填写私人信息。'}
           </p>
           {offline && (
@@ -253,17 +273,9 @@ export default function PaperWall({ embedded = false }: { embedded?: boolean }) 
               </button>
             </p>
           )}
-          {!embedded && data && (
-            <button
-              type="button"
-              disabled={sending}
-              className="mode-switch"
-              onClick={() => {
-                setLocal(!local)
-                setError('')
-              }}
-            >
-              {local ? '切换到公开留言' : '仅在本机预览'}
+          {!offline && data && (
+            <button type="button" disabled={sending} className="mode-switch" onClick={switchMode}>
+              {local ? '切回公开留言' : '仅在本机预览'}
             </button>
           )}
         </div>
@@ -318,7 +330,12 @@ export default function PaperWall({ embedded = false }: { embedded?: boolean }) 
             />
           </label>
           <div className="section-head">
-            <span className="mono">{length} / 96</span>
+            <span
+              className="mono"
+              title="本页纸笺最多 96 个输入单位，部分表情占两格。接口最多 160 个 Unicode 字符。"
+            >
+              {length} / 96
+            </span>
             <button className="btn primary cut" type="submit" disabled={!ready || sending || loading}>
               <Send size={16} />
               {sending ? '投递中…' : local ? '保存本地纸笺' : '公开投递纸笺'}

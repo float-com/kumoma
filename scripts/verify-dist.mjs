@@ -3,7 +3,7 @@ import { readFile, readdir, stat } from 'node:fs/promises'
 import { gzipSync } from 'node:zlib'
 import { resolve, relative, sep } from 'node:path'
 import { checkBlogTree } from '../src/lib/staticBlog.ts'
-import { checkRegistry, scanDocument } from './static-audit.mjs'
+import { checkEditorBudget, checkRegistry, scanDocument } from './static-audit.mjs'
 import { navigation } from '../src/config/site.ts'
 import { resume } from '../src/config/resume.ts'
 import { resumePdf } from '../src/lib/resume.ts'
@@ -130,6 +130,18 @@ function dependencies(html, dynamic = true) {
 const studioHTML = await readFile(resolve(root, 'studio/index.html'), 'utf8')
 const studioFiles = dependencies(studioHTML)
 const eager = dependencies(studioHTML, false)
+const retryEntries = JSON.parse(await readFile(resolve(root, 'studio/editor-assets.json'), 'utf8'))
+for (const name of ['ArticleEditor', 'MarkdownEditor']) {
+  const url = retryEntries[name]
+  if (
+    typeof url !== 'string' ||
+    !url.startsWith('/_astro/' + name + '.') ||
+    !studioFiles.has(url.slice(1)) ||
+    eager.has(url.slice(1))
+  )
+    throw Error('写作台重试入口必须指向当前构建的懒加载分块 ' + name)
+  paths.set(url, '编辑器重试清单')
+}
 let rawTotal = 0,
   gzipTotal = 0
 for (const file of editorFiles) {
@@ -154,7 +166,7 @@ for (const file of documents.filter(
 console.log(
   `CodeMirror 6 合计原始 ${rawTotal} B，gzip ${gzipTotal} B。${publicCount} 个公开 HTML 入口引入 0 B。`,
 )
-if (gzipTotal > 160000) console.warn('CodeMirror 6 超过 160 KB gzip 目标，请检查依赖清单。')
+checkEditorBudget(gzipTotal)
 
 const registry = JSON.parse(await readFile(resolve(root, 'static-posts.json'), 'utf8'))
 for (const slug of checkRegistry(registry, generated)) paths.set(`/blog/${slug}/`, '静态文章登记')
@@ -169,7 +181,5 @@ for (const [url, from] of paths) {
     missing++
   }
 }
-console.log(
-  `检查了 ${documents.length} 个 HTML/CSS/SVG 文件、${paths.size} 个站内地址，缺失 ${missing} 个。`,
-)
+console.log(`检查了 ${documents.length} 个 HTML/CSS/SVG 文件、${paths.size} 个站内地址，缺失 ${missing} 个。`)
 if (missing) process.exitCode = 1

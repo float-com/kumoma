@@ -1,3 +1,4 @@
+import re
 from time import monotonic
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, Response
@@ -10,6 +11,21 @@ from ..security import limit
 from ..webhook import schedule
 
 router = APIRouter(prefix="/api", tags=["公开"])
+
+# 与 src/lib/articles.ts 的 words 对齐。Python re 没有 Script=Han，使用
+# Node 24 对应的 Han 区间，代码标识符、数字和 ASCII 单词各算一个阅读单位。
+_WORDS = re.compile(
+    r"[a-zA-Z0-9_]+|["
+    r"\u2e80-\u2e99\u2e9b-\u2ef3\u2f00-\u2fd5\u3005\u3007\u3021-\u3029\u3038-\u303b"
+    r"\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufa6d\ufa70-\ufad9"
+    r"\U00016fe2-\U00016fe3\U00016ff0-\U00016ff6\U00020000-\U0002a6df"
+    r"\U0002a700-\U0002b81d\U0002b820-\U0002cead\U0002ceb0-\U0002ebe0"
+    r"\U0002ebf0-\U0002ee5d\U0002f800-\U0002fa1d\U00030000-\U0003134a\U00031350-\U00033479]"
+)
+
+
+def reading_words(markdown: str) -> int:
+    return sum(1 for _ in _WORDS.finditer(markdown))
 
 
 @router.get("/health")
@@ -43,10 +59,11 @@ def site_now(conn: DB):
 @router.get("/posts")
 def posts(conn: DB, category: str = Query("", max_length=32), tag: str = Query("", max_length=32),
           q: str = Query("", max_length=150)):
+    conn.create_function("reading_words", 1, reading_words, deterministic=True)
     rows = conn.execute("""
         SELECT id,slug,title,summary,category,tags_json,style_preset,cover,series,
                series_order,related_projects_json,status,migrated_from,original_url,
-               likes,created_at,updated_at,length(content_md) AS word_count
+               likes,created_at,updated_at,reading_words(content_md) AS word_count
         FROM posts WHERE status='published' AND content_md IS NOT NULL
           AND (:category='' OR category=:category)
           AND (:tag='' OR EXISTS (SELECT 1 FROM json_each(tags_json) WHERE value=:tag))

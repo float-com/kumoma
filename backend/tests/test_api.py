@@ -69,6 +69,31 @@ class API(unittest.TestCase):
         self.assertEqual(response.status_code, 201, response.text)
         return response.json()
 
+    def test_post_reading_units_match_reader(self):
+        from app.routes.public import reading_words
+
+        cases = json.loads((Path(__file__).with_name("reading.json")).read_text(encoding="utf-8"))
+        for i, (source, repeat, count) in enumerate(cases):
+            markdown = source * repeat
+            self.assertEqual(reading_words(markdown), count)
+            if markdown:
+                self.publish(slug=f"words-{i}", content_md=markdown)
+        rows = self.client.get("/api/posts").json()
+        self.assertEqual({p["slug"]: p["word_count"] for p in rows},
+                         {f"words-{i}": n for i, (s, _, n) in enumerate(cases) if s})
+        self.assertTrue(all("content_md" not in p for p in rows))
+
+    def test_paper_comment_preserve_newlines_and_unicode_limits(self):
+        self.publish()
+        for url, limit in [("/api/guestbook", 160), ("/api/posts/cloud/comments", 600)]:
+            for line_break in ["\n", "\r\n"]:
+                text = "云" * (limit - len(line_break) - 1) + line_break + "🍁"
+                response = self.client.post(url, json={**MESSAGE, "content": text})
+                self.assertEqual(response.status_code, 201, response.text)
+                self.assertEqual(response.json()["content"], text.replace("\r\n", "\n"))
+            too_long = self.client.post(url, json={**MESSAGE, "content": "🍂" * (limit + 1)})
+            self.assertEqual(too_long.status_code, 422)
+
     def test_schema_wal_health(self):
         with closing(connect(self.settings.db)) as db:
             self.assertEqual(db.execute("PRAGMA journal_mode").fetchone()[0], "wal")

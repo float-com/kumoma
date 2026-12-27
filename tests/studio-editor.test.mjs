@@ -2,7 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { api, ApiError } from '../src/lib/api.ts'
 import { audioPolicy, isStudioPath } from '../src/lib/audioPolicy.ts'
-import { markdownHeadings, mappedScroll, scrollAnchors, syncEnabled } from '../src/lib/scrollSync.ts'
+import {
+  linkScroll,
+  markdownHeadings,
+  mappedScroll,
+  scrollAnchors,
+  syncEnabled,
+} from '../src/lib/scrollSync.ts'
 import {
   autosavePlan,
   blankArticle,
@@ -45,6 +51,109 @@ test('大纲遵循 ATX 标题和围栏长度，代码、行内 # 与缩进代码
   ])
 })
 
+test('大纲只定位顶层 ATX 和 Setext，跳过注释、引用、列表与 HTML 内部标题', () => {
+  const rows = [
+    '<!--',
+    '# 假标题',
+    '-->',
+    '',
+    '章节',
+    '===',
+    '',
+    '> ## 引用',
+    '',
+    '- # 列表',
+    '',
+    '<h2>HTML</h2>',
+    '',
+    '## 重名',
+    '',
+    '尾章',
+    '---',
+    '',
+    '## 重名',
+  ]
+  assert.deepEqual(markdownHeadings(rows.join('\r\n')), [
+    { line: 5, level: 1, title: '章节' },
+    { line: 14, level: 2, title: '重名' },
+    { line: 16, level: 2, title: '尾章' },
+    { line: 19, level: 2, title: '重名' },
+  ])
+})
+test('慢帧后才释放同步锁，按源行匹配部分已渲染的标题，用户滚动可随时接管', (t) => {
+  const frames = new Map(),
+    timers = new Map()
+  let seq = 0
+  for (const [key, value] of Object.entries({
+    requestAnimationFrame: (fn) => {
+      frames.set(++seq, fn)
+      return seq
+    },
+    cancelAnimationFrame: (id) => frames.delete(id),
+    window: {
+      setTimeout: (fn, delay) => {
+        assert.equal(delay, 80)
+        timers.set(++seq, fn)
+        return seq
+      },
+    },
+    clearTimeout: (id) => timers.delete(id),
+  })) {
+    const old = Object.getOwnPropertyDescriptor(globalThis, key)
+    Object.defineProperty(globalThis, key, { value, configurable: true, writable: true })
+    t.after(() => (old ? Object.defineProperty(globalThis, key, old) : delete globalThis[key]))
+  }
+  const flush = () => {
+    const pending = [...frames.values()]
+    frames.clear()
+    pending.forEach((fn) => fn())
+  }
+  const pane = () =>
+    Object.assign(new EventTarget(), {
+      scrollTop: 0,
+      scrollHeight: 1100,
+      clientHeight: 100,
+      getBoundingClientRect: () => ({ top: 0 }),
+    })
+  const editor = pane(),
+    preview = pane()
+  preview.querySelectorAll = () => [
+    { dataset: { sourceLine: '12' }, getBoundingClientRect: () => ({ top: 612 - preview.scrollTop }) },
+  ]
+  preview.scrollTop = 600
+  const stop = linkScroll(
+    editor,
+    preview,
+    () =>
+      new Map([
+        [4, 80],
+        [12, 400],
+      ]),
+    () => false,
+    'preview',
+  )
+  assert.equal(timers.size, 0)
+  flush()
+  assert.equal(editor.scrollTop, 400)
+  assert.equal(timers.size, 1)
+  editor.dispatchEvent(new Event('scroll'))
+  assert.equal(frames.size, 0)
+  editor.dispatchEvent(new Event('wheel'))
+  editor.scrollTop = 200
+  editor.dispatchEvent(new Event('scroll'))
+  flush()
+  assert.equal(preview.scrollTop, 300)
+  stop()
+  preview.dispatchEvent(new Event('scroll'))
+  assert.equal(frames.size + timers.size, 0)
+})
+test('分割线自动补齐空行，已有空行不重复，前一段不转为 Setext 标题', () => {
+  for (const before of ['序言', '序言\n', '序言\n\n']) {
+    const { changes } = formatChange('divider', before, { from: before.length, to: before.length })
+    assert.equal(before + changes.insert, '序言\n\n---\n')
+    assert.deepEqual(markdownHeadings(before + changes.insert), [])
+  }
+})
 test('滚动锚点首尾对齐、逐段双向插值，忽略重复和不可达的锚点', () => {
   const points = scrollAnchors([0, 50, 150, 160, 500], [40, 200, 280, 280, 310], {
     editor: 200,
@@ -210,9 +319,7 @@ test('工具栏事务保留选区、替换标题等级，支持多行列表和�
     'unordered',
   ]) {
     const { changes, selection } = formatChange(key, '', { from: 0, to: 0 })
-    assert.ok(
-      changes.insert && selection.head > selection.anchor && selection.head <= changes.insert.length,
-    )
+    assert.ok(changes.insert && selection.head > selection.anchor && selection.head <= changes.insert.length)
   }
 })
 test('冲突概览标明首个改动及两版行范围，可区分新增、删除和正文相同', () => {

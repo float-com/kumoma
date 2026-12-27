@@ -5,7 +5,7 @@ import { navigation } from '../src/config/site.ts'
 import { projects } from '../src/config/projects.ts'
 import { resume, skillLevels } from '../src/config/resume.ts'
 import { experienceLinks, resumePdf } from '../src/lib/resume.ts'
-import { audioPolicy, compactQuery, isResumePath } from '../src/lib/audioPolicy.ts'
+import { audioOnEntry, audioPolicy, compactQuery, isResumePath } from '../src/lib/audioPolicy.ts'
 
 function text(value) {
   assert.equal(typeof value, 'string')
@@ -67,10 +67,7 @@ test('通过完整 slug 联动作品详情、试玩与源码，允许独立链�
   const independent = experienceLinks(alternate, [])
   assert.equal(independent.detail, undefined)
   assert.equal(independent.demo, '/')
-  assert.equal(
-    experienceLinks({ ...alternate, projectSlug: 'tool' }, [example]).source,
-    alternate.sourceUrl,
-  )
+  assert.equal(experienceLinks({ ...alternate, projectSlug: 'tool' }, [example]).source, alternate.sourceUrl)
   assert.throws(() => experienceLinks({ projectSlug: 'xiaohu' }, projects), /未知作品/)
 })
 
@@ -94,17 +91,16 @@ test('空 PDF 不显示下载，配置只接受有效站内 PDF，已启用时�
   if (path) assert.equal((await readFile('public' + path)).toString('ascii', 0, 5), '%PDF-')
 })
 
-test('简历直达与路由切入始终静默、强制折叠，覆盖锚点、查询参数和 index.html', () => {
-  for (const path of [
-    '/resume/',
-    '/resume',
-    '/resume/#honors',
-    '/resume?source=pdf',
-    '/resume/index.html',
-  ]) {
+test('直达简历保持静默，站内已播放时切入简历收起并续播，覆盖锚点、查询参数和 index.html', () => {
+  for (const path of ['/resume/', '/resume', '/resume/#honors', '/resume?source=pdf', '/resume/index.html']) {
     assert.ok(isResumePath(path))
     for (const narrow of [false, true]) {
       for (const consumed of [true, false]) {
+        assert.equal(audioOnEntry(path, narrow, consumed, false).cancelStart, true)
+        const continuing = audioOnEntry(path, narrow, consumed, true)
+        assert.equal(continuing.cancelStart, false)
+        assert.equal(continuing.compact, true)
+        assert.equal(continuing.waiting, false)
         assert.deepEqual(audioPolicy(path, narrow, consumed), {
           quiet: true,
           compact: true,

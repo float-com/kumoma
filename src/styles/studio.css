@@ -549,3 +549,19 @@
     gap: 12px;
   }
 }
+
+.studio-retry {
+  padding: clamp(14px, 3vw, 32px);
+  max-height: 100%;
+  overflow: auto;
+  background: var(--bg-surface);
+  color: var(--text-body);
+}
+.studio-retry p {
+  margin-block: 0 14px;
+  font-size: 14px;
+  line-height: 1.75;
+}
+.studio-retry .btn {
+  margin: 0 8px 8px 0;
+}

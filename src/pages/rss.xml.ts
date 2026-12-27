@@ -3,10 +3,10 @@ import rss from '@astrojs/rss'
 import { posts, postInfo } from '../lib/blog'
 import { site } from '../config/site'
 
-export async function GET({ url }: APIContext) {
+export async function GET({ url, site: buildSite }: APIContext) {
   return rss({
     ...site.rss,
-    site: import.meta.env.DEV ? url.origin : site.url,
+    site: import.meta.env.DEV ? url.origin : (buildSite ?? site.url),
     customData: '<language>zh-CN</language>',
     items: (await posts()).map((post) => ({
       title: post.data.title,

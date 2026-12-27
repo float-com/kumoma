@@ -1,4 +1,5 @@
 ---
+import { siteDate } from '../lib/siteDate'
 import type { CollectionEntry } from 'astro:content'
 import type { MarkdownHeading } from 'astro'
 import {
@@ -32,6 +33,7 @@ interface Props {
   relatedPosts?: PostSummary[]
 }
 const { post, headings, previous, next, relatedPosts = [] } = Astro.props
+const hasToc = headings.some((heading) => heading.depth === 2 || heading.depth === 3)
 const { title, summary, date, category, tags, words, minutes } = postInfo(post)
 const { originalUrl, migratedFrom, cover, updatedDate } = post.data
 ---
@@ -40,17 +42,21 @@ const { originalUrl, migratedFrom, cover, updatedDate } = post.data
   <ReadingProgress />
   <div class="article-topbar">
     <a href="/blog/" class="back"><ArrowLeft size={16} />返回技术博客</a>
-    <button
-      type="button"
-      class="wide-toggle"
-      aria-pressed="false"
-      title="切换宽屏专注阅读"
-      data-wide-reading
-    >
-      <Maximize2 size={14} className="icon-expand" />
-      <Minimize2 size={14} className="icon-restore" />
-      <span>宽屏阅读</span>
-    </button>
+    {
+      hasToc && (
+        <button
+          type="button"
+          class="wide-toggle"
+          aria-pressed="false"
+          title="切换宽屏专注阅读"
+          data-wide-reading
+        >
+          <Maximize2 size={14} className="icon-expand" />
+          <Minimize2 size={14} className="icon-restore" />
+          <span>宽屏阅读</span>
+        </button>
+      )
+    }
   </div>
   <div class="article-grid" data-article-grid>
     <article class="article panel">
@@ -60,7 +66,7 @@ const { originalUrl, migratedFrom, cover, updatedDate } = post.data
       <h1>{title}</h1>
       <div class="meta">
         <CalendarDays size={16} />{date}
-        {updatedDate && <span>更新于 {updatedDate.toISOString().slice(0, 10)}</span>}
+        {updatedDate && <span>更新于 {siteDate(updatedDate)}</span>}
         <span>{words} 字</span><Clock3 size={16} />约 {minutes} 分钟
       </div>
       {
@@ -90,6 +96,7 @@ const { originalUrl, migratedFrom, cover, updatedDate } = post.data
         <button type="button" class="btn outline" data-copy-post-link>
           <Copy size={15} />复制文章链接
         </button>
+        <input hidden readonly type="text" data-post-url aria-label="文章链接，按 Ctrl+C 或长按复制" />
       </aside>
       {
         relatedPosts.length > 0 && (
@@ -173,12 +180,15 @@ const { originalUrl, migratedFrom, cover, updatedDate } = post.data
       )
     }
     const copyBtn = document.querySelector<HTMLButtonElement>('[data-copy-post-link]')
-    copyBtn?.addEventListener(
-      'click',
-      () => {
-        void copyText(location.href, '文章链接', copyBtn)
-      },
-      { signal },
-    )
+    const field = document.querySelector<HTMLInputElement>('[data-post-url]')
+    if (field) {
+      copyBtn?.addEventListener(
+        'click',
+        () => {
+          void copyText(location.href, '文章链接', field)
+        },
+        { signal },
+      )
+    }
   })
 </script>

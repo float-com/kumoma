@@ -1,3 +1,4 @@
+import { siteDate } from './siteDate.ts'
 import { words as countWords } from './articles'
 import { getCollection, type CollectionEntry } from 'astro:content'
 
@@ -17,7 +18,7 @@ export function postInfo(post: CollectionEntry<'blog'>) {
     title: post.data.title,
     summary: post.data.summary,
     tags: post.data.tags,
-    date: post.data.pubDate.toISOString().slice(0, 10),
+    date: siteDate(post.data.pubDate),
     category: post.data.category,
     series: post.data.series,
     href: `/blog/${post.id}/`,

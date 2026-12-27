@@ -48,8 +48,7 @@ function particlesOn() {
 function reset(el: HTMLElement | null) {
   if (!el) return
   delete el.dataset.lit
-  for (const key of ['--mx', '--my', '--rx', '--ry', '--px', '--py', '--shine'])
-    el.style.removeProperty(key)
+  for (const key of ['--mx', '--my', '--rx', '--ry', '--px', '--py', '--shine']) el.style.removeProperty(key)
 }
 
 function clear() {
@@ -63,6 +62,7 @@ function clear() {
 
 function point(el: HTMLElement, e: PointerEvent) {
   const rect = el.getBoundingClientRect()
+  if (rect.width <= 0 || rect.height <= 0) return reset(el)
   const x = e.clientX - rect.left
   const y = e.clientY - rect.top
   const nx = Math.max(-1, Math.min(1, (2 * x) / rect.width - 1))
@@ -84,7 +84,13 @@ function point(el: HTMLElement, e: PointerEvent) {
 function draw() {
   frame = 0
   const e = sample
-  if (!e || !(e.target instanceof Element) || !e.target.isConnected || e.target.closest('dialog'))
+  if (
+    !particlesOn() ||
+    !e ||
+    !(e.target instanceof Element) ||
+    !e.target.isConnected ||
+    e.target.closest('dialog')
+  )
     return clear()
   const surface = e.target.closest<HTMLElement>('.panel:not(.article,.toc)')
   const card = e.target.closest<HTMLElement>('[data-tilt]')
@@ -97,7 +103,7 @@ function draw() {
 }
 
 function move(e: PointerEvent) {
-  if (e.pointerType !== 'mouse') return
+  if (!particlesOn() || e.pointerType !== 'mouse') return
   sample = e
   if (!frame) frame = requestAnimationFrame(draw)
 }
@@ -105,18 +111,21 @@ function move(e: PointerEvent) {
 function bindPointer() {
   clear()
   document.removeEventListener('pointermove', move)
-  if (enabled.matches) document.addEventListener('pointermove', move, { passive: true })
+  if (enabled.matches && particlesOn()) document.addEventListener('pointermove', move, { passive: true })
 }
 
 function markShown(el: HTMLElement, delayMs: number) {
   el.style.setProperty('--reveal-delay', `${delayMs}ms`)
   el.dataset.reveal = 'shown'
-  const settle = () => {
+  const settle = (event?: AnimationEvent) => {
+    if (event && (event.target !== el || event.animationName !== 'card-glide-up')) return
+    el.removeEventListener('animationend', settle)
+    clearTimeout(timer)
     if (el.dataset.reveal === 'shown') el.dataset.reveal = 'done'
     el.style.removeProperty('--reveal-delay')
   }
-  el.addEventListener('animationend', settle, { once: true })
-  window.setTimeout(settle, 650 + delayMs)
+  const timer = window.setTimeout(settle, 650 + delayMs)
+  el.addEventListener('animationend', settle)
 }
 
 // 仅对初载时位于视口折线以下的卡片启用柔和浮现，保证首屏 0 延迟、0 闪烁，并幂等兼容多次 page-load。
@@ -163,30 +172,54 @@ function setupReveal() {
 }
 
 let beamSignal: AbortSignal | undefined
+let beamFrom = ''
 function startBeam(event: DocumentEventMap['astro:before-preparation']) {
-  if (!particlesOn() || event.defaultPrevented || event.signal.aborted) return
+  const { signal, from, to } = event
+  if (signal.aborted) return
+  if (
+    !particlesOn() ||
+    event.defaultPrevented ||
+    (to.pathname === from.pathname && to.search === from.search && to.hash !== from.hash)
+  ) {
+    finishBeam()
+    return
+  }
   const beam = document.querySelector<HTMLElement>('.route-beam')
   if (!beam) return
   clearTimeout(beamTimer)
   delete beam.dataset.state
   void beam.offsetWidth
   beam.dataset.state = 'loading'
-  beamSignal = event.signal
-  event.signal.addEventListener(
-    'abort',
-    () => {
-      if (beamSignal === event.signal) finishBeam()
-    },
-    { once: true },
-  )
+  beamSignal = signal
+  beamFrom = from.href
+  const finish = () => finishBeam(signal)
+  signal.addEventListener('abort', finish, { once: true })
+  // Astro 的加载器也可能在异步取回页面后才取消导航（例如响应并非 HTML）。
+  const load = event.loader
+  event.loader = async () => {
+    try {
+      await load()
+    } catch (error) {
+      finish()
+      throw error
+    }
+    if (event.defaultPrevented || signal.aborted) finish()
+  }
+  // 后注册的监听器仍可取消准备。请求卡住或没有后续换页事件也要退场。
+  queueMicrotask(() => {
+    if (event.defaultPrevented) finish()
+  })
+  beamTimer = window.setTimeout(finish, 8000)
 }
 
-function finishBeam() {
+function finishBeam(signal = beamSignal) {
+  if (!signal || signal !== beamSignal) return
   beamSignal = undefined
+  beamFrom = ''
+  clearTimeout(beamTimer)
   const beam = document.querySelector<HTMLElement>('.route-beam')
   if (!beam || !beam.dataset.state) return
   beam.dataset.state = 'done'
-  clearTimeout(beamTimer)
   beamTimer = window.setTimeout(() => {
     if (beam.dataset.state === 'done') delete beam.dataset.state
   }, 420)
@@ -254,19 +287,27 @@ bindPointer()
 setupReveal()
 syncVisibility()
 enabled.addEventListener('change', bindPointer)
+new MutationObserver(() => {
+  bindPointer()
+  if (!particlesOn()) finishBeam()
+  setupReveal()
+}).observe(document.documentElement, { attributes: true, attributeFilter: ['data-particles'] })
 document.addEventListener('visibilitychange', syncVisibility)
 document.addEventListener('pointerdown', spawnGlint, { passive: true })
 document.addEventListener('pointerup', spawnClickWord, { passive: true })
 document.addEventListener('astro:before-preparation', startBeam)
-document.addEventListener('kumoma:route-cancel', finishBeam)
-document.addEventListener('astro:before-swap', () => {
+document.addEventListener('kumoma:route-cancel', () => finishBeam())
+window.addEventListener('pagehide', () => finishBeam())
+window.addEventListener('hashchange', (event) => {
+  if (event.oldURL === beamFrom && event.newURL === location.href) finishBeam()
+})
+document.addEventListener('astro:before-swap', (event) => {
+  // before-swap 携带当前导航的 signal。page-load 没有身份，旧页面的迟到事件不能结束新导航。
+  finishBeam(event.signal)
   clear()
   revealObserver?.disconnect()
 })
-document.addEventListener('astro:page-load', () => {
-  finishBeam()
-  setupReveal()
-})
+document.addEventListener('astro:page-load', setupReveal)
 document.addEventListener('pointerleave', clear)
 document.addEventListener('pointercancel', clear)
 window.addEventListener('blur', clear)

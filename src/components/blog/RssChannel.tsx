@@ -24,7 +24,8 @@ export default function RssChannel({ posts }: { posts: Listing[] }) {
     const timer = window.setTimeout(() => setCopied(false), 2600)
     return () => window.clearTimeout(timer)
   }, [copied])
-  const path = data ? '/api/rss.xml' : '/rss.xml'
+  // 生产代理在同一个入口处理动态订阅和静态回退。探测结果只影响状态和预览。
+  const path = '/rss.xml'
   const url = origin + path
 
   return (
@@ -47,7 +48,7 @@ export default function RssChannel({ posts }: { posts: Listing[] }) {
           <button
             className="btn primary cut"
             type="button"
-            disabled={!origin || (!data && !error)}
+            disabled={!origin}
             onClick={async () => setCopied(await copyText(url, '订阅地址', field.current!))}
           >
             {copied ? <Check size={16} /> : <Copy size={16} />}
@@ -55,9 +56,9 @@ export default function RssChannel({ posts }: { posts: Listing[] }) {
           </button>
         </div>
         <div className="feed-foot">
-          <span className={'status cut' + (data ? ' online' : '')} role="status">
+          <span className={'status cut' + (data && !error ? ' online' : '')} role="status">
             <i />
-            {data ? '动态更新' : error ? '静态归档' : '读取中'}
+            {error ? '静态归档' : data ? '动态更新' : '读取中'}
           </span>
           <a href={path} target="_blank" rel="noopener" className="more">
             <FileCode2 size={15} />

@@ -1,0 +1,101 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mockGlobals, mount, text } from './helpers/components.mjs'
+const { default: PaperWall } = await import('../src/components/journal/PaperWall.tsx')
+const { default: Conversation } = await import('../src/components/blog/Conversation.tsx')
+
+function setup(t) {
+  const queue = [],
+    requests = [],
+    storage = new Map()
+  mockGlobals(t, {
+    window: Object.assign(new EventTarget(), { setInterval: () => 0, confirm: () => false }),
+    document: new EventTarget(),
+    localStorage: { getItem: (k) => storage.get(k), setItem: (k, v) => storage.set(k, v) },
+    requestAnimationFrame: () => 0,
+    FormData: class {
+      constructor(form) {
+        this.get = (k) => form[k]
+      }
+    },
+    fetch: async (path, options) => {
+      requests.push({ path, body: options.body ? JSON.parse(options.body) : null })
+      const response = queue.shift()
+      return typeof response === 'function' ? response() : response
+    },
+  })
+  return { queue, requests, storage }
+}
+const formEvent = (fields) => ({ preventDefault() {}, currentTarget: { ...fields, reset() {} } })
+const ok = (body) => Response.json(body)
+const fail = () => Response.json({}, { status: 503 })
+const submit = (view, fields) => view.find((n) => n.type === 'form').onSubmit(formEvent(fields))
+
+for (const embedded of [false, true])
+  test((embedded ? '嵌入纸笺' : '独立纸笺') + '离线自动降级，重连与取消确认均不公开草稿', async (t) => {
+    const { queue, requests, storage } = setup(t)
+    queue.push(fail(), ok([]), ok([]))
+    const view = mount(() => PaperWall({ embedded }))
+    await view.flush()
+    assert.ok(view.button('保存本地纸笺'))
+    view.find((n) => n.type === 'textarea').onChange({ currentTarget: { value: '私密文字' } })
+    await view.button('重新连接').onClick()
+    await view.flush()
+    assert.ok(view.button('保存本地纸笺'))
+    view.button('切回公开留言').onClick()
+    assert.ok(view.button('保存本地纸笺'))
+    await submit(view, { name: '访客', message: '第一行\n🍂' })
+    assert.equal(JSON.parse(storage.get('kumoma-guestbook'))[0].message, '第一行\n🍂')
+    view.button('切回公开留言').onClick()
+    assert.ok(view.button('公开投递纸笺'))
+    view.button('仅在本机预览').onClick()
+    document.dispatchEvent(new Event('visibilitychange'))
+    await view.flush()
+    assert.ok(view.button('保存本地纸笺'))
+    assert.ok(requests.every((r) => !r.body))
+  })
+test('公开纸笺 96 与评论 600 的输入边界保留换行和补充平面表情', async (t) => {
+  const { queue, requests } = setup(t)
+  for (const [Component, limit, field] of [
+    [PaperWall, 96, 'message'],
+    [Conversation, 600, 'content'],
+  ]) {
+    queue.push(ok([]), ok({ id: 1 }), ok([]))
+    const view = mount(() => Component({ slug: 'demo', initialLikes: 0 }))
+    await view.flush()
+    const textarea = view.find((n) => n.type === 'textarea')
+    assert.equal(textarea.maxLength, limit)
+    const value = '茶'.repeat(limit - 3) + '\n🍁'
+    assert.equal(value.length, limit)
+    await submit(view, { name: '云', nickname: '云', [field]: value })
+    assert.equal(requests.filter((r) => r.body).at(-1).body.content, value)
+  }
+})
+test('评论先到时点赞仍在读取，不误报离线，换文章或初始值时丢弃过期结果', async (t) => {
+  const { queue } = setup(t)
+  const old = Promise.withResolvers()
+  const props = { slug: 'one' }
+  queue.push(ok([]), () => old.promise, ok([]))
+  const view = mount(() => Conversation(props))
+  assert.doesNotMatch(text(await view.flush()), /离线/)
+  props.slug = 'two'
+  props.initialLikes = 8
+  view.draw()
+  await view.flush()
+  old.resolve(ok({ likes: 999 }))
+  assert.match(text(await view.flush()), /点赞 8/)
+  props.initialLikes = 21
+  view.draw()
+  assert.match(text(await view.flush()), /点赞 21/)
+})
+test('点赞与评论的失败和重试互相独立', async (t) => {
+  const { queue, requests } = setup(t)
+  queue.push(ok([]), fail(), ok({ likes: 2 }))
+  const view = mount(() => Conversation({ slug: 'demo' }))
+  assert.match(text(await view.flush()), /点赞暂时离线/)
+  assert.ok(view.button('发表评论'))
+  view.button('重试').onClick()
+  await view.flush()
+  assert.match(text(await view.flush()), /点赞 2/)
+  assert.equal(requests.filter((r) => r.path.endsWith('/comments')).length, 1)
+})

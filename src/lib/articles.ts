@@ -1,3 +1,4 @@
+import { siteDate } from './siteDate.ts'
 import type { PostSummary, Preset } from './api'
 import type { postInfo } from './blog'
 
@@ -52,7 +53,7 @@ export function mergePosts(local: Listing[], online: PostSummary[] = []): Listin
       category: p.category,
       summary: p.summary,
       tags: p.tags,
-      date: p.created_at.slice(0, 10),
+      date: siteDate(p.created_at),
       timestamp: Date.parse(p.created_at),
       series: p.series ?? undefined,
       seriesOrder: p.series_order ?? undefined,

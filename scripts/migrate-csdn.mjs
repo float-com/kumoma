@@ -13,6 +13,7 @@ import remarkParse from 'remark-parse'
 import { parse as tokenize, postprocess, preprocess } from 'micromark'
 import { parseFragment } from 'parse5'
 import { staticSlug, validArticleUrl } from '../src/lib/articles.ts'
+import { siteInstant, siteDate } from '../src/lib/siteDate.ts'
 
 const md = unified().use(remarkParse)
 const args = process.argv.slice(2)
@@ -211,11 +212,12 @@ function destination(input, seen) {
 function articleDate(value, field) {
   if (!(typeof value === 'string' || typeof value === 'number' || value instanceof Date))
     throw Error(field + ' 日期无法识别')
-  const date = new Date(value)
+  const date = siteInstant(value)
   const day = typeof value === 'string' && value.match(/^\d{4}-\d\d-\d\d/)?.[0]
   if (!Number.isFinite(date.valueOf()) || (day && new Date(day).toISOString().slice(0, 10) !== day))
     throw Error(field + ' 日期无法识别')
-  return date
+  // 纯日期保留日历语义。含时分的原稿保留完整 UTC 时间，供静态 RSS 使用。
+  return day && value === day ? day : date.toISOString()
 }
 
 async function convert({ input, name, file, slug, existing }) {
@@ -256,8 +258,8 @@ async function convert({ input, name, file, slug, existing }) {
   const tags = Array.isArray(data.tags) ? data.tags : String(data.tags || '').split(/[,，\s]+/)
   const meta = {
     title: String(data.title || text(heading) || name).trim(),
-    pubDate: date.toISOString().slice(0, 10),
-    ...(updated && { updatedDate: updated.toISOString() }),
+    pubDate: date,
+    ...(updated && { updatedDate: updated }),
     category: String(
       data.category || (Array.isArray(data.categories) ? data.categories[0] : data.categories) || '技术笔记',
     ),
@@ -279,7 +281,14 @@ async function convert({ input, name, file, slug, existing }) {
     const urls = pictures.map(({ url }) => url).reverse()
     if (meta.cover) urls.push(meta.cover)
     console.log('[试跑] Slug', slug, '· 标题', meta.title)
-    console.log('分类', meta.category, '· 标签', meta.tags.join('、') || '无', '· 日期', meta.pubDate)
+    console.log(
+      '分类',
+      meta.category,
+      '· 标签',
+      meta.tags.join('、') || '无',
+      '· 日期',
+      siteDate(meta.pubDate),
+    )
     console.log('图片总数', urls.length, '（含封面）')
     urls.forEach((raw, i) => {
       const url = csdnURL(raw)

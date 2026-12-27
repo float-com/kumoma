@@ -298,6 +298,15 @@
   border: 1px solid color-mix(in srgb, var(--accent-gold) 36%, var(--border-line));
   background: linear-gradient(112deg, var(--tint), var(--bg-surface) 72%);
 }
+.article-license [data-post-url] {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  border: 1px solid var(--border-line);
+  border-radius: 5px;
+}
 .article-license strong {
   display: block;
   font: 700 14px/1.4 var(--serif);
@@ -762,7 +771,7 @@
   text-decoration: underline;
   text-underline-offset: 4px;
 }
-.online-reader .article-grid:not(:has(.toc)) {
+.article-grid:not(:has(.toc)) {
   grid-template-columns: minmax(0, 925px);
   justify-content: center;
 }

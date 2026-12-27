@@ -1,4 +1,5 @@
-import { useEffect, useState, type SubmitEvent } from 'react'
+import { siteDateTime } from '../../lib/siteDate.ts'
+import { useEffect, useRef, useState, type SubmitEvent } from 'react'
 import { Heart, MessageCircle, Send } from 'lucide-react'
 import { api, errorText, plain, type PublishedPost, type Reply } from '../../lib/api'
 import WebsiteField from '../layout/WebsiteField'
@@ -9,28 +10,42 @@ export default function Conversation({ slug, initialLikes }: { slug: string; ini
   const path = '/api/posts/' + encodeURIComponent(slug)
   const { data, error, reload } = useRemote<Reply[]>(path + '/comments', undefined, 30000)
   const [likes, setLikes] = useState(initialLikes)
+  const [likeError, setLikeError] = useState(false)
+  const likeRequest = useRef<AbortController | null>(null)
   const [likeBusy, setLikeBusy] = useState(false)
   const [posting, setPosting] = useState(false)
   const [message, setMessage] = useState('')
   const [retry, setRetry] = useState(0)
   useEffect(() => {
-    if (initialLikes !== undefined) return
     const controller = new AbortController()
-    void api<PublishedPost>(path, { signal: controller.signal })
-      .then((p) => setLikes(p.likes))
-      .catch(() => {})
+    likeRequest.current = controller
+    setLikes(initialLikes)
+    setLikeError(false)
+    setLikeBusy(false)
+    if (initialLikes === undefined) {
+      void api<PublishedPost>(path, { signal: controller.signal })
+        .then((p) => {
+          if (!controller.signal.aborted) setLikes(p.likes)
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setLikeError(true)
+        })
+    }
     return () => controller.abort()
   }, [initialLikes, path, retry])
   async function like() {
+    const signal = likeRequest.current?.signal
+    if (!signal || signal.aborted || likeBusy) return
     setLikeBusy(true)
     try {
-      const result = await api<{ likes: number }>(path + '/like', { method: 'POST' })
+      const result = await api<{ likes: number }>(path + '/like', { method: 'POST', signal })
+      if (signal.aborted) return
       setLikes(result.likes)
       notify('谢谢你的喜欢', 'note')
     } catch (e) {
-      notify(errorText(e), 'warning')
+      if (!signal.aborted) notify(errorText(e), 'warning')
     } finally {
-      setLikeBusy(false)
+      if (!signal.aborted) setLikeBusy(false)
     }
   }
   async function post(e: SubmitEvent<HTMLFormElement>) {
@@ -76,14 +91,14 @@ export default function Conversation({ slug, initialLikes }: { slug: string; ini
           点赞 <b>{likes ?? '—'}</b>
         </button>
       </div>
-      {(error || (likes === undefined && data)) && (
+      {(error || likeError) && (
         <p className="sync-info">
-          文章互动暂时离线。{' '}
+          {error && likeError ? '评论和点赞暂时离线。' : error ? '评论暂时离线。' : '点赞暂时离线。'}{' '}
           <button
             type="button"
             onClick={() => {
-              void reload()
-              setRetry(retry + 1)
+              if (error) void reload()
+              if (likeError) setRetry((attempt) => attempt + 1)
             }}
           >
             重试
@@ -109,7 +124,9 @@ export default function Conversation({ slug, initialLikes }: { slug: string; ini
               <textarea name="content" required rows={3} maxLength={600} placeholder="想聊点什么？" />
             </label>
             <div className="section-head">
-              <small>无需登录，评论将公开显示。</small>
+              <small title="无需登录。部分表情占两格，接口最多 600 个 Unicode 字符。">
+                评论公开显示 · 最多 600 字
+              </small>
               <button type="submit" disabled={posting} className="btn primary cut">
                 <Send size={15} />
                 {posting ? '发表中…' : '发表评论'}
@@ -121,9 +138,7 @@ export default function Conversation({ slug, initialLikes }: { slug: string; ini
             {data.map((reply) => (
               <li key={reply.id}>
                 <strong>{plain(reply.nickname)}</strong>
-                <time dateTime={reply.created_at}>
-                  {new Date(reply.created_at).toLocaleString('zh-CN')}
-                </time>
+                <time dateTime={reply.created_at}>{siteDateTime(reply.created_at)}</time>
                 <p>{plain(reply.content)}</p>
               </li>
             ))}

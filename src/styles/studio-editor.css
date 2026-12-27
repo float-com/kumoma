@@ -562,6 +562,14 @@ html[data-studio-focus]:has(dialog[open]) {
   background: var(--tint);
   white-space: nowrap;
 }
+.upload-failures ul {
+  flex: 1;
+  min-width: 0;
+  max-height: 6em;
+  overflow: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .recovery-bar select {
   min-width: 0;
   max-width: min(48%, 34em);

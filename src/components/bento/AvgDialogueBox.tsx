@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronsRight, MessageCircleMore } from 'lucide-react'
 import { site } from '../../config/site'
-import { greeting, secretLine } from '../../lib/greetings'
+import { dialogueDeck, greeting, secretLine } from '../../lib/greetings'
 import { unlock } from '../../lib/feedback'
 
 const motionOn = () => document.documentElement.dataset.particles !== 'off'
@@ -12,48 +12,37 @@ const kumoTouches = [
   '愿你平安喜乐，万事胜意呀。',
 ]
 
-// Fisher-Yates 洗牌，确保 32 句诗意台词随机播放且一轮内不重复。
-function buildDeck(total: number, exclude: number) {
-  const pool: number[] = []
-  for (let i = 0; i < total; i++) {
-    if (i !== exclude) pool.push(i)
-  }
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    ;[pool[i], pool[j]] = [pool[j], pool[i]]
-  }
-  return pool
-}
+const progressKey = 'kumoma-wind-lines'
+const ordinary = new Set<string>(site.dialogue)
+type Cue =
+  | { kind: 'greeting' }
+  | { kind: 'ordinary'; index: number }
+  | { kind: 'live'; text: string }
+  | { kind: 'secret' }
 
 export default function AvgDialogueBox() {
-  const [index, setIndex] = useState(0)
-  const shownCount = useRef(0)
+  const [cue, setCue] = useState<Cue>({ kind: 'greeting' })
+  const [hello, setHello] = useState('欢迎来到云隙，风把银杏叶送到了窗前。')
+  const heard = useRef(new Set<string>())
+  const last = useRef<number | null>(null)
   const [typing, setTyping] = useState(true)
   const lastLetter = useRef<HTMLSpanElement>(null)
-  const [first, setFirst] = useState(site.dialogue[0])
-  const [useGreeting, setUseGreeting] = useState(true)
-  const [customLine, setCustomLine] = useState<string | null>(null)
-  const [secret, setSecret] = useState(false)
+  const secret = cue.kind === 'secret'
   const [hovered, setHovered] = useState(false)
   const taps = useRef({ time: 0, count: 0 })
   const touchIdx = useRef(0)
   const deck = useRef<number[]>([])
 
   useEffect(() => {
-    setFirst(greeting(new Date().getHours()))
+    setHello(greeting(new Date().getHours()))
   }, [])
 
-  function drawRandomIndex(current: number) {
-    if (!deck.current.length) deck.current = buildDeck(site.dialogue.length, current)
-    return deck.current.pop() ?? 0
-  }
-
   function advanceRandom() {
-    setUseGreeting(false)
-    setSecret(false)
-    setCustomLine(null)
-    setIndex((prev) => drawRandomIndex(prev))
-    if (++shownCount.current >= 3) unlock('wind')
+    if (!deck.current.length) deck.current = dialogueDeck(site.dialogue.length, last.current)
+    const index = deck.current.pop()
+    if (index === undefined) return
+    last.current = index
+    setCue({ kind: 'ordinary', index })
     setTyping(motionOn())
   }
 
@@ -65,16 +54,12 @@ export default function AvgDialogueBox() {
       taps.current = { time: now, count }
       if (count >= 5) {
         taps.current.count = 0
-        setUseGreeting(false)
-        setCustomLine(null)
-        setSecret(true)
+        setCue({ kind: 'secret' })
         setTyping(motionOn())
         unlock('knock')
         return
       }
-      setUseGreeting(false)
-      setSecret(false)
-      setCustomLine(kumoTouches[touchIdx.current++ % kumoTouches.length])
+      setCue({ kind: 'live', text: kumoTouches[touchIdx.current++ % kumoTouches.length] })
       setTyping(motionOn())
     }
     document.addEventListener('kumoma:kumo-tap', onTap)
@@ -84,13 +69,13 @@ export default function AvgDialogueBox() {
       const nextTheme = document.documentElement.dataset.theme
       if (!nextTheme || nextTheme === lastTheme) return
       lastTheme = nextTheme
-      setUseGreeting(false)
-      setSecret(false)
-      setCustomLine(
-        nextTheme === 'dark'
-          ? '夜色落下来啦，我把窗边的焙茶灯调暖一点。'
-          : '天亮啦！推开窗，看看云隙漏下的第一缕光。',
-      )
+      setCue({
+        kind: 'live',
+        text:
+          nextTheme === 'dark'
+            ? '夜色落下来啦，我把窗边的焙茶灯调暖一点。'
+            : '天亮啦！推开窗，看看云隙漏下的第一缕光。',
+      })
       setTyping(motionOn())
     })
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
@@ -100,8 +85,33 @@ export default function AvgDialogueBox() {
     }
   }, [])
 
-  const line = secret ? secretLine : (customLine ?? (useGreeting ? first : site.dialogue[index]))
+  const line =
+    cue.kind === 'ordinary'
+      ? site.dialogue[cue.index]
+      : cue.kind === 'live'
+        ? cue.text
+        : secret
+          ? secretLine
+          : hello
   const letters = Array.from(line)
+
+  useEffect(() => {
+    if (cue.kind !== 'ordinary' || typing || heard.current.size >= 3) return
+    // 只计已显示完整的普通台词。切页后续记，同一句再出现也只占一个名额。
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem(progressKey) || '[]')
+      if (Array.isArray(saved)) {
+        for (const item of saved) if (ordinary.has(item)) heard.current.add(item)
+      }
+    } catch {
+      // 本机存储不可用时仍可在本页累计。
+    }
+    heard.current.add(line)
+    try {
+      localStorage.setItem(progressKey, JSON.stringify([...heard.current].slice(0, 3)))
+    } catch {}
+    if (heard.current.size >= 3) unlock('wind')
+  }, [cue, line, typing])
 
   useEffect(() => {
     if (!typing) return
@@ -145,9 +155,7 @@ export default function AvgDialogueBox() {
     taps.current = { time: now, count }
     if (count === 5) {
       taps.current.count = 0
-      setUseGreeting(false)
-      setCustomLine(null)
-      setSecret(true)
+      setCue({ kind: 'secret' })
       setTyping(motionOn())
       unlock('knock')
     } else {
@@ -157,11 +165,11 @@ export default function AvgDialogueBox() {
 
   const badgeCode = secret
     ? 'EX'
-    : customLine
+    : cue.kind === 'live'
       ? 'LIVE'
-      : useGreeting
+      : cue.kind === 'greeting'
         ? '00'
-        : String(index + 1).padStart(2, '0')
+        : String(cue.index + 1).padStart(2, '0')
 
   return (
     <div

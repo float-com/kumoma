@@ -1,3 +1,4 @@
+import { siteDate, siteDateTime } from '../../lib/siteDate.ts'
 import { useState } from 'react'
 import { ArrowUpRight, BookOpen, FileText, FileUp, PencilLine, Plus, Search, Trash2 } from 'lucide-react'
 import { presets, type Article } from '../../lib/api'
@@ -149,7 +150,7 @@ export default function ArticleLibrary({ model, open, compact = false }: Props) 
                 <strong>{p.title}</strong>
                 <span>
                   <b data-published={published}>{published ? '已发布' : '草稿'}</b>
-                  <time dateTime={p.updated_at}>{p.updated_at.slice(0, 10)}</time>
+                  <time dateTime={p.updated_at}>{siteDate(p.updated_at)}</time>
                   {!compact && (
                     <>
                       {presets[p.style_preset]}
@@ -188,7 +189,7 @@ export default function ArticleLibrary({ model, open, compact = false }: Props) 
                 className="more row-remove"
                 aria-label={compact ? '删除《' + p.title + '》' : '删除'}
                 disabled={!!busy}
-                title={'删除此版本 · ' + new Date(p.updated_at).toLocaleString('zh-CN')}
+                title={'删除此版本 · ' + siteDateTime(p.updated_at)}
                 onClick={() => void remove(p)}
               >
                 <Trash2 size={15} />

@@ -302,6 +302,23 @@ test('重定向 Location 无法解析时先释放响应流再报告失败', asyn
   assert.match(await read(), /draft: true/)
 })
 
+test('迁移试跑显示东八区日历，写入 UTC 时间点或不带时间的原始日历日', async (t) => {
+  for (const [input, stored] of [
+    ['2026-12-11T00:30:00+08:00', '2026-12-10T16:30:00.000Z'],
+    ['2026-12-10T09:00:00-07:00', '2026-12-10T16:00:00.000Z'],
+    ['2026-12-11 00:30:00', '2026-12-10T16:30:00.000Z'],
+    ['2026-12-11', '2026-12-11'],
+  ]) {
+    const { run, read } = await fixture(t, '---\ntitle: 时间\npubDate: "' + input + '"\n---\n\n正文')
+    const dry = run('--dry-run')
+    assert.equal(dry.status, 0, dry.stderr)
+    assert.match(dry.stdout, /日期 2026-12-11/)
+    const result = run()
+    assert.equal(result.status, 0, result.stderr)
+    assert.equal(parse((await read()).split('\n---\n\n')[0]).pubDate, stored)
+  }
+})
+
 test('首行允许 Markdown 缩进，更新时间转换为后端可解析的 UTC 日期', async (t) => {
   const { run, read } = await fixture(
     t,

@@ -8,3 +8,14 @@ export function greeting(hour: number) {
 }
 
 export const secretLine = '敲了五下呀！偷偷告诉你，云背后藏着一罐星星。'
+
+// 逐轮完整洗牌。下一句由 pop() 取出，只在轮次交界处避免连续两次相同。
+export function dialogueDeck(total: number, previous: number | null, random = Math.random) {
+  const deck = Array.from({ length: total }, (_, index) => index)
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1))
+    ;[deck[i], deck[j]] = [deck[j], deck[i]]
+  }
+  if (total > 1 && deck[total - 1] === previous) [deck[0], deck[total - 1]] = [deck[total - 1], deck[0]]
+  return deck
+}
