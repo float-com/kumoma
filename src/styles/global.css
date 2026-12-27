@@ -164,7 +164,7 @@ img {
 main.wrap {
   position: relative;
   z-index: 1;
-  margin-block: 30px 62px;
+  margin-block: 30px 140px;
   flex: 1;
 }
 :root:not([data-studio-focus='true']) main.wrap[data-view-path] {
@@ -501,7 +501,7 @@ pre {
   letter-spacing: 0.085em;
 }
 .brand img,
-.footer img {
+.footer > img {
   transform: rotate(-5deg);
   transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -813,101 +813,139 @@ pre {
 .footer a {
   gap: 6px;
 }
-/* 页脚草坡线上的动态秋日小松鼠小伙伴（会自然眨眼、摇大尾巴，轻点欢跃回顶） */
-.squirrel-wrap {
+/* 页脚绵延起伏金秋落叶堆 + 真实手绘 Q 版云隙漫步互动（交互 2） */
+.ginkgo-stage {
   position: absolute;
-  left: 12px;
-  top: -50px;
+  left: 0;
+  right: 0;
+  top: -124px;
+  height: 124px;
   z-index: 3;
+  cursor: pointer;
+  user-select: none;
 }
-.squirrel-btn {
+.drift-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+.kumo-walker {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 76px;
+  will-change: transform;
+}
+.chibi-btn {
   position: relative;
   display: block;
+  width: 76px;
+  height: 95px;
   padding: 0;
   border: 0;
   background: transparent;
-  transition: transform 0.28s cubic-bezier(0.22, 1.35, 0.36, 1);
+  cursor: pointer;
 }
-.squirrel-btn:hover {
-  transform: translateY(-4px);
+.chibi-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  width: 34px;
+  height: 7px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(32, 16, 6, 0.42), transparent 72%);
+  pointer-events: none;
+  will-change: transform, opacity;
 }
-.squirrel-btn[data-hop='true'] {
-  transform: translateY(-13px) scale(1.06);
+.chibi-flip {
+  width: 100%;
+  height: 100%;
+  transform-origin: center bottom;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.sq-svg {
-  width: 72px;
-  height: 52px;
+.kumo-walker[data-dir='-1'] .chibi-flip {
+  transform: scaleX(-1);
+}
+.chibi-rig {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 95%;
+  will-change: transform;
+}
+.chibi-sprite-mask {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  filter: drop-shadow(0 3px 6px rgba(32, 16, 6, 0.26));
+}
+.chibi-sprite-mask .chibi-strip {
+  width: 800%;
+  height: 100%;
+  max-width: none;
   display: block;
+  will-change: transform;
+  transform: translate3d(-25%, 0, 0);
+  transition: none;
 }
-.sq-tail {
-  transform-origin: 29px 48px;
-  animation: sq-tail-wag 3.8s ease-in-out infinite alternate;
-}
-.squirrel-btn:hover .sq-tail {
-  animation-duration: 0.7s;
-}
-.sq-eyes {
-  transform-origin: 50px 26.5px;
-  animation: sq-blink 5.6s ease-in-out infinite;
-}
-@keyframes sq-tail-wag {
-  from {
-    transform: rotate(-5deg);
-  }
-  to {
-    transform: rotate(7deg);
-  }
-}
-@keyframes sq-blink {
-  0%,
-  92%,
-  100% {
-    transform: scaleY(1);
-  }
-  96% {
-    transform: scaleY(0.12);
-  }
-}
-.sq-bubble {
+/* 暖茶半透明小气泡（位于翻转层之外，字永远端正可读） */
+.chibi-bubble {
   position: absolute;
   left: 50%;
   bottom: calc(100% + 4px);
-  transform: translate(-36%, 6px);
+  transform: translate(-50%, 6px);
   white-space: nowrap;
-  padding: 5px 11px;
+  padding: 5px 12px;
   border-radius: 99px;
-  font: 600 11px/1.3 var(--serif);
+  font: 600 11.5px/1.3 var(--serif);
   letter-spacing: 0.04em;
   color: var(--tea);
-  background: var(--bg-surface);
-  border: 1px solid color-mix(in srgb, var(--accent-gold) 55%, var(--border-line));
+  background: color-mix(in srgb, var(--bg-surface) 94%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent-gold) 52%, var(--border-line));
   box-shadow: 0 6px 16px -6px var(--shade);
   opacity: 0;
   pointer-events: none;
   transition:
-    opacity 0.22s ease,
-    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    opacity 0.24s ease,
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.squirrel-btn:hover .sq-bubble,
-.squirrel-btn:focus-visible .sq-bubble,
-.squirrel-btn[data-hop='true'] .sq-bubble {
+.kumo-walker[data-talking='true'] .chibi-bubble,
+.kumo-walker:hover .chibi-bubble,
+.chibi-btn:focus-visible + .chibi-bubble {
   opacity: 1;
-  transform: translate(-36%, 0);
+  transform: translate(-50%, 0);
 }
-[data-particles='off'] .sq-tail,
-[data-particles='off'] .sq-eyes,
-[data-tab-hidden='true'] .sq-tail,
-[data-tab-hidden='true'] .sq-eyes {
-  animation-play-state: paused !important;
+.kumo-walker[data-edge='left'] .chibi-bubble {
+  left: 0;
+  transform: translate(0, 6px);
+}
+.kumo-walker[data-edge='left'][data-talking='true'] .chibi-bubble,
+.kumo-walker[data-edge='left']:hover .chibi-bubble {
+  transform: translate(0, 0);
+}
+.kumo-walker[data-edge='right'] .chibi-bubble {
+  left: auto;
+  right: 0;
+  transform: translate(0, 6px);
+}
+.kumo-walker[data-edge='right'][data-talking='true'] .chibi-bubble,
+.kumo-walker[data-edge='right']:hover .chibi-bubble {
+  transform: translate(0, 0);
 }
 @media (max-width: 700px) {
-  .squirrel-wrap {
-    left: 4px;
-    top: -42px;
+  .ginkgo-stage {
+    top: -104px;
+    height: 104px;
   }
-  .sq-svg {
-    width: 60px;
-    height: 44px;
+  .kumo-walker,
+  .chibi-btn {
+    width: 64px;
+    height: 80px;
   }
 }
 html:has(dialog[open]) {
@@ -1270,7 +1308,7 @@ html:has(dialog[open]) {
     width: calc(100% - 32px);
   }
   main.wrap {
-    margin-block: 18px 28px;
+    margin-block: 18px 118px;
   }
   .footer {
     gap: 12px;
@@ -1302,7 +1340,7 @@ html:has(dialog[open]) {
   .panel {
     border-radius: 10px;
   }
-  .footer img {
+  .footer > img {
     width: 25px;
   }
   .light-foot {
@@ -1315,7 +1353,7 @@ html:has(dialog[open]) {
     gap: 9px;
     font-size: 11px;
   }
-  .footer img {
+  .footer > img {
     display: none;
   }
   .top-tools .icon-button {

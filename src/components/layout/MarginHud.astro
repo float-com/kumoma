@@ -1,5 +1,13 @@
 ---
 import { site } from '../../config/site'
+
+const phases = [
+  { key: 'new', name: '朔' },
+  { key: 'crescent', name: '眉' },
+  { key: 'quarter', name: '弦' },
+  { key: 'gibbous', name: '盈' },
+  { key: 'full', name: '望' },
+] as const
 ---
 
 <div class="star-field" aria-hidden="true">
@@ -30,53 +38,54 @@ import { site } from '../../config/site'
 </div>
 
 <div class="margin-hud" aria-hidden="true">
-  <div class="ginkgo-thread">
-    <svg class="twig-crown" viewBox="0 0 64 56" fill="none">
-      <path
-        d="M4 6Q24 14 40 28T56 44"
-        stroke="currentColor"
-        stroke-width="1.4"
-        stroke-linecap="round"
-        opacity=".68"></path>
-      <path
-        d="M22 14Q16 25 18 33M35 24Q46 18 52 22"
-        stroke="currentColor"
-        stroke-width="1.1"
-        stroke-linecap="round"
-        opacity=".52"></path>
-      <path
-        class="twig-leaf"
-        d="M18 32C11 33 7 39 10 44 13 48 18 45 20 40L21 43C23 47 28 47 29 42 30 37 25 32 18 32Z"
-        fill="var(--accent-gold)"
-        fill-opacity=".62"></path>
-      <path
-        class="twig-leaf"
-        d="M48 21C47 14 52 9 57 11 61 13 59 18 54 21L57 22C61 24 61 29 56 30 51 31 47 26 48 21Z"
-        fill="var(--accent-amber)"
-        fill-opacity=".54"></path>
-      <circle cx="32" cy="50" r="2.2" fill="var(--accent-gold)" opacity=".75"></circle>
-    </svg>
-    <div class="silk-track">
-      <i class="silk-line"></i>
-      <b class="chapter-tag">云隙 · 初见</b>
-      <div class="leaf-cursor">
-        <svg viewBox="0 0 28 28" class="bookmark-leaf">
-          <path
-            fill="var(--accent-gold)"
-            stroke="var(--tea)"
-            stroke-width=".9"
-            d="M14 21C9 19.6 4 16 2.8 10.8 2.2 8 4.2 5.2 7.4 4.6 10.4 4 12.6 6 13.6 9L14 10.6 14.5 8.8C15.6 5.8 18 4 21 4.7 24.1 5.4 25.8 8.2 25 11.1 23.8 16.1 18.8 19.6 14.2 21L15.4 26.2C15.5 26.7 14.8 27 14.4 26.5L13.3 22.2Z"
-          ></path>
-          <path
-            fill="none"
-            stroke="var(--ivory)"
-            stroke-opacity=".72"
-            stroke-width=".85"
-            d="M14 20.5Q10.5 14.8 7.4 8.5M14 20.5Q17.5 14.8 20.8 8.7"></path>
-        </svg>
-      </div>
-    </div>
-    <span class="thread-knot" aria-hidden="true"></span>
+  <div class="moon-rail" data-moon-rail>
+    <span class="moon-star-cap" aria-hidden="true">✦</span>
+    <ol class="moon-phases">
+      {
+        phases.map((p, idx) => (
+          <>
+            <li class="moon-step" data-phase={idx} data-active={idx === 0 ? 'true' : 'false'}>
+              <span class="moon-disc">
+                <svg viewBox="0 0 28 28" fill="none">
+                  <circle class="moon-orbit" cx="14" cy="14" r="12" />
+                  <circle class="moon-ring" cx="14" cy="14" r="7.4" />
+                  {p.key === 'new' && (
+                    <path
+                      class="moon-lit"
+                      d="M14 6.6A7.4 7.4 0 0 1 14 21.4A9.2 7.4 0 0 0 14 6.6Z"
+                    />
+                  )}
+                  {p.key === 'crescent' && (
+                    <path
+                      class="moon-lit"
+                      d="M14 6.6A7.4 7.4 0 0 1 14 21.4A4.6 7.4 0 0 0 14 6.6Z"
+                    />
+                  )}
+                  {p.key === 'quarter' && (
+                    <path class="moon-lit" d="M14 6.6A7.4 7.4 0 0 1 14 21.4Z" />
+                  )}
+                  {p.key === 'gibbous' && (
+                    <path
+                      class="moon-lit"
+                      d="M14 6.6A7.4 7.4 0 0 1 14 21.4A3.8 7.4 0 0 1 14 6.6Z"
+                    />
+                  )}
+                  {p.key === 'full' && <circle class="moon-lit" cx="14" cy="14" r="7.4" />}
+                </svg>
+              </span>
+              <span class="moon-name">{p.name}</span>
+            </li>
+            {idx < phases.length - 1 && (
+              <li class="moon-dust" aria-hidden="true">
+                <i></i>
+                <i></i>
+              </li>
+            )}
+          </>
+        ))
+      }
+    </ol>
+    <b class="chapter-tag">云隙 · 初见</b>
   </div>
   <div class="axis">
     <i></i>
@@ -151,7 +160,8 @@ import { site } from '../../config/site'
       position: fixed;
       display: flex;
       justify-content: space-between;
-      inset-inline: calc((100% - var(--width)) / 4 - 16px);
+      align-items: center;
+      inset-inline: calc((100% - var(--width)) / 4 - 20px);
       inset-block: max(106px, 14vh) max(96px, 12vh);
       color: color-mix(in srgb, var(--deep) 48%, var(--step));
       font: 600 10px/1 var(--mono);
@@ -160,96 +170,135 @@ import { site } from '../../config/site'
     :global([data-theme='dark']) .margin-hud {
       color: var(--step);
     }
-    /* 左侧垂枝银杏与金叶丝线书签，替代旧版工业游标卡尺 */
-    .ginkgo-thread {
-      position: relative;
+    /* 左侧云隙月相盈亏：彻底告别僵硬竖线，以五重古铜月相随滚动轻柔盈满 */
+    .moon-rail {
       display: flex;
       flex-direction: column;
       align-items: center;
-      width: 34px;
+      gap: 14px;
     }
-    .twig-crown {
-      width: 48px;
-      height: 42px;
-      margin-bottom: -4px;
-      transform-origin: 6px 8px;
-      animation: twig-sway 8.6s ease-in-out infinite alternate;
+    .moon-star-cap {
+      font-size: 10px;
+      color: var(--accent-gold);
+      opacity: 0.72;
     }
-    @keyframes twig-sway {
-      from {
-        transform: rotate(-2.5deg);
-      }
-      to {
-        transform: rotate(3.2deg);
-      }
-    }
-    .silk-track {
-      position: relative;
-      flex: 1;
-      width: 24px;
+    .moon-phases {
+      list-style: none;
+      margin: 0;
+      padding: 0;
       display: flex;
-      justify-content: center;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
     }
-    .silk-line {
+    .moon-step {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0.42;
+      transition:
+        opacity 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .moon-step[data-passed='true'] {
+      opacity: 0.72;
+    }
+    .moon-step[data-active='true'] {
+      opacity: 1;
+      transform: scale(1.16);
+    }
+    .moon-disc {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      transition: box-shadow 0.4s ease;
+    }
+    .moon-step[data-active='true'] .moon-disc {
+      box-shadow: 0 0 18px color-mix(in srgb, var(--accent-gold) 44%, transparent);
+    }
+    .moon-disc svg {
+      width: 28px;
+      height: 28px;
+    }
+    .moon-orbit {
+      stroke: var(--accent-gold);
+      stroke-width: 0.8;
+      stroke-dasharray: 2 3;
+      opacity: 0;
+      transform-origin: center;
+      transition: opacity 0.36s;
+    }
+    .moon-step[data-active='true'] .moon-orbit {
+      opacity: 0.82;
+      animation: moon-ring-spin 18s linear infinite;
+    }
+    @keyframes moon-ring-spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+    .moon-ring {
+      stroke: color-mix(in srgb, var(--accent-gold) 66%, currentColor);
+      stroke-width: 1;
+      fill: color-mix(in srgb, var(--bg-canvas) 75%, transparent);
+    }
+    .moon-lit {
+      fill: color-mix(in srgb, var(--accent-gold) 78%, var(--copper));
+      transition: fill 0.35s;
+    }
+    .moon-step[data-active='true'] .moon-lit {
+      fill: var(--accent-gold);
+    }
+    :global([data-theme='dark']) .moon-step[data-active='true'] .moon-lit {
+      fill: color-mix(in srgb, var(--ivory) 35%, var(--accent-gold));
+    }
+    .moon-name {
       position: absolute;
-      inset: 0 auto 0 50%;
-      width: 1px;
-      background: linear-gradient(
-        180deg,
-        transparent,
-        color-mix(in srgb, var(--accent-gold) 68%, currentColor) 12%,
-        color-mix(in srgb, var(--accent-gold) 52%, currentColor) 88%,
-        transparent
-      );
-      opacity: 0.65;
+      left: calc(100% + 7px);
+      font: 600 10px/1 var(--serif);
+      color: var(--tea);
+      opacity: 0;
+      transform: translateX(-4px);
+      transition:
+        opacity 0.32s,
+        transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .moon-step[data-active='true'] .moon-name {
+      opacity: 0.9;
+      transform: translateX(0);
+    }
+    .moon-dust {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      padding-block: 2px;
+    }
+    .moon-dust i {
+      width: 2.5px;
+      height: 2.5px;
+      border-radius: 50%;
+      background: color-mix(in srgb, var(--accent-gold) 56%, currentColor);
+      opacity: 0.36;
     }
     .chapter-tag {
-      position: absolute;
-      top: 50%;
-      left: 22px;
-      transform: translateY(-50%);
+      margin-top: 8px;
       writing-mode: vertical-rl;
       white-space: nowrap;
       font: 600 11px/1 var(--serif);
       letter-spacing: 0.28em;
       color: var(--tea);
-      opacity: 0.78;
-    }
-    .leaf-cursor {
-      position: absolute;
-      inset: 0;
-      display: flex;
-      justify-content: center;
-      transform: translateY(var(--read, 0%));
-      transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-    .bookmark-leaf {
-      width: 19px;
-      height: 19px;
-      margin-top: -9px;
-      transform-origin: 50% 15%;
-      animation: bookmark-sway 4.8s ease-in-out infinite alternate;
-    }
-    @keyframes bookmark-sway {
-      from {
-        transform: rotate(-9deg);
-      }
-      to {
-        transform: rotate(10deg);
-      }
-    }
-    .thread-knot {
-      width: 6px;
-      height: 6px;
-      margin-top: 4px;
-      transform: rotate(45deg);
-      border: 1px solid var(--accent-gold);
-      background: color-mix(in srgb, var(--accent-gold) 32%, transparent);
+      opacity: 0.72;
     }
     .axis {
       display: flex;
       align-items: center;
       flex-direction: column;
+      align-self: stretch;
       width: 20px;
       gap: 22px;
       letter-spacing: 0.24em;
@@ -289,18 +338,14 @@ import { site } from '../../config/site'
       font: 600 12px/1 var(--serif);
       color: var(--tea);
     }
-    :global([data-particles='off']) .twig-crown,
-    :global([data-particles='off']) .bookmark-leaf,
-    :global([data-tab-hidden='true']) .twig-crown,
-    :global([data-tab-hidden='true']) .bookmark-leaf {
+    :global([data-particles='off']) .moon-orbit,
+    :global([data-tab-hidden='true']) .moon-orbit {
       animation-play-state: paused !important;
     }
   }
-  @media (max-height: 440px) {
-    .margin-hud {
-      inset-block: 100px 44px;
-    }
+  @media (max-height: 520px) {
     .chapter-tag,
+    .moon-dust,
     .axis span {
       display: none;
     }
@@ -311,11 +356,11 @@ import { site } from '../../config/site'
   import { onPage } from '../../lib/page'
 
   onPage((signal) => {
-    const cursorEl = document.querySelector<HTMLElement>('.leaf-cursor')
+    const rail = document.querySelector<HTMLElement>('[data-moon-rail]')
     const wide = matchMedia('(min-width: 1480px)')
-    const labelEl = document.querySelector<HTMLElement>('.chapter-tag')
-    if (!cursorEl || !labelEl) return
-    const cursor = cursorEl
+    const labelEl = rail?.querySelector<HTMLElement>('.chapter-tag')
+    if (!rail || !labelEl) return
+    const steps = [...rail.querySelectorAll<HTMLElement>('.moon-step')]
     const label = labelEl
     const codes: Record<string, string> = {
       works: '作品 · 拾果',
@@ -337,16 +382,22 @@ import { site } from '../../config/site'
       .filter((x) => x.node)
     const pageCode = codes[location.pathname.split('/')[1]] || '云隙 · 初见'
     const resize = new ResizeObserver(update)
+
     function update() {
       const distance = document.documentElement.scrollHeight - innerHeight
       const fraction = distance > 0 ? Math.max(0, Math.min(1, scrollY / distance)) : 0
+      const activeIdx = Math.min(steps.length - 1, Math.floor(fraction * steps.length))
+      steps.forEach((el, idx) => {
+        el.dataset.active = idx === activeIdx ? 'true' : 'false'
+        el.dataset.passed = idx < activeIdx ? 'true' : 'false'
+      })
       const selected = sections
         .filter(({ node }) => node!.getBoundingClientRect().top <= innerHeight * 0.52)
         .at(-1)
       const code = fraction > 0.98 && sections.length ? sections.at(-1)!.text : (selected?.text ?? pageCode)
       if (label.textContent !== code) label.textContent = code
-      cursor.style.setProperty('--read', (fraction * 100).toFixed(2) + '%')
     }
+
     function sync() {
       window.removeEventListener('scroll', update)
       window.removeEventListener('resize', update)
@@ -356,7 +407,7 @@ import { site } from '../../config/site'
         window.addEventListener('scroll', update, { passive: true })
         window.addEventListener('resize', update)
         update()
-      } else cursor.style.removeProperty('--read')
+      }
     }
     sync()
     wide.addEventListener('change', sync, { signal })

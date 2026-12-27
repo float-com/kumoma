@@ -4,82 +4,37 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
 ---
 
 <footer class="wrap footer">
-  <div class="squirrel-wrap">
-    <button
-      type="button"
-      class="squirrel-btn"
-      aria-label="摸摸秋日小松鼠并回到顶部"
-      title="点我回顶部晒太阳"
-      data-squirrel
-    >
-      <span class="sq-bubble" aria-hidden="true" data-squirrel-say>捡到一颗大松果！</span>
-      <svg class="sq-svg" viewBox="0 0 88 64" fill="none" aria-hidden="true">
-        <!-- 蓬松大尾巴（轻柔摇摆） -->
-        <g class="sq-tail">
-          <path
-            d="M27 52C12 52 5 39 8 25 10 15 19 8 29 10 37 12 40 20 36 27 33 32 27 33 25 38 23 43 27 48 31 50Z"
-            fill="#b96432"
-            stroke="#59331c"
-            stroke-width="2"
-            stroke-linejoin="round"></path>
-          <path
-            d="M17 42C12 36 12 24 19 18 24 14 29 15 31 19"
-            stroke="#e8a45c"
-            stroke-width="2.4"
-            stroke-linecap="round"
-            opacity=".7"></path>
-        </g>
-        <!-- 小身子与暖奶肚皮 -->
-        <ellipse cx="45" cy="46" rx="14" ry="12" fill="#c9713b" stroke="#59331c" stroke-width="2"></ellipse>
-        <ellipse cx="49" cy="48" rx="8" ry="8.5" fill="#f7e8ce"></ellipse>
-        <!-- 小围巾 -->
-        <path
-          d="M36 37Q46 41 55 37"
-          stroke="#c84c31"
-          stroke-width="4.2"
-          stroke-linecap="round"></path>
-        <path
-          d="M39 39L33 46"
-          stroke="#c84c31"
-          stroke-width="3.2"
-          stroke-linecap="round"></path>
-        <!-- 小圆脑袋与双耳 -->
-        <path
-          d="M38 21L36 12C39 13 43 16 44 20Z"
-          fill="#c9713b"
-          stroke="#59331c"
-          stroke-width="1.8"
-          stroke-linejoin="round"></path>
-        <path
-          d="M52 21L56 12C57 15 57 19 54 22Z"
-          fill="#c9713b"
-          stroke="#59331c"
-          stroke-width="1.8"
-          stroke-linejoin="round"></path>
-        <circle cx="47" cy="27" r="12" fill="#d37c44" stroke="#59331c" stroke-width="2"></circle>
-        <ellipse cx="52" cy="31" rx="6.5" ry="4.5" fill="#f7e8ce"></ellipse>
-        <!-- 会定时眨眼的眼睛 + 暖橘腮红 -->
-        <g class="sq-eyes">
-          <circle cx="45.5" cy="26.5" r="2.2" fill="#2b201b"></circle>
-          <circle cx="54.2" cy="26.5" r="2.1" fill="#2b201b"></circle>
-          <circle cx="46.2" cy="25.7" r=".7" fill="#fffdf8"></circle>
-          <circle cx="54.8" cy="25.7" r=".7" fill="#fffdf8"></circle>
-        </g>
-        <ellipse cx="42" cy="30" rx="2.4" ry="1.3" fill="#e58955" opacity=".55"></ellipse>
-        <ellipse cx="56.5" cy="30" rx="2.1" ry="1.2" fill="#e58955" opacity=".55"></ellipse>
-        <circle cx="51.2" cy="29.4" r="1.2" fill="#473024"></circle>
-        <!-- 怀里抱着的金松果 -->
-        <g transform="translate(55 41)">
-          <ellipse cx="6" cy="8" rx="4.5" ry="5.5" fill="#e39e46" stroke="#59331c" stroke-width="1.5"></ellipse>
-          <path d="M1.5 6Q6 1.5 10.5 6Z" fill="#7a4c2a" stroke="#59331c" stroke-width="1.5"></path>
-          <path d="M6 2V0" stroke="#59331c" stroke-width="1.5" stroke-linecap="round"></path>
-        </g>
-        <!-- 两条小短爪 -->
-        <path d="M47 45Q52 46 56 46" stroke="#59331c" stroke-width="2" stroke-linecap="round"></path>
-        <ellipse cx="42" cy="57" rx="4.5" ry="2.2" fill="#b96432" stroke="#59331c" stroke-width="1.6"></ellipse>
-        <ellipse cx="53" cy="57" rx="4.5" ry="2.2" fill="#b96432" stroke="#59331c" stroke-width="1.6"></ellipse>
-      </svg>
-    </button>
+  <div class="ginkgo-stage" data-ginkgo-stage title="点击金秋落叶小径，云隙会蹦蹦跳跳跑过去">
+    <canvas class="drift-canvas" data-drift-canvas aria-hidden="true"></canvas>
+    <div class="kumo-walker" data-kumo-walker data-walking="false" data-dir="1">
+      <span class="chibi-bubble" aria-hidden="true" data-chibi-say>踩到松软的银杏叶堆啦~</span>
+      <button
+        type="button"
+        class="chibi-btn"
+        aria-label="点击 Q 版云隙回到顶部"
+        title="点我带你回顶部晒太阳 ☀"
+        data-chibi-btn
+      >
+        <span class="chibi-shadow" data-chibi-shadow aria-hidden="true"></span>
+        <div class="chibi-flip">
+          <div class="chibi-rig" data-chibi-rig>
+            <div class="chibi-sprite-mask">
+              <img
+                class="chibi-strip"
+                data-chibi-strip
+                src="/images/avatar/kumo-chibi-walk.webp"
+                alt=""
+                width="1280"
+                height="200"
+                loading="lazy"
+                decoding="async"
+                draggable="false"
+              />
+            </div>
+          </div>
+        </div>
+      </button>
+    </div>
   </div>
   <img src="/images/placeholders/seal.svg" width="33" height="33" alt={site.name + '印章'} />
   <span>© {new Date().getFullYear()} {site.name} · {site.brand}</span>
@@ -91,39 +46,725 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
 <script>
   import { onPage } from '../../lib/page'
 
-  const lines = [
-    '捡到一颗大松果！',
-    '写累了就伸个懒腰吧',
-    '点我回顶部晒太阳 ☀',
-    '愿你今天平安喜乐呀',
+  const strollLines = [
+    '踩到松软的银杏叶堆啦~',
+    '慢慢逛完这一页啦',
+    '点小路前面，我就蹦过去找你！',
+    '愿你今天平安喜乐哟',
+    '风里带着暖暖的焙茶香~',
+    '写累了记得伸个懒腰呀',
   ]
+  const dashLines = ['来啦来啦！', '哒哒哒，跳过去咯~', '踩起一片碎金子！', '呼呼，接住我呀~']
+
+  interface LeafParticle {
+    x: number
+    y: number
+    vx: number
+    vy: number
+    size: number
+    rot: number
+    vrot: number
+    flip: number
+    vflip: number
+    life: number
+    maxLife: number
+    tone: number
+  }
+
+  interface DustMote {
+    x: number
+    y: number
+    vx: number
+    vy: number
+    r: number
+    phase: number
+    alpha: number
+    life: number
+    maxLife: number
+  }
+
+  // 绵延起伏的有机秋叶坡轮廓（两端自然收窄贴合页脚圆角，如反重力落雪积层般温润连贯）
+  function driftHeight(x: number, w: number, layer: 0 | 1): number {
+    if (w <= 0) return 0
+    const u = Math.max(0, Math.min(1, x / w))
+    // 两端圆润贴地收口（前 2.2% 与后 2.2% 弧线落下）
+    const edge = Math.min(1, Math.min(u / 0.024, (1 - u) / 0.024))
+    const taper = Math.sin((edge * Math.PI) / 2)
+    if (layer === 0) {
+      // 后层暖焙金背坡
+      const wave =
+        13.5 +
+        3.4 * Math.sin(u * 21.0 + 0.5) +
+        2.1 * Math.sin(u * 47.0 + 1.9) +
+        1.2 * Math.cos(u * 89.0 + 0.3)
+      return wave * taper
+    }
+    // 表层日光金银杏堆
+    const wave =
+      9.6 +
+      2.7 * Math.sin(u * 27.0 + 2.4) +
+      1.7 * Math.cos(u * 61.0 + 0.8) +
+      1.0 * Math.sin(u * 113.0 + 1.4)
+    return wave * taper
+  }
+
+  // 在 Canvas 上绘制一片饱满精致的扇形银杏叶（带自然圆弧裂瓣与高光，绝不生硬）
+  function drawPainterlyLeaf(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    size: number,
+    rot: number,
+    flipScale: number,
+    color: string,
+    veinColor: string,
+    alpha: number,
+  ) {
+    ctx.save()
+    ctx.globalAlpha = alpha
+    ctx.translate(x, y)
+    ctx.rotate(rot)
+    ctx.scale(1, Math.max(0.24, Math.abs(flipScale)))
+    const s = size * 0.5
+    ctx.beginPath()
+    ctx.moveTo(0, s * 0.72)
+    ctx.bezierCurveTo(-s * 1.15, s * 0.35, -s * 1.32, -s * 0.65, -s * 0.42, -s * 0.92)
+    ctx.quadraticCurveTo(-s * 0.08, -s * 0.98, 0, -s * 0.56)
+    ctx.quadraticCurveTo(s * 0.08, -s * 0.98, s * 0.42, -s * 0.92)
+    ctx.bezierCurveTo(s * 1.32, -s * 0.65, s * 1.15, s * 0.35, 0, s * 0.72)
+    ctx.closePath()
+    ctx.fillStyle = color
+    ctx.fill()
+    // 极细日光叶脉高光
+    ctx.strokeStyle = veinColor
+    ctx.lineWidth = Math.max(0.55, size * 0.055)
+    ctx.beginPath()
+    ctx.moveTo(0, s * 0.66)
+    ctx.lineTo(-s * 0.42, -s * 0.42)
+    ctx.moveTo(0, s * 0.66)
+    ctx.lineTo(s * 0.42, -s * 0.42)
+    ctx.moveTo(0, s * 0.72)
+    ctx.lineTo(s * 0.08, s * 1.12)
+    ctx.stroke()
+    ctx.restore()
+  }
 
   onPage((signal) => {
-    const btn = document.querySelector<HTMLButtonElement>('[data-squirrel]')
-    const bubble = document.querySelector<HTMLElement>('[data-squirrel-say]')
-    if (!btn || !bubble) return
-    let idx = 0
+    const stageEl = document.querySelector<HTMLElement>('[data-ginkgo-stage]')
+    const canvasEl = document.querySelector<HTMLCanvasElement>('[data-drift-canvas]')
+    const walkerEl = document.querySelector<HTMLElement>('[data-kumo-walker]')
+    const rigEl = document.querySelector<HTMLElement>('[data-chibi-rig]')
+    const stripEl = document.querySelector<HTMLImageElement>('[data-chibi-strip]')
+    const shadowEl = document.querySelector<HTMLElement>('[data-chibi-shadow]')
+    const btnEl = document.querySelector<HTMLButtonElement>('[data-chibi-btn]')
+    const bubbleEl = document.querySelector<HTMLElement>('[data-chibi-say]')
+    if (!stageEl || !canvasEl || !walkerEl || !rigEl || !stripEl || !shadowEl || !btnEl || !bubbleEl) return
+
+    const stage = stageEl
+    const canvas = canvasEl
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+    const context = ctx
+    const kumo = walkerEl
+    const rig = rigEl
+    const strip = stripEl
+    const shadow = shadowEl
+    const btn = btnEl
+    const say = bubbleEl
+
+    const TOTAL_FRAMES = 8
+    let cw = 0
+    let ch = 124
+    let dpr = 1
+    let x = 44
+    let vx = 0
+    let dir = 1
+    let pendingDir = 0
+    let targetX: number | null = null
+    let dashing = false
+    let hovered = false
+    let visible = false
+    let pauseUntil = 0
+    let lastTime = 0
+    let frameFloat = 2
+    let appliedFrame = -1
+    let prevWalkFrame = 2
+    let leanDeg = 0
+    let breathPhase = 0
+    let landingSquash = 0
+    let celebrateUntil = 0
+    let lineIdx = 0
+    let dashIdx = 0
+    let raf = 0
+    let talkTimer = 0
+    let hideBubbleTimer = 0
+    let lastBrushAt = 0
+
+    // 脚下压痕扰动（踩过时落叶堆微微凹陷又温柔回弹）
+    let dentX = -999
+    let dentDepth = 0
+
+    const leaves: LeafParticle[] = []
+    const motes: DustMote[] = []
+    let ambientStars: { u: number; yFrac: number; r: number; speed: number; phase: number }[] = []
+
+    function particlesOn() {
+      return document.documentElement.dataset.particles !== 'off' && !document.hidden
+    }
+
+    function setSpriteFrame(idx: number) {
+      const f = ((idx % TOTAL_FRAMES) + TOTAL_FRAMES) % TOTAL_FRAMES
+      if (f === appliedFrame) return
+      appliedFrame = f
+      kumo.dataset.frame = String(f)
+      strip.style.transform = `translate3d(${(-f * 12.5).toFixed(3)}%, 0, 0)`
+    }
+
+    function walkerWidth() {
+      return window.innerWidth <= 700 ? 64 : 76
+    }
+
+    function bounds() {
+      const w = cw || stage.clientWidth || 600
+      const marginRight = w > 720 ? 118 : 82
+      return { min: 16, max: Math.max(90, w - marginRight) }
+    }
+
+    function resize() {
+      const rect = stage.getBoundingClientRect()
+      cw = Math.max(240, Math.round(rect.width))
+      ch = Math.max(100, Math.round(rect.height))
+      dpr = Math.min(2, window.devicePixelRatio || 1)
+      canvas.width = Math.round(cw * dpr)
+      canvas.height = Math.round(ch * dpr)
+      ambientStars = Array.from({ length: Math.min(26, Math.max(12, Math.floor(cw / 56))) }, (_, i) => ({
+        u: ((i * 37 + 11) % 96) / 100 + 0.02,
+        yFrac: 0.14 + ((i * 29) % 66) / 100,
+        r: i % 4 === 0 ? 1.7 : 1.05,
+        speed: 0.55 + (i % 5) * 0.22,
+        phase: i * 1.4,
+      }))
+      drawScene(performance.now() * 0.001)
+    }
+
+    function showBubble(text: string, holdMs = 3400) {
+      say.textContent = text
+      kumo.dataset.talking = 'true'
+      clearTimeout(hideBubbleTimer)
+      hideBubbleTimer = window.setTimeout(() => {
+        if (!hovered) kumo.dataset.talking = 'false'
+      }, holdMs)
+    }
+
+    // 踩起/拂起细腻银杏叶与暖金微尘（贴合落叶堆高度生成）
+    function stirLeaves(px: number, count: number, strength = 1, biasDir = 0) {
+      if (!particlesOn()) return
+      dentX = px
+      dentDepth = Math.min(5.5, 2.4 * strength)
+      const baseH = driftHeight(px, cw, 1)
+      const baseY = ch - baseH + 1
+      for (let i = 0; i < count; i++) {
+        if (leaves.length > 42) leaves.shift()
+        const angleSpread = (Math.random() - 0.5) * 84 * strength
+        leaves.push({
+          x: px + (Math.random() - 0.5) * 20,
+          y: baseY - Math.random() * 5,
+          vx: biasDir * (26 + Math.random() * 40) * strength + angleSpread,
+          vy: -(52 + Math.random() * 68) * strength,
+          size: 8.5 + Math.random() * 6.5,
+          rot: Math.random() * Math.PI * 2,
+          vrot: (Math.random() - 0.5) * 6.2,
+          flip: Math.random() * Math.PI,
+          vflip: 3.4 + Math.random() * 3.2,
+          life: 0,
+          maxLife: 0.95 + Math.random() * 0.65,
+          tone: Math.floor(Math.random() * 4),
+        })
+      }
+      // 同步扬起细碎暖金光尘（呼应反重力微粒质感）
+      const dustCount = Math.min(6, Math.max(2, count + 1))
+      for (let i = 0; i < dustCount; i++) {
+        if (motes.length > 48) motes.shift()
+        motes.push({
+          x: px + (Math.random() - 0.5) * 26,
+          y: baseY - Math.random() * 10,
+          vx: (Math.random() - 0.5) * 38 + biasDir * 16,
+          vy: -(24 + Math.random() * 46) * strength,
+          r: 1.1 + Math.random() * 1.5,
+          phase: Math.random() * Math.PI * 2,
+          alpha: 0.85,
+          life: 0,
+          maxLife: 0.8 + Math.random() * 0.75,
+        })
+      }
+    }
+
+    function drawDriftLayer(layer: 0 | 1, dark: boolean) {
+      const step = 6
+      context.beginPath()
+      context.moveTo(0, ch)
+      for (let px = 0; px <= cw; px += step) {
+        let h = driftHeight(px, cw, layer)
+        // 脚印轻压回弹形变
+        if (dentDepth > 0.05) {
+          const dist = Math.abs(px - dentX)
+          if (dist < 38) {
+            const k = Math.cos(((dist / 38) * Math.PI) / 2)
+            h = Math.max(2, h - dentDepth * k * k * (layer === 1 ? 1 : 0.45))
+          }
+        }
+        context.lineTo(px, ch - h)
+      }
+      context.lineTo(cw, ch)
+      context.closePath()
+
+      const grad = context.createLinearGradient(0, ch - 24, 0, ch)
+      if (layer === 0) {
+        if (dark) {
+          grad.addColorStop(0, 'rgba(214, 134, 58, 0.56)')
+          grad.addColorStop(0.55, 'rgba(154, 86, 34, 0.74)')
+          grad.addColorStop(1, 'rgba(66, 38, 22, 0.92)')
+        } else {
+          grad.addColorStop(0, 'rgba(229, 174, 88, 0.62)')
+          grad.addColorStop(0.55, 'rgba(212, 138, 56, 0.72)')
+          grad.addColorStop(1, 'rgba(196, 128, 56, 0.45)')
+        }
+      } else {
+        if (dark) {
+          grad.addColorStop(0, 'rgba(248, 220, 152, 0.94)')
+          grad.addColorStop(0.32, 'rgba(232, 166, 78, 0.92)')
+          grad.addColorStop(0.78, 'rgba(176, 102, 42, 0.94)')
+          grad.addColorStop(1, 'rgba(98, 56, 28, 0.96)')
+        } else {
+          grad.addColorStop(0, 'rgba(253, 236, 186, 0.96)')
+          grad.addColorStop(0.36, 'rgba(238, 179, 88, 0.92)')
+          grad.addColorStop(0.8, 'rgba(212, 132, 54, 0.88)')
+          grad.addColorStop(1, 'rgba(186, 112, 46, 0.75)')
+        }
+      }
+      context.fillStyle = grad
+      context.fill()
+
+      // 表层顶端一条柔和的日光金边高光（仿雪堆顶沿的柔亮质感）
+      if (layer === 1) {
+        context.beginPath()
+        for (let px = 0; px <= cw; px += step) {
+          let h = driftHeight(px, cw, 1)
+          if (dentDepth > 0.05) {
+            const dist = Math.abs(px - dentX)
+            if (dist < 38) {
+              const k = Math.cos(((dist / 38) * Math.PI) / 2)
+              h = Math.max(2, h - dentDepth * k * k)
+            }
+          }
+          if (px === 0) context.moveTo(px, ch - h + 0.6)
+          else context.lineTo(px, ch - h + 0.6)
+        }
+        context.strokeStyle = dark ? 'rgba(255, 240, 198, 0.72)' : 'rgba(255, 250, 232, 0.88)'
+        context.lineWidth = 1.4
+        context.stroke()
+      }
+    }
+
+    function drawScene(tSec: number) {
+      if (!cw) return
+      const dark = document.documentElement.dataset.theme === 'dark'
+      context.save()
+      context.setTransform(dpr, 0, 0, dpr, 0, 0)
+      context.clearRect(0, 0, cw, ch)
+
+      // 1. 积叶上方极柔和的暖金氛围微光与星点（呼应反重力落雪微尘）
+      if (particlesOn()) {
+        for (const s of ambientStars) {
+          const sx = s.u * cw
+          const sy = (s.yFrac * (ch - 26) + Math.sin(tSec * s.speed + s.phase) * 5 + ch - 26) % (ch - 24)
+          const tw = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(tSec * 1.8 * s.speed + s.phase))
+          context.fillStyle = dark
+            ? `rgba(255, 236, 186, ${(tw * 0.75).toFixed(3)})`
+            : `rgba(218, 138, 48, ${(tw * 0.45).toFixed(3)})`
+          context.beginPath()
+          context.arc(sx, sy, s.r, 0, Math.PI * 2)
+          context.fill()
+        }
+      }
+
+      // 2. 双层绵延起伏的金秋银杏落叶堆（有机连贯，无生硬等距贴图）
+      drawDriftLayer(0, dark)
+      drawDriftLayer(1, dark)
+
+      // 3. 脚下踩起 / 鼠标拂起的真实物理银杏叶与暖金微尘
+      const palette = dark
+        ? ['#fae2a2', '#ecb35e', '#e38c42', '#d46d32']
+        : ['#f5d27e', '#e5a344', '#d4762e', '#c75d2a']
+      const vein = dark ? 'rgba(255, 250, 234, 0.58)' : 'rgba(255, 252, 240, 0.65)'
+
+      for (const p of leaves) {
+        const u = p.life / p.maxLife
+        const alpha = u < 0.14 ? u / 0.14 : Math.max(0, 1 - (u - 0.14) / 0.86)
+        drawPainterlyLeaf(
+          context,
+          p.x,
+          p.y,
+          p.size,
+          p.rot,
+          Math.cos(p.flip),
+          palette[p.tone],
+          vein,
+          alpha * 0.94,
+        )
+      }
+
+      for (const m of motes) {
+        const u = m.life / m.maxLife
+        const a = Math.max(0, 1 - u) * m.alpha
+        context.fillStyle = dark
+          ? `rgba(255, 241, 200, ${(a * 0.9).toFixed(3)})`
+          : `rgba(226, 148, 52, ${(a * 0.72).toFixed(3)})`
+        context.beginPath()
+        context.arc(m.x, m.y, m.r, 0, Math.PI * 2)
+        context.fill()
+      }
+
+      context.restore()
+    }
+
+    function renderWalkerPos() {
+      const centerX = x + walkerWidth() * 0.5
+      const groundH = driftHeight(centerX, cw, 1)
+      // 让小鞋自然轻踩在起伏的金色落叶堆表面上
+      const liftY = -(groundH - 4)
+      kumo.style.transform = `translate3d(${x.toFixed(1)}px, ${liftY.toFixed(1)}px, 0)`
+      kumo.dataset.dir = dir >= 0 ? '1' : '-1'
+      kumo.dataset.edge = centerX < 96 ? 'left' : cw - centerX < 110 ? 'right' : 'mid'
+    }
+
+    function tick(now: number) {
+      raf = 0
+      if (!visible || signal.aborted) return
+      const dt = lastTime ? Math.min(0.05, (now - lastTime) / 1000) : 0.016
+      lastTime = now
+
+      // 更新踩叶压痕回弹
+      dentDepth *= Math.exp(-5.5 * dt)
+
+      // 更新扬起的物理银杏叶
+      for (let i = leaves.length - 1; i >= 0; i--) {
+        const p = leaves[i]
+        p.life += dt
+        if (p.life >= p.maxLife) {
+          leaves.splice(i, 1)
+          continue
+        }
+        p.vy += 128 * dt // 柔和重力
+        p.vx *= Math.exp(-1.5 * dt) // 空气阻力
+        p.x += (p.vx + Math.sin(p.life * 6.5 + p.rot) * 16) * dt
+        p.y += p.vy * dt
+        p.rot += p.vrot * dt
+        p.flip += p.vflip * dt
+        const floorY = ch - driftHeight(p.x, cw, 1) + 2
+        if (p.y > floorY && p.vy > 0) {
+          p.y = floorY
+          p.vy *= -0.18
+          p.vx *= 0.45
+          p.vrot *= 0.35
+        }
+      }
+
+      // 更新暖金光尘
+      for (let i = motes.length - 1; i >= 0; i--) {
+        const m = motes[i]
+        m.life += dt
+        if (m.life >= m.maxLife) {
+          motes.splice(i, 1)
+          continue
+        }
+        m.vy += 26 * dt
+        m.vx *= Math.exp(-1.8 * dt)
+        m.x += m.vx * dt
+        m.y += m.vy * dt
+      }
+
+      // 更新 Q 版云隙 8 帧连续漫步 / 交互 2 蹦跳奔赴（步幅锁定、柔和起停、贴坡微倾、无双跳僵硬感）
+      const { min, max } = bounds()
+      if (x > max) x = max
+      breathPhase += dt * 2.1
+      landingSquash *= Math.exp(-13 * dt)
+
+      let targetVx = 0
+      if (!particlesOn()) {
+        vx = 0
+        kumo.dataset.walking = 'false'
+        kumo.dataset.hopping = 'false'
+      } else if (dashing && targetX !== null) {
+        pendingDir = 0
+        const diff = targetX - x
+        if (Math.abs(diff) <= 4) {
+          x = targetX
+          vx = 0
+          dashing = false
+          targetX = null
+          landingSquash = 0.85
+          kumo.dataset.hopping = 'false'
+          kumo.dataset.walking = 'false'
+          pauseUntil = now + 1850
+          stirLeaves(x + walkerWidth() * 0.5, 7, 1.12, 0)
+        } else {
+          dir = diff > 0 ? 1 : -1
+          // 临近目标柔和收速，避免突然急刹
+          const desiredSpeed = Math.min(205, Math.max(72, Math.abs(diff) * 3.4))
+          targetVx = dir * desiredSpeed
+          kumo.dataset.walking = 'true'
+          kumo.dataset.hopping = 'true'
+        }
+      } else if (hovered || now < pauseUntil) {
+        targetVx = 0
+        kumo.dataset.walking = 'false'
+        kumo.dataset.hopping = 'false'
+        // 停顿末尾自然先转身再迈步，避免撞墙反弹感
+        if (pendingDir !== 0 && !hovered && now >= pauseUntil - 360) {
+          dir = pendingDir
+          pendingDir = 0
+        }
+      } else {
+        targetVx = dir * 56
+        kumo.dataset.walking = 'true'
+        kumo.dataset.hopping = 'false'
+        if (x >= max && dir > 0) {
+          x = max
+          targetVx = 0
+          pendingDir = -1
+          pauseUntil = now + 1650
+        } else if (x <= min && dir < 0) {
+          x = min
+          targetVx = 0
+          pendingDir = 1
+          pauseUntil = now + 1650
+        }
+      }
+
+      // 柔和加减速惯性阻尼
+      const accel = targetVx === 0 ? 10.5 : dashing ? 13 : 6.8
+      vx += (targetVx - vx) * Math.min(1, accel * dt)
+      if (Math.abs(vx) < 1.0 && targetVx === 0) vx = 0
+      const step = vx * dt
+      x = Math.max(min, Math.min(max, x + step))
+
+      const speed = Math.abs(vx)
+      const moving = speed > 5 && particlesOn()
+      const footX = x + walkerWidth() * 0.5
+
+      // 跟随金秋叶堆局部坡度微倾，脚掌更贴地自然
+      const hL = driftHeight(footX - 10, cw, 1)
+      const hR = driftHeight(footX + 10, cw, 1)
+      const slopeDeg = Math.max(
+        -3.2,
+        Math.min(3.2, Math.atan2((hL - hR) * dir, 20) * (180 / Math.PI) * 0.42),
+      )
+
+      let liftPx = 0
+      let sx = 1
+      let sy = 1
+      let targetLean = slopeDeg
+      let currentFrame = 2
+
+      if (moving) {
+        // 8 帧完整双步周期严格绑定水平位移：慢步 46px/周期 (~10 FPS)，小跑 82px/周期 (~19 FPS)
+        const cyclePx = dashing ? 82 : 46
+        frameFloat = (frameFloat + (Math.abs(step) / cyclePx) * TOTAL_FRAMES) % TOTAL_FRAMES
+        currentFrame = Math.floor(frameFloat) % TOTAL_FRAMES
+
+        // 真正踩到落脚触地帧（第 0 帧右脚 / 第 4 帧左脚）时精准压叶并扬起金叶
+        if (currentFrame !== prevWalkFrame) {
+          if (currentFrame === 0 || currentFrame === 4) {
+            landingSquash = dashing ? 0.8 : 0.42
+            stirLeaves(footX - dir * 5, dashing ? 3 : 2, dashing ? 0.98 : 0.66, -dir)
+          } else if (dashing && (currentFrame === 3 || currentFrame === 7)) {
+            stirLeaves(footX - dir * 8, 1, 0.7, -dir)
+          }
+          prevWalkFrame = currentFrame
+        }
+
+        // 8 帧原画自带自然上下步态起伏，漫步仅叠极克制的落脚微缓震；小跑加轻盈腾跃弧线
+        const halfFrac = (frameFloat % 4) / 4
+        if (dashing) {
+          const hopArc = Math.sin(halfFrac * Math.PI)
+          liftPx = hopArc * 6.8
+          const stretch = (hopArc - 0.35) * 0.036
+          const sq = landingSquash * 0.048
+          sy = 1 + stretch - sq
+          sx = 1 - (stretch - sq) * 0.65
+        } else {
+          const sq = landingSquash * 0.022
+          sy = 1 - sq
+          sx = 1 + sq * 0.68
+        }
+        const speedRatio = Math.min(1, speed / 56)
+        targetLean = slopeDeg + (dashing ? 5.2 : 1.9 * speedRatio)
+      } else {
+        // 停下时丝滑收步到最近的立正过步帧（第 2 或 第 6 帧，双脚自然并拢），绝不僵在劈叉半步！
+        const targetStand = frameFloat < 4 ? 2 : 6
+        let delta = targetStand - frameFloat
+        if (delta < -4) delta += TOTAL_FRAMES
+        if (delta > 4) delta -= TOTAL_FRAMES
+        if (Math.abs(delta) > 0.12) {
+          const settle = Math.sign(delta) * Math.min(Math.abs(delta), dt * 14)
+          frameFloat = (frameFloat + settle + TOTAL_FRAMES) % TOTAL_FRAMES
+        } else {
+          frameFloat = targetStand
+        }
+        currentFrame = Math.floor(frameFloat) % TOTAL_FRAMES
+        prevWalkFrame = currentFrame
+
+        const b = Math.sin(breathPhase)
+        sy = 1 + b * 0.013 - landingSquash * 0.036
+        sx = 1 - b * 0.007 + landingSquash * 0.026
+        targetLean = slopeDeg + b * 0.45
+      }
+
+      // 庆祝回顶跳跃覆盖曲线（切换到轻盈抬升帧）
+      if (now < celebrateUntil) {
+        const p = 1 - (celebrateUntil - now) / 340
+        const jumpArc = Math.sin(Math.max(0, Math.min(1, p)) * Math.PI)
+        liftPx = Math.max(liftPx, jumpArc * 24)
+        sy = 1 + jumpArc * 0.075
+        sx = 1 - jumpArc * 0.048
+        currentFrame = 3
+      }
+
+      setSpriteFrame(currentFrame)
+      leanDeg += (targetLean - leanDeg) * Math.min(1, 12 * dt)
+      rig.style.transform = `translate3d(0, ${(-liftPx).toFixed(2)}px, 0) rotate(${leanDeg.toFixed(2)}deg) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`
+
+      // 阴影跟随跳跃高度与原画步态腾空帧（3 / 7）细腻缩放
+      const spriteBobLift = currentFrame === 3 || currentFrame === 7 ? 5 : currentFrame === 1 || currentFrame === 5 ? -1.5 : 0
+      const shadowScale = Math.max(0.62, Math.min(1.06, 1 - (liftPx + spriteBobLift) / 52))
+      shadow.style.transform = `translateX(-50%) scale(${shadowScale.toFixed(3)})`
+      shadow.style.opacity = String(Math.max(0.42, Math.min(0.95, shadowScale)).toFixed(2))
+
+      renderWalkerPos()
+      drawScene(now * 0.001)
+      raf = requestAnimationFrame(tick)
+    }
+
+    function startLoop() {
+      if (raf || !visible) return
+      lastTime = 0
+      raf = requestAnimationFrame(tick)
+    }
+
+    const ro = new ResizeObserver(resize)
+    ro.observe(stage)
+    setSpriteFrame(2)
+    resize()
+    renderWalkerPos()
+
+    const themeObs = new MutationObserver(() => drawScene(performance.now() * 0.001))
+    themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        visible = Boolean(entries[0]?.isIntersecting)
+        if (visible) {
+          startLoop()
+          if (!talkTimer) {
+            showBubble(strollLines[lineIdx++ % strollLines.length], 3600)
+            talkTimer = window.setInterval(() => {
+              if (!visible || hovered || dashing || !particlesOn()) return
+              showBubble(strollLines[lineIdx++ % strollLines.length], 3400)
+            }, 6800)
+          }
+        } else {
+          cancelAnimationFrame(raf)
+          raf = 0
+          clearInterval(talkTimer)
+          talkTimer = 0
+        }
+      },
+      { threshold: 0.05 },
+    )
+    io.observe(stage)
+
+    // 鼠标轻轻掠过落叶堆时，顺手扬起一缕柔金银杏叶与微尘
+    stage.addEventListener(
+      'pointermove',
+      (e) => {
+        if (e.pointerType !== 'mouse' || !particlesOn()) return
+        const now = performance.now()
+        if (now - lastBrushAt < 110) return
+        const rect = stage.getBoundingClientRect()
+        if (e.clientY < rect.bottom - 38) return
+        lastBrushAt = now
+        stirLeaves(e.clientX - rect.left, 1, 0.58, e.movementX >= 0 ? 0.6 : -0.6)
+      },
+      { passive: true, signal },
+    )
+
+    // 交互 2：点击落叶小径任意处，Q 版云隙转身蹦跳着跑过去，一路扬起金秋银杏叶！
+    stage.addEventListener(
+      'click',
+      (e) => {
+        if (e.target instanceof Element && e.target.closest('[data-chibi-btn]')) return
+        const rect = stage.getBoundingClientRect()
+        const localX = e.clientX - rect.left
+        const { min, max } = bounds()
+        const clicked = Math.max(min, Math.min(max, localX - walkerWidth() * 0.5))
+        targetX = clicked
+        dashing = true
+        pauseUntil = 0
+        dir = clicked >= x ? 1 : -1
+        renderWalkerPos()
+        stirLeaves(localX, 5, 1.0, 0)
+        stirLeaves(x + walkerWidth() * 0.5, 3, 0.85, -dir)
+        showBubble(dashLines[dashIdx++ % dashLines.length], 2600)
+        startLoop()
+      },
+      { signal },
+    )
+
     btn.addEventListener(
       'mouseenter',
       () => {
-        bubble.textContent = lines[idx++ % lines.length]
+        hovered = true
+        showBubble('点我带你回顶部晒太阳 ☀', 4200)
       },
       { signal },
     )
     btn.addEventListener(
-      'click',
+      'mouseleave',
       () => {
-        bubble.textContent = '走咯，回顶部晒太阳！'
-        btn.dataset.hop = 'true'
+        hovered = false
+        kumo.dataset.talking = 'false'
+      },
+      { signal },
+    )
+
+    // 直接点 Q 版云隙本人：欢快一跳扬起漫天小银杏，丝滑回顶部！
+    btn.addEventListener(
+      'click',
+      (e) => {
+        e.stopPropagation()
+        dashing = false
+        targetX = null
+        celebrateUntil = performance.now() + 340
+        stirLeaves(x + walkerWidth() * 0.5, 9, 1.25, 0)
+        showBubble('走咯，回顶部晒太阳！', 1400)
         window.setTimeout(() => {
-          delete btn.dataset.hop
           window.scrollTo({
             top: 0,
             behavior: document.documentElement.dataset.particles === 'off' ? 'instant' : 'smooth',
           })
-        }, 260)
+        }, 320)
       },
       { signal },
     )
+
+    signal.addEventListener('abort', () => {
+      io.disconnect()
+      ro.disconnect()
+      themeObs.disconnect()
+      cancelAnimationFrame(raf)
+      clearInterval(talkTimer)
+      clearTimeout(hideBubbleTimer)
+    })
   })
 </script>

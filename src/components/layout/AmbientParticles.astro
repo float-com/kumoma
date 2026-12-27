@@ -274,7 +274,7 @@ const veilStars = Array.from({ length: 8 }, (_, i) => ({
       display: none;
     }
   }
-  :global([data-particles='off']) .particles,
+  :global([data-particles='off']) .particles > :not(.leaf-defs),
   :global([data-particles='off']) .particles-veil {
     display: none;
   }

@@ -4,7 +4,7 @@ const revealSelector =
   '.bento > .panel:not(.hero), .gallery > .panel, .detail > .panel, .resume-section, .about-grid .panel, .timeline li'
 const tapSelector = '.btn, .topbar nav a, .more, .desk-tabs button, .mode-tabs button'
 const quietClickSelector =
-  '#arrival-veil, .cm-editor, input, textarea, select, [contenteditable], pre, code, dialog, [data-kumo-touch], .audio-capsule, .squirrel-wrap'
+  '#arrival-veil, .cm-editor, input, textarea, select, [contenteditable], pre, code, dialog, [data-kumo-touch], .audio-capsule, .ginkgo-stage'
 
 // 温润真诚、微带诗意的祝愿短词，不堆砌辞藻。
 const clickWords = [
