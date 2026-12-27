@@ -9,8 +9,26 @@ const icons = [Gamepad2, Boxes, CodeXml]
 <section class="panel hero">
   <div class="stage" aria-hidden="true">
     <img class="scenery" src={site.stage} alt="" fetchpriority="high" />
-    <img class="character" src={character} alt="" width="768" height="960" fetchpriority="high" />
+    <div class="character-rig" data-kumo-rig>
+      <img class="character" src={character} alt="" width="768" height="960" fetchpriority="high" />
+    </div>
+    <div class="kumo-foreground">
+      <svg class="fg-leaf" viewBox="0 0 32 32">
+        <use href="#ginkgo-fan" />
+      </svg>
+      <span class="fg-mote m1"></span>
+      <span class="fg-mote m2"></span>
+      <span class="fg-mote m3"></span>
+    </div>
   </div>
+  <button
+    type="button"
+    class="kumo-touch"
+    aria-label="轻触和云隙打招呼"
+    title="点一点云隙"
+    data-kumo-touch
+  ></button>
+  <span class="kumo-mood" aria-hidden="true" data-kumo-mood><i></i><span>沐浴晨光</span></span>
   <span class="jp" aria-hidden="true" lang="ja">{site.subtitle}</span>
   <div class="hero-copy">
     <CodeLabel code={`ACT.01 // ${site.brand} PROFILE`} />
@@ -46,3 +64,71 @@ const icons = [Gamepad2, Boxes, CodeXml]
   </div>
   <AvgDialogueBox client:idle />
 </section>
+<script>
+  import { onPage } from '../../lib/page'
+
+  const dayMoods = ['沐浴晨光', '泡好了焙茶', '银杏飘窗', '云隙微风']
+  const nightMoods = ['窗边小灯', '夜茶微暖', '听风看星', '静夜码字']
+
+  onPage((signal) => {
+    const touch = document.querySelector<HTMLButtonElement>('[data-kumo-touch]')
+    const rig = document.querySelector<HTMLElement>('[data-kumo-rig]')
+    const moodEl = document.querySelector<HTMLElement>('[data-kumo-mood] span')
+    if (!touch || !rig) return
+    let idx = 0
+    let reactTimer = 0
+    const syncMood = () => {
+      if (!moodEl) return
+      const pool = document.documentElement.dataset.theme === 'dark' ? nightMoods : dayMoods
+      moodEl.textContent = pool[idx % pool.length]
+    }
+    syncMood()
+    const observer = new MutationObserver(() => {
+      idx = 0
+      syncMood()
+    })
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    signal.addEventListener('abort', () => {
+      observer.disconnect()
+      clearTimeout(reactTimer)
+    })
+
+    touch.addEventListener(
+      'click',
+      (e) => {
+        idx++
+        syncMood()
+        delete rig.dataset.react
+        void rig.offsetWidth
+        rig.dataset.react = 'greet'
+        clearTimeout(reactTimer)
+        reactTimer = window.setTimeout(() => delete rig.dataset.react, 680)
+        // 轻触时在指尖绽开 3 颗极柔晨光星屑
+        if (document.documentElement.dataset.particles !== 'off') {
+          const rect = touch.getBoundingClientRect()
+          const cx = e.clientX || rect.left + rect.width * 0.5
+          const cy = e.clientY || rect.top + rect.height * 0.42
+          const offsets = [
+            [-26, -24],
+            [24, -18],
+            [4, -36],
+          ]
+          offsets.forEach(([dx, dy], i) => {
+            const spark = document.createElement('span')
+            spark.className = 'kumo-spark'
+            spark.style.left = `${cx}px`
+            spark.style.top = `${cy}px`
+            spark.style.setProperty('--sx', `${dx}px`)
+            spark.style.setProperty('--sy', `${dy}px`)
+            spark.style.animationDelay = `${i * 55}ms`
+            spark.addEventListener('animationend', () => spark.remove(), { once: true })
+            document.body.append(spark)
+            window.setTimeout(() => spark.remove(), 700)
+          })
+        }
+        document.dispatchEvent(new CustomEvent('kumoma:kumo-tap'))
+      },
+      { signal },
+    )
+  })
+</script>

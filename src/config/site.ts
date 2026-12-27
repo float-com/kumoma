@@ -38,8 +38,8 @@ export const site = {
     gameProgress: 62,
     anime: '葬送的芙莉莲',
     stars: 5,
-    bgm: '木漏れ日',
-    audio: '/audio/komorebi.wav',
+    bgm: '云隙晨光',
+    audio: '/audio/komorebi.m4a',
   },
   // 六条轴，前五条为核心技能，最后一条为自定义维度。数值范围 0–100。
   skills: [
@@ -73,10 +73,14 @@ export const character = site.character || '/images/placeholders/kumo.svg'
 export const navigation = [
   ['首页', '/'],
   ['作品集', '/works/'],
-  ['素材库', '/assets/'],
   ['技术博客', '/blog/'],
-  ['动态', '/notes/'],
-  ['纸笺', '/guestbook/'],
   ['关于', '/about/'],
   ['简历', '/resume/'],
 ]
+
+export const moreLinks = [
+  ['关于我 · 留言', '/about/#guestbook', '个人档案与暖茶留言笺'],
+  ['碎碎念动态', '/notes/', '日常开发与灵感微记录'],
+  ['素材画廊', '/assets/', '自制插画、像素与界面素材'],
+  ['云隙写作台', '/studio/', '在线 Markdown 创作与图床'],
+] as const

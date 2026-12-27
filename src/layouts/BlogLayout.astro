@@ -1,9 +1,20 @@
 ---
 import type { CollectionEntry } from 'astro:content'
 import type { MarkdownHeading } from 'astro'
-import { ArrowLeft, ArrowRight, Clock3, CalendarDays } from 'lucide-react'
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpRight,
+  CalendarDays,
+  Clock3,
+  Copy,
+  Maximize2,
+  Minimize2,
+  Sparkles,
+} from 'lucide-react'
 import BaseLayout from './BaseLayout.astro'
 import { postInfo } from '../lib/blog'
+import { site } from '../config/site'
 import TocSidebar from '../components/blog/TocSidebar.astro'
 import ReadingProgress from '../components/blog/ReadingProgress.astro'
 import Conversation from '../components/blog/Conversation'
@@ -11,21 +22,37 @@ import GiscusBox from '../components/blog/GiscusBox.astro'
 import CodeCopyEnhancer from '../components/blog/CodeCopyEnhancer.astro'
 import ImageLightbox from '../components/layout/ImageLightbox.astro'
 
+type PostSummary = ReturnType<typeof postInfo>
+
 interface Props {
   post: CollectionEntry<'blog'>
   headings: MarkdownHeading[]
-  previous?: ReturnType<typeof postInfo>
-  next?: ReturnType<typeof postInfo>
+  previous?: PostSummary
+  next?: PostSummary
+  relatedPosts?: PostSummary[]
 }
-const { post, headings, previous, next } = Astro.props
+const { post, headings, previous, next, relatedPosts = [] } = Astro.props
 const { title, summary, date, category, tags, words, minutes } = postInfo(post)
 const { originalUrl, migratedFrom, cover, updatedDate } = post.data
 ---
 
 <BaseLayout title={title} description={summary} image={cover}>
   <ReadingProgress />
-  <a href="/blog/" class="back"><ArrowLeft size={16} />返回技术博客</a>
-  <div class="article-grid">
+  <div class="article-topbar">
+    <a href="/blog/" class="back"><ArrowLeft size={16} />返回技术博客</a>
+    <button
+      type="button"
+      class="wide-toggle"
+      aria-pressed="false"
+      title="切换宽屏专注阅读"
+      data-wide-reading
+    >
+      <Maximize2 size={14} className="icon-expand" />
+      <Minimize2 size={14} className="icon-restore" />
+      <span>宽屏阅读</span>
+    </button>
+  </div>
+  <div class="article-grid" data-article-grid>
     <article class="article panel">
       <div class="tags">
         <span class="chip">{category}</span>{tags.map((t) => <span class="mono"># {t}</span>)}
@@ -53,6 +80,42 @@ const { originalUrl, migratedFrom, cover, updatedDate } = post.data
         <slot />
       </div>
       <slot name="projects" />
+      <aside class="article-license" aria-label="版权与分享">
+        <div>
+          <strong>{site.name} · {site.brand}</strong>
+          <p>
+            本文采用 <span class="mono">CC BY-NC-SA 4.0</span> 协议共享，欢迎注明出处与原文链接后转载。
+          </p>
+        </div>
+        <button type="button" class="btn outline" data-copy-post-link>
+          <Copy size={15} />复制文章链接
+        </button>
+      </aside>
+      {
+        relatedPosts.length > 0 && (
+          <section class="related-posts" aria-label="延伸阅读">
+            <h2>
+              <Sparkles size={17} />
+              延伸阅读
+            </h2>
+            <div class="related-grid">
+              {relatedPosts.map((item) => (
+                <a href={item.href} class="related-card">
+                  <span class="chip">{item.category}</span>
+                  <strong>{item.title}</strong>
+                  <footer>
+                    <time>{item.date}</time>
+                    <span>
+                      约 {item.minutes} 分钟
+                      <ArrowUpRight size={14} />
+                    </span>
+                  </footer>
+                </a>
+              ))}
+            </div>
+          </section>
+        )
+      }
       <nav class="post-neighbors" aria-label="文章翻页">
         <div>
           {
@@ -89,3 +152,33 @@ const { originalUrl, migratedFrom, cover, updatedDate } = post.data
   <CodeCopyEnhancer />
   <ImageLightbox />
 </BaseLayout>
+<script>
+  import { onPage } from '../lib/page'
+  import { copyText } from '../lib/feedback'
+
+  onPage((signal) => {
+    const grid = document.querySelector<HTMLElement>('[data-article-grid]')
+    const wideBtn = document.querySelector<HTMLButtonElement>('[data-wide-reading]')
+    if (grid && wideBtn) {
+      const label = wideBtn.querySelector('span')
+      wideBtn.addEventListener(
+        'click',
+        () => {
+          const next = grid.dataset.wide !== 'true'
+          grid.dataset.wide = next ? 'true' : 'false'
+          wideBtn.setAttribute('aria-pressed', String(next))
+          if (label) label.textContent = next ? '显示目录' : '宽屏阅读'
+        },
+        { signal },
+      )
+    }
+    const copyBtn = document.querySelector<HTMLButtonElement>('[data-copy-post-link]')
+    copyBtn?.addEventListener(
+      'click',
+      () => {
+        void copyText(location.href, '文章链接', copyBtn)
+      },
+      { signal },
+    )
+  })
+</script>

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Search } from 'lucide-react'
+import { Search, Shuffle } from 'lucide-react'
 import { useRemote } from '../../lib/remote'
 import { mergePosts, filterPosts } from '../../lib/articles'
 import type { PostSummary } from '../../lib/api'
@@ -23,16 +23,33 @@ export default function BlogFilter({ posts: staticPosts }: { posts: Post[] }) {
             </button>
           ))}
         </div>
-        <label className="search-box">
-          <Search size={18} />
-          <input
-            type="search"
-            aria-label="搜索文章"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="搜索文章…"
-          />
-        </label>
+        <div className="blog-tools-right">
+          {posts.length > 1 && (
+            <button
+              type="button"
+              className="btn outline random-post-btn"
+              title="随机挑一篇文章阅读"
+              onClick={() => {
+                const pool = results.length ? results : posts
+                const pick = pool[Math.floor(Math.random() * pool.length)]
+                if (pick) location.assign(pick.href)
+              }}
+            >
+              <Shuffle size={15} />
+              随手翻一篇
+            </button>
+          )}
+          <label className="search-box">
+            <Search size={18} />
+            <input
+              type="search"
+              aria-label="搜索文章"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="搜索文章…"
+            />
+          </label>
+        </div>
       </div>
       <div className="tag-filter" role="group" aria-label="文章标签">
         {tags.map((t) => (

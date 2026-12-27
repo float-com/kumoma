@@ -474,7 +474,7 @@ pre {
   z-index: -1;
   inset: 0;
   pointer-events: none;
-  background: color-mix(in srgb, var(--bg-surface) 90%, transparent);
+  background: color-mix(in srgb, var(--bg-surface) 94%, transparent);
   backdrop-filter: blur(16px);
 }
 .top-inner,
@@ -516,20 +516,40 @@ pre {
   padding-left: 12px;
   margin-left: 2px;
 }
-.top-inner nav {
-  white-space: nowrap;
-  height: 100%;
-  gap: clamp(16px, 1.8vw, 30px);
-}
-.top-inner nav a {
+.nav-stage {
   position: relative;
   display: flex;
   align-items: center;
+  justify-content: center;
+  height: 100%;
+  min-width: 0;
+  flex: 1;
+}
+.top-inner nav {
+  white-space: nowrap;
+  height: 100%;
+  gap: clamp(22px, 2.4vw, 38px);
+  transition:
+    opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.topbar[data-scrolled='true'] .top-inner nav {
+  opacity: 0;
+  transform: translateY(-6px);
+  pointer-events: none;
+}
+.top-inner nav > a,
+.top-inner nav .nav-trigger {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 5px;
   height: 100%;
   font-weight: 600;
   font-size: 15px;
 }
-.top-inner nav a::after {
+.top-inner nav > a::after,
+.top-inner nav .nav-trigger::after {
   content: '';
   position: absolute;
   bottom: -1px;
@@ -545,7 +565,8 @@ pre {
     transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
     opacity 0.2s;
 }
-.top-inner nav a:hover::after {
+.top-inner nav > a:hover::after,
+.top-inner nav .nav-group:hover .nav-trigger::after {
   transform: scaleX(0.64);
   opacity: 0.6;
 }
@@ -564,9 +585,194 @@ pre {
 .top-inner nav a[aria-current] {
   color: var(--tea);
 }
-.top-inner nav a[aria-current]::after {
+.top-inner nav > a[aria-current]::after,
+.top-inner nav .nav-trigger[aria-current]::after {
   transform: scaleX(1);
   opacity: 1;
+}
+/* 顶栏「关于」优雅下拉浮层 */
+.nav-group {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+.nav-caret {
+  opacity: 0.62;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.nav-group:hover .nav-caret,
+.nav-group:focus-within .nav-caret {
+  transform: rotate(180deg);
+}
+.nav-dropdown {
+  position: absolute;
+  top: calc(100% - 6px);
+  left: 50%;
+  transform: translate(-50%, 8px);
+  min-width: 248px;
+  padding: 8px;
+  border-radius: 12px;
+  border: 1px solid var(--border-line);
+  background: var(--bg-surface);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ivory) 82%, transparent),
+    0 18px 42px -12px color-mix(in srgb, var(--deep) 24%, transparent);
+  display: grid;
+  gap: 2px;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  z-index: 20;
+  transition:
+    opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0.2s;
+}
+[data-theme='dark'] .nav-dropdown {
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--accent-gold) 16%, transparent),
+    0 20px 48px -12px #000000b3;
+}
+.nav-group:hover .nav-dropdown,
+.nav-group:focus-within .nav-dropdown {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate(-50%, 0);
+}
+.nav-dropdown a {
+  display: grid;
+  gap: 2px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  height: auto;
+  white-space: normal;
+  transition: background 0.18s;
+}
+.nav-dropdown a:hover {
+  background: var(--tint);
+}
+.nav-dropdown strong {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.nav-dropdown a:hover strong {
+  color: var(--tea);
+}
+.nav-dropdown small {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--step);
+}
+/* 滚屏中间阅读标题胶囊（离开顶栏时展示，鼠标移入顶栏自动切回导航） */
+.nav-scroll-pill {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(440px, 100%);
+  padding: 7px 15px;
+  border-radius: 99px;
+  border: 1px solid color-mix(in srgb, var(--accent-gold) 36%, var(--border-line));
+  background: color-mix(in srgb, var(--tint) 75%, var(--bg-surface));
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+  transition:
+    opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.topbar[data-scrolled='true'] .nav-scroll-pill {
+  opacity: 1;
+  transform: translateY(0);
+}
+.pill-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-gold);
+  flex-shrink: 0;
+}
+.pill-title {
+  font: 700 13px/1.3 var(--serif);
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pill-pct {
+  color: var(--tea);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+/* 右侧常驻环形进度回顶按钮（滚过折线自动浮现，永不因悬停消失） */
+.scroll-ring-btn {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 0;
+  height: 34px;
+  overflow: hidden;
+  border-radius: 50%;
+  opacity: 0;
+  transform: scale(0.75);
+  pointer-events: none;
+  color: var(--tea);
+  transition:
+    width 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.22s,
+    transform 0.22s,
+    background 0.2s;
+}
+.topbar[data-past-fold='true'] .scroll-ring-btn {
+  width: 34px;
+  opacity: 1;
+  transform: scale(1);
+  pointer-events: auto;
+}
+.scroll-ring-btn:hover {
+  background: var(--tint);
+}
+.scroll-ring-btn svg:first-child {
+  width: 30px;
+  height: 30px;
+  transform: rotate(-90deg);
+}
+.scroll-ring-btn circle {
+  fill: none;
+  stroke-width: 2.2;
+}
+.scroll-ring-btn .ring-track {
+  stroke: color-mix(in srgb, var(--border-line) 85%, transparent);
+}
+.scroll-ring-btn .ring-fill {
+  stroke: var(--accent-amber);
+  stroke-linecap: round;
+  stroke-dasharray: 75.398;
+  stroke-dashoffset: 75.398;
+  transition: stroke-dashoffset 0.14s linear;
+}
+.ring-pct,
+.ring-arrow {
+  position: absolute;
+  transition: opacity 0.16s, transform 0.16s;
+}
+.ring-pct {
+  font: 700 9px/1 var(--mono);
+  color: var(--step);
+}
+.ring-arrow {
+  opacity: 0;
+  transform: translateY(3px);
+}
+.scroll-ring-btn:hover .ring-pct {
+  opacity: 0;
+}
+.scroll-ring-btn:hover .ring-arrow {
+  opacity: 1;
+  transform: translateY(0);
 }
 .top-tools {
   gap: 5px;
@@ -849,6 +1055,18 @@ html:has(dialog[open]) {
   .menu-open .nav-toggle svg:last-child {
     display: block;
   }
+  .nav-stage {
+    position: static;
+    flex: 0;
+  }
+  .nav-scroll-pill {
+    display: none;
+  }
+  .topbar[data-scrolled='true'] .top-inner nav {
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+  }
   .top-inner nav {
     display: none;
     position: absolute;
@@ -863,12 +1081,42 @@ html:has(dialog[open]) {
     border-block: 1px solid var(--border-line);
     background: var(--bg-surface);
     box-shadow: 0 12px 22px var(--shade);
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .menu-open nav {
     display: grid;
   }
-  .top-inner nav a {
+  .nav-group {
+    display: contents;
+  }
+  .nav-caret {
+    display: none;
+  }
+  .nav-dropdown {
+    position: static;
+    transform: none !important;
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    min-width: 0;
+    margin-top: 6px;
+    padding: 10px 0 0;
+    border: 0;
+    border-top: 1px dashed var(--border-line);
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none !important;
+  }
+  .nav-dropdown a {
+    padding: 8px 10px;
+    background: var(--bg-canvas);
+    border: 1px solid var(--border-line);
+  }
+  .top-inner nav > a,
+  .top-inner nav .nav-trigger {
     font-size: 14px;
     min-height: 44px;
     justify-content: center;
@@ -877,7 +1125,8 @@ html:has(dialog[open]) {
   .top-inner nav a[aria-current] {
     background: var(--tint);
   }
-  .top-inner nav a::after {
+  .top-inner nav > a::after,
+  .top-inner nav .nav-trigger::after {
     bottom: 4px;
     left: 32%;
     right: 32%;

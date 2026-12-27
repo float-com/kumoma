@@ -10,22 +10,37 @@ import BlogLayout from '../../layouts/BlogLayout.astro'
 export async function getStaticPaths() {
   const articles = await posts()
   const infos = articles.map(postInfo)
-  return articles.map((post, i) => ({
-    params: { slug: post.id },
-    props: {
-      post,
-      previous: infos[i + 1],
-      next: infos[i - 1],
-      series: seriesFor(articles, post.data.series).map(postInfo),
-    },
-  }))
+  return articles.map((post, i) => {
+    const current = infos[i]
+    const relatedPosts = infos
+      .filter((other) => other.slug !== current.slug)
+      .map((other) => ({
+        other,
+        score:
+          (other.category === current.category ? 3 : 0) +
+          other.tags.filter((t) => current.tags.includes(t)).length * 2,
+      }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 3)
+      .map((x) => x.other)
+    return {
+      params: { slug: post.id },
+      props: {
+        post,
+        previous: infos[i + 1],
+        next: infos[i - 1],
+        series: seriesFor(articles, post.data.series).map(postInfo),
+        relatedPosts,
+      },
+    }
+  })
 }
-const { post, previous, next, series } = Astro.props
+const { post, previous, next, series, relatedPosts } = Astro.props
 const { Content, headings } = await render(post)
 const related = projects.filter((p) => post.data.relatedProjects?.includes(p.slug))
 ---
 
-<BlogLayout post={post} headings={headings} previous={previous} next={next}>
+<BlogLayout post={post} headings={headings} previous={previous} next={next} relatedPosts={relatedPosts}>
   <Fragment slot="series">
     {
       post.data.series && (

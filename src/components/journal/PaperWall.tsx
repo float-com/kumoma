@@ -84,7 +84,7 @@ function PaperCard({ paper, remove }: { paper: WallPaper; remove?: () => void })
   )
 }
 
-export default function PaperWall() {
+export default function PaperWall({ embedded = false }: { embedded?: boolean }) {
   const [style, setStyle] = useState<GuestPaper['paper_style']>('amber')
   const [sending, setSending] = useState(false)
   const [local, setLocal] = useState(false)
@@ -195,48 +195,55 @@ export default function PaperWall() {
     })
   }
   return (
-    <>
+    <div className={embedded ? 'paper-embedded' : undefined}>
       <div className="section-head wall-head">
         <h2 id="wall-title">
           <Bell size={20} />
-          风铃纸笺
+          {embedded ? '暖茶留言笺' : '风铃纸笺'}
         </h2>
         <span className="mono">
-          公开 {visible.length} · 本机 {mine.length}
+          公开 {visible.length}
+          {mine.length > 0 ? ` · 本机 ${mine.length}` : ''}
         </span>
       </div>
-      <ul ref={wall} tabIndex={-1} aria-labelledby="wall-title" className="paper-wall">
-        {visible.map((p) => (
-          <PaperCard key={p.id} paper={p} />
-        ))}
-        {mine.map((p) => (
-          <PaperCard
-            key={p.id}
-            paper={p}
-            remove={() => {
-              if (save((entries) => entries.filter((entry) => entry.id !== p.id)))
-                notify('已取下这张本地纸笺', 'note')
-            }}
-          />
-        ))}
-        {!visible.length && samples.map((p) => <PaperCard key={p.id} paper={p} />)}
-      </ul>
-      <section className="panel paper-desk" id="post">
+      {visible.length > 0 || mine.length > 0 || !embedded ? (
+        <ul ref={wall} tabIndex={-1} aria-labelledby="wall-title" className="paper-wall">
+          {visible.map((p) => (
+            <PaperCard key={p.id} paper={p} />
+          ))}
+          {mine.map((p) => (
+            <PaperCard
+              key={p.id}
+              paper={p}
+              remove={() => {
+                if (save((entries) => entries.filter((entry) => entry.id !== p.id)))
+                  notify('已取下这张本地纸笺', 'note')
+              }}
+            />
+          ))}
+          {!embedded && !visible.length && samples.map((p) => <PaperCard key={p.id} paper={p} />)}
+        </ul>
+      ) : (
+        <div className="paper-empty">
+          风正轻，茶还温。欢迎在下方写下第一句问候，或留下你的站点地址交换友链。
+        </div>
+      )}
+      <section className={embedded ? 'paper-desk embedded-desk' : 'panel paper-desk'} id="post">
         <div>
           <div className="code-label">
             <b>POST.02</b>
             <span>//</span>
             {loading ? 'SYNC' : local ? 'LOCAL ONLY' : 'GUESTBOOK'}
           </div>
-          <h2>留一张纸笺</h2>
+          <h2>{embedded ? '留下一句话' : '留一张纸笺'}</h2>
           <strong className="note-mood">
             {local ? <LockKeyhole size={15} /> : <Globe size={15} />}
-            {loading ? '正在连接驿站…' : local ? '本地预览模式' : '公开留言 · 无需登录'}
+            {loading ? '正在连接驿站…' : local ? '离线本地模式' : '公开留言 · 无需登录'}
           </strong>
           <p>
             {local
-              ? '仅保存在当前浏览器，恢复连接后也不会自动上传。'
-              : '写下你想分享的一句话。投递后所有访客都能看到，请勿填写私人信息。'}
+              ? '当前未连接后端，留言暂存在本机浏览器中。'
+              : '写下问候、交流想法或申请友链。投递后实时展示，请勿填写私人信息。'}
           </p>
           {offline && (
             <p className="sync-info">
@@ -246,7 +253,7 @@ export default function PaperWall() {
               </button>
             </p>
           )}
-          {data && (
+          {!embedded && data && (
             <button
               type="button"
               disabled={sending}
@@ -324,6 +331,6 @@ export default function PaperWall() {
           )}
         </form>
       </section>
-    </>
+    </div>
   )
 }

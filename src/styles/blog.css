@@ -62,6 +62,58 @@
 .blog-tools .search-box {
   padding: 7px 12px;
 }
+.blog-tools-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.random-post-btn {
+  min-height: 39px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+.article-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.article-topbar .back {
+  margin: 0;
+}
+.wide-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border-line);
+  background: var(--bg-surface);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--step);
+}
+.wide-toggle:hover,
+.wide-toggle[aria-pressed='true'] {
+  border-color: var(--accent-amber);
+  color: var(--tea);
+  background: var(--tint);
+}
+.wide-toggle .icon-restore,
+.wide-toggle[aria-pressed='true'] .icon-expand {
+  display: none;
+}
+.wide-toggle[aria-pressed='true'] .icon-restore {
+  display: block;
+}
+.article-grid[data-wide='true'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.article-grid[data-wide='true'] .toc {
+  display: none;
+}
 .tag-filter {
   display: flex;
   flex-wrap: wrap;
@@ -188,14 +240,145 @@
   padding: 10px 18px;
 }
 .code-tools span {
-  font: 600 13px var(--mono);
+  font: 600 12px var(--mono);
   text-transform: uppercase;
   color: var(--step);
+}
+.code-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
 }
 .code-tools button {
   font-size: 13px;
   line-height: 1.6;
   color: var(--tea);
+}
+.code-tools .code-toggle {
+  color: var(--step);
+}
+.code-tools .code-toggle:hover {
+  color: var(--tea);
+}
+.prose pre[data-collapsible='true'] {
+  position: relative;
+  border-radius: 0;
+}
+.prose pre[data-collapsed='true'] {
+  max-height: 360px;
+  overflow: hidden;
+  mask-image: linear-gradient(180deg, black 72%, transparent 100%);
+}
+.code-expand-bar {
+  display: block;
+  width: 100%;
+  padding: 9px 14px;
+  margin-bottom: 1.2em;
+  border-radius: 0 0 7px 7px;
+  border-top: 1px dashed var(--rule);
+  background: var(--bg-subtle);
+  color: var(--tea);
+  font: 600 12px/1.4 var(--mono);
+  text-align: center;
+  transition: background 0.18s;
+}
+.code-expand-bar:hover {
+  background: var(--tint);
+}
+/* 文末版权声明卡 + 延伸阅读推荐 */
+.article-license {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+  margin: 34px 0 26px;
+  padding: 18px 22px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--accent-gold) 36%, var(--border-line));
+  background: linear-gradient(112deg, var(--tint), var(--bg-surface) 72%);
+}
+.article-license strong {
+  display: block;
+  font: 700 14px/1.4 var(--serif);
+  margin-bottom: 4px;
+}
+.article-license p {
+  font-size: 13px;
+  color: var(--step);
+  margin: 0;
+}
+.article-license .btn {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+.related-posts {
+  margin: 0 0 28px;
+}
+.related-posts h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 800 18px/1.4 var(--serif);
+  margin: 0 0 14px;
+}
+.related-posts h2 svg {
+  color: var(--tea);
+}
+.related-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.related-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 15px 16px;
+  border-radius: 9px;
+  border: 1px solid var(--border-line);
+  background: var(--bg-canvas);
+  transition:
+    border-color 0.2s,
+    transform 0.2s,
+    background 0.2s;
+}
+.related-card:hover {
+  border-color: var(--accent-amber);
+  background: var(--tint);
+  transform: translateY(-2px);
+}
+.related-card .chip {
+  align-self: flex-start;
+  font-size: 11px;
+  padding: 3px 8px;
+}
+.related-card strong {
+  font-size: 14px;
+  line-height: 1.5;
+}
+.related-card footer {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 500 11px var(--mono);
+  color: var(--step);
+}
+.related-card footer span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--tea);
+}
+@media (max-width: 940px) {
+  .wide-toggle {
+    display: none;
+  }
+  .related-grid {
+    grid-template-columns: 1fr;
+  }
 }
 .toc {
   position: sticky;

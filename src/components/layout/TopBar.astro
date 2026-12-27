@@ -1,15 +1,17 @@
 ---
-import { Menu, X } from 'lucide-react'
-import { navigation, site } from '../../config/site'
+import { ArrowUp, ChevronDown, Menu, X } from 'lucide-react'
+import { moreLinks, navigation, site } from '../../config/site'
 import { assets } from '../../config/assets'
 import { posts, postInfo } from '../../lib/blog'
 import SearchModal from './SearchModal'
 import Preferences from './Preferences'
 import NodeStatus from './NodeStatus.astro'
+
 const pageKeywords: Record<string, string> = {
   '/': [site.name, site.brand, site.subtitle, '/'].join(' '),
   '/notes/': '碎碎念 微动态 时间轴',
-  '/guestbook/': '云隙纸笺 留言墙 留言板',
+  '/assets/': '素材库 画廊 像素 插画',
+  '/about/': '关于我 友链 留言 纸笺 留言板',
   '/resume/': '简历 resume PDF 求职 履历',
 }
 const entries = [
@@ -26,6 +28,9 @@ const entries = [
     href,
     keywords: pageKeywords[href] ?? href,
   })),
+  { title: '碎碎念动态', type: '页面', href: '/notes/', keywords: pageKeywords['/notes/'] },
+  { title: '素材画廊', type: '页面', href: '/assets/', keywords: pageKeywords['/assets/'] },
+  { title: '暖茶留言笺', type: '页面', href: '/about/#guestbook', keywords: '纸笺 留言墙 留言板 guestbook' },
   {
     title: '云隙写作台',
     type: '后台',
@@ -34,27 +39,66 @@ const entries = [
   },
 ]
 const current = Astro.url.pathname.split('/')[1]
+const aboutActive = ['about', 'notes', 'assets', 'guestbook'].includes(current)
 ---
 
-<header class="topbar">
+<header class="topbar" data-scrolled="false" data-past-fold="false">
   <div class="wrap top-inner">
     <a class="brand" href="/" title={site.name + '首页'}>
       <img src="/images/placeholders/seal.svg" alt="" width="37" height="37" />
       <strong>{site.brand}</strong><span lang="ja">{site.subtitle}</span>
     </a>
-    <nav id="main-navigation" aria-label="主导航">
-      {
-        navigation.map(([label, url]) => (
-          <a aria-current={url.split('/')[1] === current ? 'page' : undefined} href={url}>
-            {label}
-          </a>
-        ))
-      }
-    </nav>
+    <div class="nav-stage">
+      <nav id="main-navigation" aria-label="主导航">
+        {
+          navigation.map(([label, url]) =>
+            url === '/about/' ? (
+              <div class="nav-group">
+                <a class="nav-trigger" aria-current={aboutActive ? 'page' : undefined} href={url}>
+                  {label}
+                  <ChevronDown size={13} className="nav-caret" aria-hidden="true" />
+                </a>
+                <div class="nav-dropdown" role="region" aria-label="更多入口">
+                  {moreLinks.map(([subLabel, subHref, subDesc]) => (
+                    <a href={subHref}>
+                      <strong>{subLabel}</strong>
+                      <small>{subDesc}</small>
+                    </a>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <a aria-current={url.split('/')[1] === current ? 'page' : undefined} href={url}>
+                {label}
+              </a>
+            ),
+          )
+        }
+      </nav>
+      <div class="nav-scroll-pill" aria-hidden="true">
+        <span class="pill-dot"></span>
+        <span class="pill-title" data-scroll-title>{site.name}</span>
+        <span class="pill-pct mono" data-scroll-text>0%</span>
+      </div>
+    </div>
     <div class="top-tools">
       <NodeStatus />
       <SearchModal client:idle entries={entries} transition:persist="search" />
       <Preferences client:load transition:persist="preferences" />
+      <button
+        type="button"
+        class="scroll-ring-btn"
+        aria-label="回到顶部"
+        title="回到顶部"
+        data-scroll-top
+      >
+        <svg viewBox="0 0 30 30" aria-hidden="true">
+          <circle class="ring-track" cx="15" cy="15" r="12"></circle>
+          <circle class="ring-fill" cx="15" cy="15" r="12" data-scroll-ring></circle>
+        </svg>
+        <span class="ring-pct" data-scroll-pct>0</span>
+        <ArrowUp size={13} className="ring-arrow" aria-hidden="true" />
+      </button>
       <button
         class="icon-button nav-toggle"
         type="button"
@@ -73,16 +117,74 @@ const current = Astro.url.pathname.split('/')[1]
     const toggle = document.querySelector<HTMLButtonElement>('.nav-toggle')!
     const header = document.querySelector<HTMLElement>('.topbar')!
     const nav = document.getElementById('main-navigation')!
+    const scrollBtn = header.querySelector<HTMLButtonElement>('[data-scroll-top]')
+    const titleEl = header.querySelector<HTMLElement>('[data-scroll-title]')
+    const pctTextEl = header.querySelector<HTMLElement>('[data-scroll-text]')
+    const ringEl = header.querySelector<SVGCircleElement>('[data-scroll-ring]')
+    const pctEl = header.querySelector<HTMLElement>('[data-scroll-pct]')
+    const main = document.querySelector<HTMLElement>('#main')
+    const h1Text = main?.querySelector('h1')?.textContent?.trim()
+    const viewTitle = main?.dataset.viewTitle?.trim()
+    const displayTitle =
+      location.pathname === '/' ? '云隙 · KUMOMA' : viewTitle || h1Text || document.title.split('·')[0].trim()
+    if (titleEl) titleEl.textContent = displayTitle
+
     const setOpen = (open: boolean) => {
       header.classList.toggle('menu-open', open)
       toggle.setAttribute('aria-expanded', String(open))
       toggle.setAttribute('aria-label', open ? '收起导航' : '展开导航')
     }
+
+    const circumference = 2 * Math.PI * 12
+    let hovering = false
+    function updateScroll() {
+      const max = document.documentElement.scrollHeight - window.innerHeight
+      const pct = max > 40 ? Math.max(0, Math.min(100, Math.round((window.scrollY / max) * 100))) : 0
+      const pastFold =
+        window.scrollY > 240 && max > 320 && document.documentElement.dataset.studioFocus !== 'true'
+      const showTitlePill = pastFold && !hovering && !header.classList.contains('menu-open')
+      header.dataset.pastFold = pastFold ? 'true' : 'false'
+      header.dataset.scrolled = showTitlePill ? 'true' : 'false'
+      if (ringEl) ringEl.style.strokeDashoffset = String(circumference * (1 - pct / 100))
+      if (pctEl) pctEl.textContent = String(pct)
+      if (pctTextEl) pctTextEl.textContent = `${pct}%`
+    }
+    updateScroll()
+    window.addEventListener('scroll', updateScroll, { passive: true, signal })
+    window.addEventListener('resize', updateScroll, { passive: true, signal })
+    header.addEventListener(
+      'mouseenter',
+      () => {
+        hovering = true
+        updateScroll()
+      },
+      { signal },
+    )
+    header.addEventListener(
+      'mouseleave',
+      () => {
+        hovering = false
+        updateScroll()
+      },
+      { signal },
+    )
+    scrollBtn?.addEventListener(
+      'click',
+      () => {
+        window.scrollTo({
+          top: 0,
+          behavior: document.documentElement.dataset.particles === 'off' ? 'instant' : 'smooth',
+        })
+      },
+      { signal },
+    )
+
     toggle.addEventListener(
       'click',
       () => {
         const open = !header.classList.contains('menu-open')
         setOpen(open)
+        updateScroll()
         if (open) nav.querySelector('a')?.focus({ preventScroll: true })
       },
       { signal },
@@ -93,6 +195,7 @@ const current = Astro.url.pathname.split('/')[1]
         if (!header.classList.contains('menu-open')) return
         if (e.key === 'Escape') {
           setOpen(false)
+          updateScroll()
           toggle.focus()
         } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') setOpen(false)
       },

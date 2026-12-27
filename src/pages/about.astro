@@ -1,5 +1,5 @@
 ---
-import { ArrowUpRight, FileUser } from 'lucide-react'
+import { ArrowUpRight, FileUser, MessageSquareHeart } from 'lucide-react'
 import { site } from '../config/site'
 import BaseLayout from '../layouts/BaseLayout.astro'
 import { resume } from '../config/resume'
@@ -8,11 +8,37 @@ import BadgeCabinet from '../components/bento/BadgeCabinet.astro'
 import RpgRadarCard from '../components/bento/RpgRadarCard.astro'
 import PageTitle from '../components/layout/PageTitle.astro'
 import CodeLabel from '../components/layout/CodeLabel.astro'
+import WindChime from '../components/journal/WindChime.astro'
+import PaperWall from '../components/journal/PaperWall'
+import '../styles/journal.css'
+
+const stackRowA = [
+  ['Python', 'amber'],
+  ['FastAPI', 'sage'],
+  ['Java', 'amber'],
+  ['Spring Boot', 'sage'],
+  ['C++ / STL', 'gold'],
+  ['SQLite WAL', 'sage'],
+  ['Linux / Nginx', 'gold'],
+] as const
+
+const stackRowB = [
+  ['Astro 5', 'amber'],
+  ['React 19', 'gold'],
+  ['TypeScript', 'sage'],
+  ['Tailwind CSS', 'amber'],
+  ['Canvas 2D', 'gold'],
+  ['Godot', 'sage'],
+  ['Git / CI', 'amber'],
+] as const
 ---
 
 <BaseLayout title="关于">
   <PageTitle title="关于我" code="ID.01 // CREATOR" jp={site.subtitle}>
-    <a class="more" href="/resume/"><FileUser size={16} />在线简历</a>
+    <div class="actions">
+      <a class="more" href="#guestbook"><MessageSquareHeart size={16} />留句话</a>
+      <a class="more" href="/resume/"><FileUser size={16} />在线简历</a>
+    </div>
   </PageTitle>
   <div class="about-grid">
     <section class="panel bio">
@@ -42,6 +68,37 @@ import CodeLabel from '../components/layout/CodeLabel.astro'
       }
     </section>
     <RpgRadarCard />
+    <section class="panel col-span-full stack-ribbon">
+      <div class="section-head">
+        <div>
+          <CodeLabel code="SYS.03 // TECH STACK" />
+          <h2>日常兵器谱</h2>
+        </div>
+        <a class="more" href={site.links.repository}>浏览本站源代码<ArrowUpRight size={16} /></a>
+      </div>
+      <div class="marquee-shell" aria-label="常用技术栈">
+        <div class="marquee-track">
+          {
+            [...stackRowA, ...stackRowA].map(([name, tone], i) => (
+              <span class={`marquee-pill tone-${tone}`} aria-hidden={i >= stackRowA.length ? 'true' : undefined}>
+                <i></i>
+                {name}
+              </span>
+            ))
+          }
+        </div>
+        <div class="marquee-track reverse">
+          {
+            [...stackRowB, ...stackRowB].map(([name, tone], i) => (
+              <span class={`marquee-pill tone-${tone}`} aria-hidden={i >= stackRowB.length ? 'true' : undefined}>
+                <i></i>
+                {name}
+              </span>
+            ))
+          }
+        </div>
+      </div>
+    </section>
     <section class="panel col-span-full">
       <CodeLabel code="CV.02 // HONORS" />
       <div class="flex flex-wrap items-center gap-x-5 gap-y-2 mt-3 mb-5">
@@ -51,18 +108,12 @@ import CodeLabel from '../components/layout/CodeLabel.astro'
       <HonorBadges compact />
     </section>
     <BadgeCabinet />
-    <section class="panel">
-      <CodeLabel code="SYS.03 // BUILT WITH" />
-      <h2>{site.name}技术栈</h2>
-      <p>
-        Astro 负责静态页面和文章构建。交互部分使用 React 与 TypeScript，配合 Tailwind CSS、Lucide 和 Framer
-        Motion。
-      </p>
-      <a class="more" href={site.links.repository}>浏览源代码<ArrowUpRight size={16} /></a>
-    </section>
-    <section class="panel">
+    <section class="panel col-span-full">
       <CodeLabel code="LINK // FRIENDS" />
-      <h2>友链墙</h2>
+      <div class="section-head mt-3 mb-4">
+        <h2>友链与常去</h2>
+        <a class="more" href="#guestbook">交换友链<ArrowUpRight size={16} /></a>
+      </div>
       <div class="friends">
         {
           site.friends.map((f) => (
@@ -76,6 +127,17 @@ import CodeLabel from '../components/layout/CodeLabel.astro'
           ))
         }
       </div>
+    </section>
+    <section class="panel col-span-full about-guestbook" id="guestbook">
+      <div class="about-guestbook-head">
+        <WindChime />
+        <div>
+          <CodeLabel code="POST.01 // GUESTBOOK" />
+          <h2>暖茶驿站 · 留言笺</h2>
+          <p>趁茶还热，给路过的风捎句话，或留下你的站点地址交换友链。</p>
+        </div>
+      </div>
+      <PaperWall client:visible embedded />
     </section>
   </div>
 </BaseLayout>
