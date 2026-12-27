@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Copy, ImagePlus, Pin, PinOff, RefreshCw, Trash2 } from 'lucide-react'
 import {
   api,
+  ApiError,
   errorText,
   plain,
   upload,
@@ -41,27 +42,37 @@ export default function Moderation({ token }: { token: string }) {
     } catch (e) {
       setError(errorText(e))
       notify(errorText(e), 'warning')
+      if (e instanceof ApiError && e.status === 409) await refresh()
     } finally {
       setBusy(false)
     }
   }
-  function remove(kind: 'guestbook' | 'comments' | 'media', id: number) {
+  function remove(kind: 'guestbook' | 'comments' | 'media', row: GuestPaper | Reply | Media) {
     const warning =
       kind === 'media'
         ? '删除这张图片后，引用它的文章和动态将无法加载图片。确认删除？'
         : '确定永久删除这条留言？'
     if (!confirm(warning)) return
     const refresh = { guestbook: papers.reload, comments: comments.reload, media: photos.reload }
+    const identity = new URLSearchParams(
+      kind === 'media' && 'url' in row ? { expected_url: row.url } : { expected_created_at: row.created_at },
+    )
     void perform(
-      () => api('/api/studio/' + kind + '/' + id, { token, method: 'DELETE' }),
+      () =>
+        api('/api/studio/' + kind + '/' + row.id + '?' + identity, {
+          token,
+          method: 'DELETE',
+          timeout: 15000,
+        }),
       '已删除',
       refresh[kind],
     )
   }
   function pin(p: GuestPaper) {
+    const identity = new URLSearchParams({ expected_created_at: p.created_at })
     void perform(
       () =>
-        api('/api/studio/guestbook/' + p.id + '/pin', {
+        api('/api/studio/guestbook/' + p.id + '/pin?' + identity, {
           token,
           method: 'PATCH',
           body: { is_pinned: !p.is_pinned },
@@ -99,7 +110,7 @@ export default function Moderation({ token }: { token: string }) {
                 {p.is_pinned ? <PinOff size={14} /> : <Pin size={14} />}
                 {p.is_pinned ? '取消置顶' : '置顶'}
               </button>
-              <button disabled={busy} className="more" onClick={() => remove('guestbook', p.id)}>
+              <button disabled={busy} className="more" onClick={() => remove('guestbook', p)}>
                 <Trash2 size={14} />
                 删除
               </button>
@@ -120,7 +131,7 @@ export default function Moderation({ token }: { token: string }) {
                 <small>{new Date(c.created_at).toLocaleString('zh-CN')}</small>
                 <p>{plain(c.content)}</p>
               </div>
-              <button disabled={busy} className="more" onClick={() => remove('comments', c.id)}>
+              <button disabled={busy} className="more" onClick={() => remove('comments', c)}>
                 <Trash2 size={14} />
                 删除
               </button>
@@ -164,8 +175,8 @@ export default function Moderation({ token }: { token: string }) {
                   <img src={photo.url} alt={photo.filename} loading="lazy" />
                 </a>
                 <small>
-                  {photo.mime_type.split('/')[1].toUpperCase()} · {(photo.size_bytes / 1024).toFixed(1)} KB
-                  · {photo.created_at.slice(0, 10)}
+                  {photo.mime_type.split('/')[1].toUpperCase()} · {(photo.size_bytes / 1024).toFixed(1)} KB ·{' '}
+                  {photo.created_at.slice(0, 10)}
                 </small>
                 <code>{md}</code>
                 <div className="section-head">
@@ -182,7 +193,7 @@ export default function Moderation({ token }: { token: string }) {
                     <Copy size={14} />
                     复制 Markdown
                   </button>
-                  <button className="more" disabled={busy} onClick={() => remove('media', photo.id)}>
+                  <button className="more" disabled={busy} onClick={() => remove('media', photo)}>
                     <Trash2 size={14} />
                     删除
                   </button>

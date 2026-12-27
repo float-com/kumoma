@@ -2,6 +2,7 @@ from datetime import UTC, datetime, timedelta
 import hashlib
 import hmac
 import secrets
+from threading import BoundedSemaphore
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request
@@ -10,13 +11,23 @@ import jwt
 
 TTL = 8 * 3600
 bearer = HTTPBearer(auto_error=False)
+_derivations = BoundedSemaphore(2)
+
+
+class ScryptBusy(RuntimeError):
+    pass
 
 
 def _derive(password: str, salt: bytes) -> bytes:
-    return hashlib.scrypt(
-        password.encode(), salt=salt, n=2**15, r=8, p=1,
-        dklen=32, maxmem=64 * 1024 * 1024,
-    )
+    if not _derivations.acquire(timeout=0.25):
+        raise ScryptBusy
+    try:
+        return hashlib.scrypt(
+            password.encode(), salt=salt, n=2**15, r=8, p=1,
+            dklen=32, maxmem=64 * 1024 * 1024,
+        )
+    finally:
+        _derivations.release()
 
 
 def hash_password(password: str) -> str:

@@ -1,0 +1,93 @@
+export function discardDraft() {
+  document.dispatchEvent(new Event('kumoma:discard-draft'))
+}
+
+// Astro 5 若仅在 before-preparation 阻止默认行为，会退回整页导航。
+// 所以在可取消的入口（包括搜索结果的键盘点击）确认，实际换页后才放弃本机修订。
+export function guardStudio() {
+  const controller = new AbortController()
+  const { signal } = controller
+  const capture = { signal, capture: true }
+  let here = new URL(location.href)
+  let index = history.state?.index
+  let returning = false
+  let confirmed: string | null = null
+  const samePage = (url: URL) => url.pathname === here.pathname && url.search === here.search
+  const allow = (url: URL) => {
+    if (confirm('有更改尚未保存，确定离开写作台并放弃本次更改？')) {
+      confirmed = url.href
+      return true
+    }
+    document.dispatchEvent(new Event('kumoma:route-cancel'))
+    return false
+  }
+  window.addEventListener('beforeunload', (e) => e.preventDefault(), { signal })
+  window.addEventListener(
+    'click',
+    (e) => {
+      if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
+      const link = e.target instanceof Element && e.target.closest<HTMLAnchorElement>('a[href]')
+      if (
+        !link ||
+        link.hasAttribute('download') ||
+        link.hasAttribute('data-astro-reload') ||
+        (link.target && link.target !== '_self')
+      )
+        return
+      const target = new URL(link.href, here)
+      if (target.origin !== here.origin || (samePage(target) && target.hash)) return
+      if (!allow(target)) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+      }
+    },
+    capture,
+  )
+  window.addEventListener(
+    'hashchange',
+    () => {
+      const current = new URL(location.href)
+      if (samePage(current)) {
+        here = current
+        index = history.state?.index
+      }
+    },
+    { signal },
+  )
+  document.addEventListener(
+    'kumoma:before-traverse',
+    (e) => {
+      if (returning) {
+        returning = false
+        e.preventDefault()
+        return
+      }
+      const target = new URL(location.href)
+      const next = history.state?.index
+      if (samePage(target) || !Number.isInteger(next) || !Number.isInteger(index)) return
+      if (!allow(target)) {
+        e.preventDefault()
+        // popstate 发生时地址已经变化，回到原历史项，不添加伪历史。
+        const delta = index - next
+        if (delta) {
+          returning = true
+          history.go(delta)
+        }
+      }
+    },
+    { signal },
+  )
+  document.addEventListener(
+    'astro:before-preparation',
+    (e) => {
+      if (confirmed !== e.to.href) return
+      confirmed = null
+      const abandon = () => {
+        if (!signal.aborted && !e.signal.aborted) discardDraft()
+      }
+      document.addEventListener('astro:before-swap', abandon, { once: true, signal: e.signal })
+    },
+    { signal },
+  )
+  return () => controller.abort()
+}

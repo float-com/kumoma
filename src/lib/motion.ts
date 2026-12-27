@@ -162,17 +162,27 @@ function setupReveal() {
   }
 }
 
-function startBeam() {
-  if (!particlesOn()) return
+let beamSignal: AbortSignal | undefined
+function startBeam(event: DocumentEventMap['astro:before-preparation']) {
+  if (!particlesOn() || event.defaultPrevented || event.signal.aborted) return
   const beam = document.querySelector<HTMLElement>('.route-beam')
   if (!beam) return
   clearTimeout(beamTimer)
   delete beam.dataset.state
   void beam.offsetWidth
   beam.dataset.state = 'loading'
+  beamSignal = event.signal
+  event.signal.addEventListener(
+    'abort',
+    () => {
+      if (beamSignal === event.signal) finishBeam()
+    },
+    { once: true },
+  )
 }
 
 function finishBeam() {
+  beamSignal = undefined
   const beam = document.querySelector<HTMLElement>('.route-beam')
   if (!beam || !beam.dataset.state) return
   beam.dataset.state = 'done'
@@ -248,6 +258,7 @@ document.addEventListener('visibilitychange', syncVisibility)
 document.addEventListener('pointerdown', spawnGlint, { passive: true })
 document.addEventListener('pointerup', spawnClickWord, { passive: true })
 document.addEventListener('astro:before-preparation', startBeam)
+document.addEventListener('kumoma:route-cancel', finishBeam)
 document.addEventListener('astro:before-swap', () => {
   clear()
   revealObserver?.disconnect()

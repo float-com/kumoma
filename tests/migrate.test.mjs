@@ -1,21 +1,31 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, readdir, readFile, writeFile, rm } from 'node:fs/promises'
+import { link, mkdtemp, mkdir, readdir, readFile, realpath, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { validSlug } from '../src/lib/articles.ts'
 import { parse } from 'yaml'
 
 // 所有导入都在单独的临时目录运行，图床使用本地替身，绝不改动本人文章。
 async function fixture(t, source) {
-  const cwd = await mkdtemp(join(tmpdir(), 'kumoma-test-'))
-  t.after(() => rm(cwd, { recursive: true, force: true }))
+  const parent = await realpath(tmpdir())
+  const cwd = await mkdtemp(join(parent, 'kumoma-test-'))
+  t.after(async () => {
+    const path = await realpath(cwd)
+    assert.equal(dirname(path), parent)
+    await rm(path, { recursive: true, force: true })
+  })
   await mkdir(join(cwd, 'input'))
   await writeFile(join(cwd, 'input/Sample Post.md'), source)
   const mock = `globalThis.fetch = async (url, options) => {
     if (!url.startsWith('https://img-blog.csdnimg.cn/') || options.headers.Referer) throw Error(url)
     console.log('request', url)
     if (url.endsWith('/not-image')) return new Response('<html>', {headers:{'content-type':'text/html'}})
+    if (url.endsWith('/redirect')) return new Response(new ReadableStream({
+      cancel(){ console.log('redirect canceled') }
+    }), {status:302, headers:{location:'http://[invalid'}})
     if (url.endsWith('/bad')) return new Response('missing', {status: 404})
     console.log('download')
     return new Response(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAF/gL+KTs7XQAAAABJRU5ErkJggg==', 'base64'), {headers: {'content-type': 'image/png'}})
@@ -176,4 +186,133 @@ test('Markdown 图片查询串包含 HTML 实体时完整替换地址并保留�
   assert.equal(result.status, 0, result.stderr)
   assert.match(result.stdout, /request https:\/\/img-blog\.csdnimg\.cn\/cloud\.png\?size=2\r?\n/)
   assert.match(await read(), /!\[银杏\]\(\/images\/blog\/sample-post\/[0-9a-f]+\.png "树影"\)/)
+})
+
+test('首行 H1 含图片时以去标题后的原文重新定位，替换长短链接均不截断正文', async (t) => {
+  const title = '# 云隙![](' + imageHost + 'unused-' + 'a'.repeat(300) + ')'
+  const paragraphs = '第一段有 **加粗** 和标点。\n\n第二段。\n\n    保留缩进'
+  for (const name of ['a', 'b'.repeat(180), 'bad', '']) {
+    const url = imageHost + name
+    const body = paragraphs + (name ? '\n\n![正文](' + url + ' "插图")\n\n末段' : '')
+    const { run, read } = await fixture(t, title + '\n\n' + body)
+    const result = run()
+    assert.equal(result.status, name === 'bad' ? 1 : 0, result.stderr)
+    assert.doesNotMatch(result.stdout, /unused-/)
+    const file = createHash('sha256').update(url).digest('hex').slice(0, 16) + '.png'
+    const expected = name && name !== 'bad' ? body.replace(url, '/images/blog/sample-post/' + file) : body
+    assert.equal((await read()).split('\n---\n\n')[1], expected + '\n')
+  }
+})
+
+test('强制迁移遇图片下载失败时保留已有目标', async (t) => {
+  const { cwd, run, read } = await fixture(t, '# 标题\n\n旧稿')
+  assert.equal(run().status, 0)
+  const before = await read()
+  await writeFile(join(cwd, 'input/Sample Post.md'), '# 标题\n\n![失效](' + imageHost + 'bad)\n\n新稿')
+  assert.equal(run('--force').status, 1)
+  assert.equal(await read(), before)
+})
+
+test('迁移长文件名后缀稳定、前缀相同也不撞名，拒绝静态 read', async (t) => {
+  const { cwd, run } = await fixture(t, '普通正文')
+  const names = [
+    'a'.repeat(78) + '𠀀' + 't'.repeat(28) + '1',
+    'a'.repeat(78) + '𠀀' + 't'.repeat(28) + '2',
+    '★★★',
+  ]
+  for (const name of names) await writeFile(join(cwd, 'input', name + '.md'), '# 标题\n\n' + name)
+  const result = run()
+  assert.equal(result.status, 0, result.stderr)
+  const output = join(cwd, 'src/content/blog')
+  const files = await readdir(output)
+  assert.equal(files.length, 4)
+  for (const file of files) assert.ok(validSlug(file.slice(0, -3)), file)
+  assert.equal(files.filter((f) => f.includes('𠀀-')).length, 2)
+  assert.equal(run('--force').status, 0)
+  assert.deepEqual(await readdir(output), files)
+  await writeFile(join(cwd, 'input/Read.md'), '# 保留\n\n正文')
+  const reserved = run('input/Read.md', '--force')
+  assert.equal(reserved.status, 1)
+  assert.match(reserved.stderr, /Read.md.*\/blog\/read\//)
+  assert.deepEqual(await readdir(output), files)
+})
+
+test('同一文件、Windows 大小写别名与硬链接目标在 force 下仍保留输入字节', async (t) => {
+  const { cwd, run } = await fixture(t, '\uFEFF# 原件\r\n\r\n正文')
+  const source = join(cwd, 'input/Sample Post.md')
+  const dir = join(cwd, 'src/content/blog')
+  await mkdir(dir, { recursive: true })
+  await link(source, join(dir, 'sample-post.md'))
+  const original = await readFile(source)
+  const aliases = ['input/Sample Post.md', 'src/content/blog/sample-post.md']
+  if (process.platform === 'win32') aliases.push('src/content/blog/SAMPLE-POST.md')
+  for (const input of aliases) {
+    const result = run(input, '--force')
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /来源不能是目标文章本身/)
+    assert.deepEqual(await readFile(source), original)
+  }
+})
+
+test('拒绝错误 YAML 类型、更新时间与原文地址，已有目标保持逐字一致', async (t) => {
+  const { cwd, run, read } = await fixture(t, '原目标')
+  assert.equal(run().status, 0)
+  const before = await read()
+  for (const front of [
+    '[one, two]',
+    'true',
+    'updatedDate: never',
+    'updatedDate: 2026-02-30',
+    'originalUrl: broken',
+    'originalUrl: "https://host:"',
+    'originalUrl: 4',
+  ]) {
+    await writeFile(join(cwd, 'input/Sample Post.md'), '---\n' + front + '\n---\n正文')
+    const result = run('--force')
+    assert.equal(result.status, 1, front)
+    assert.match(result.stderr, /YAML|updatedDate|originalUrl/)
+    assert.equal(await read(), before)
+  }
+})
+
+test('嵌套图注只替换真正的图片目的地址，保留标题、转义和无关 HTML 属性', async (t) => {
+  const url = imageHost + 'a.png'
+  const local =
+    '/images/blog/sample-post/' + createHash('sha256').update(url).digest('hex').slice(0, 16) + '.png'
+  const lines = (target) =>
+    [
+      '![图注 [链接](' + url + ')](' + target + ' "标题")',
+      '![转义 \\] 文本](<' + target + '>)',
+      '<img data-src="' + url + '" src=' + target + ' alt="图注">',
+      "<img SRC = '" + target + '\' alt="示例">',
+      '![引用][ref]',
+      '[ref]: <' + target + '> "标题"',
+    ].join('\n\n')
+  const { run, read } = await fixture(t, '# 云隙\n\n' + lines(url))
+  const result = run()
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal((await read()).split('\n---\n\n')[1], lines(local) + '\n')
+})
+
+test('重定向 Location 无法解析时先释放响应流再报告失败', async (t) => {
+  const { run, read } = await fixture(t, '![图](' + imageHost + 'redirect)')
+  const result = run()
+  assert.equal(result.status, 1)
+  assert.match(result.stdout, /redirect canceled/)
+  assert.match(await read(), /draft: true/)
+})
+
+test('首行允许 Markdown 缩进，更新时间转换为后端可解析的 UTC 日期', async (t) => {
+  const { run, read } = await fixture(
+    t,
+    '---\ntitle: 云隙\nupdatedDate: 0\n---\n\n  # 云隙 ![](' +
+      imageHost +
+      'unused)\n\n    第一行代码\n\n末段',
+  )
+  const result = run()
+  assert.equal(result.status, 0, result.stderr)
+  assert.doesNotMatch(result.stdout, /unused/)
+  const [header, body] = (await read()).split('\n---\n\n')
+  assert.equal(body, '    第一行代码\n\n末段\n')
+  assert.equal(parse(header).updatedDate, '1970-01-01T00:00:00.000Z')
 })

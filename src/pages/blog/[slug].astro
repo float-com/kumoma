@@ -2,6 +2,7 @@
 import { render } from 'astro:content'
 import { ArrowUpRight } from 'lucide-react'
 import { posts, postInfo } from '../../lib/blog'
+import { staticSlug } from '../../lib/articles'
 import { seriesFor } from '../../lib/series'
 import { kinds, projects } from '../../config/projects'
 import SeriesLinks from '../../components/blog/SeriesLinks'
@@ -10,6 +11,7 @@ import BlogLayout from '../../layouts/BlogLayout.astro'
 export async function getStaticPaths() {
   const articles = await posts()
   const infos = articles.map(postInfo)
+  const seen = new Set<string>()
   return articles.map((post, i) => {
     const current = infos[i]
     const relatedPosts = infos
@@ -24,7 +26,7 @@ export async function getStaticPaths() {
       .slice(0, 3)
       .map((x) => x.other)
     return {
-      params: { slug: post.id },
+      params: { slug: staticSlug(post.id, post.filePath ?? 'blog/[slug]', seen) },
       props: {
         post,
         previous: infos[i + 1],

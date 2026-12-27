@@ -18,7 +18,8 @@ def safe_url(value: str | None) -> str | None:
     url = urlsplit(value)
     if value.startswith("/") and not value.startswith("//"):
         return value
-    if url.scheme in {"https", "http"} and url.hostname and not url.username:
+    if (url.scheme in {"https", "http"} and url.hostname and url.username is None
+            and url.password is None and not url.netloc.endswith(":") and url.port != 0):
         return value
     raise ValueError("仅接受站内绝对路径及 HTTP(S) 地址")
 
@@ -49,6 +50,13 @@ class Post(Form):
     original_url: str | None = Field(default=None, max_length=2048)
 
     _links = field_validator("cover", "original_url")(safe_url)
+
+    @field_validator("series_order", mode="before")
+    @classmethod
+    def check_series_order(cls, value):
+        if isinstance(value, bool) or (isinstance(value, str) and not re.fullmatch(r"[0-9]+", value.strip())):
+            raise ValueError("系列篇序应为 1 到 100000 的整数")
+        return value
 
     @field_validator("tags", "related_projects")
     @classmethod
@@ -112,6 +120,12 @@ class SiteNow(Form):
 _slug = TypeAdapter(Slug)
 
 
+PAGE_TITLES = {
+    "/": "云隙", "/blog/": "博客", "/works/": "作品", "/notes/": "碎碎念", "/assets/": "素材",
+    "/about/": "关于", "/resume/": "在线简历", "/rss/": "RSS 订阅", "/guestbook/": "云隙纸笺",
+}
+
+
 class PageView(Form):
     path: str = Field(min_length=1, max_length=1280)
     kind: Literal["blog", "work", "page"]
@@ -120,10 +134,7 @@ class PageView(Form):
     @model_validator(mode="after")
     def canonical_path(self):
         # 仅保留公开路由和在线文章标识，拒绝任意查询参数、外部链接与管理页。
-        if self.kind == "page" and self.path in {
-            "/", "/blog/", "/works/", "/notes/", "/assets/", "/about/",
-            "/resume/", "/rss/", "/guestbook/",
-        }:
+        if self.kind == "page" and self.path in PAGE_TITLES:
             return self
         if self.kind == "blog" and self.path.startswith("/blog/read/?slug="):
             slug = unquote(self.path.removeprefix("/blog/read/?slug="))

@@ -174,6 +174,18 @@ type Props = {
   importFile: () => void
   create: () => void
 }
+export function downloadMarkdown(draft: Article) {
+  const link = document.createElement('a')
+  const url = URL.createObjectURL(new Blob([draft.content_md], { type: 'text/markdown;charset=utf-8' }))
+  link.href = url
+  link.download = (draft.slug || slugifyTitle(draft.title)) + '.md'
+  document.body.append(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 30000)
+  notify('已导出 Markdown', 'note', link.download)
+}
+
 export default function EditorToolbar({
   draft,
   view,
@@ -211,17 +223,6 @@ export default function EditorToolbar({
       {show && <span>{label}</span>}
     </button>
   )
-  function download() {
-    const link = document.createElement('a')
-    const url = URL.createObjectURL(new Blob([draft.content_md], { type: 'text/markdown;charset=utf-8' }))
-    link.href = url
-    link.download = (draft.slug || slugifyTitle(draft.title)) + '.md'
-    document.body.append(link)
-    link.click()
-    link.remove()
-    window.setTimeout(() => URL.revokeObjectURL(url), 30000)
-    notify('已导出 Markdown', 'note', link.download)
-  }
   async function copy() {
     const node = fallback.current!
     node.textContent = draft.content_md
@@ -310,7 +311,7 @@ export default function EditorToolbar({
             <FilePlus2 size={16} />
             新建空白文章
           </button>
-          <button type="button" role="menuitem" onClick={download}>
+          <button type="button" role="menuitem" onClick={() => downloadMarkdown(draft)}>
             <Download size={16} />
             导出本地 .md
           </button>

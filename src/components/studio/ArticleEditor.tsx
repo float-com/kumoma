@@ -16,7 +16,8 @@ export default function ArticleEditor(props: EditorProps) {
   const { active, token } = props
   const model = useArticleDraft({
     ...props,
-    active: active && !!canvas && !publishing,
+    active: active && !!canvas,
+    settingsOpen: publishing,
     onImported: () => setCanvas('split'),
   })
   const {
@@ -58,8 +59,8 @@ export default function ArticleEditor(props: EditorProps) {
     return () => window.removeEventListener('keydown', shortcut, true)
   }, [writing, published, save])
   useEffect(() => {
-    if (conflict) setPublishing(false)
-  }, [conflict])
+    if (comparing || model.missing) setPublishing(false)
+  }, [comparing, model.missing])
 
   async function open(slug: string, preview = false) {
     if (!canvas) opener.current = document.activeElement as HTMLElement
@@ -71,10 +72,7 @@ export default function ArticleEditor(props: EditorProps) {
     requestAnimationFrame(() => opener.current?.focus({ preventScroll: true }))
   }
   function publish() {
-    if (conflict) {
-      setComparing(true)
-      return
-    }
+    setComparing(false)
     setMessage('')
     setPreviewStyle(undefined)
     setPublishing(true)
@@ -97,8 +95,9 @@ export default function ArticleEditor(props: EditorProps) {
           preset={publishing && previewStyle ? previewStyle : draft.style_preset}
         />
       )}
-      {writing && publishing && !conflict && (
+      {canvas && publishing && !comparing && !model.missing && (
         <PublishDialog
+          suspended={!writing}
           previewStyle={setPreviewStyle}
           model={model}
           token={token}
@@ -117,6 +116,9 @@ export default function ArticleEditor(props: EditorProps) {
           busy={!!busy}
           close={() => setComparing(false)}
           pull={model.pull}
+          settings={publish}
+          switchIntent={() => void save(conflict.intent === 'draft' ? 'published' : 'draft')}
+          archived={model.archived}
           overwrite={() => void save(conflict.intent, 'overwrite')}
         />
       )}

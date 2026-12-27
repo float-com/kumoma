@@ -76,7 +76,7 @@ const { originalUrl, migratedFrom, cover, updatedDate } = post.data
         )
       }
       <slot name="series" />
-      <div class="prose" data-zoom>
+      <div class="prose" data-zoom data-static-post={post.id}>
         <slot />
       </div>
       <slot name="projects" />

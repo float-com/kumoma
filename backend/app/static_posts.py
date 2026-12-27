@@ -3,11 +3,14 @@ from datetime import UTC, datetime
 import json
 from pathlib import Path
 
+from pydantic import TypeAdapter, ValidationError
 import yaml
 
 from .config import ROOT, Settings
 from .db import post_values
-from .models import Post
+from .models import Post, Slug
+
+_slug = TypeAdapter(Slug)
 
 
 def iso_date(value) -> str:
@@ -17,40 +20,74 @@ def iso_date(value) -> str:
     return moment.astimezone(UTC).isoformat(timespec="milliseconds")
 
 
+def static_slug(value, source: str, seen: set[str] | None = None) -> str:
+    try:
+        slug = _slug.validate_python(value)
+    except ValidationError:
+        raise ValueError(f"{source} 的静态文章 Slug 不合法") from None
+    if slug == "read":
+        raise ValueError(f"{source} 与保留的在线阅读器路由 /blog/read/ 冲突")
+    if seen is not None:
+        if slug in seen:
+            raise ValueError(f"{source} 的静态文章 Slug 重复：{slug}")
+        seen.add(slug)
+    return slug
+
+
 def documents(source: Path):
-    for file in sorted(source.rglob("*.md")):
+    # 先检查整棵目录中是否有非法来源。实际读取与 Astro 一样仅限第一层。
+    for path in source.rglob("*"):
+        if path.is_file() and path.suffix.lower() == ".md" and (path.parent != source or path.suffix != ".md"):
+            raise ValueError(f"静态博客仅支持单层 *.md 文件，请检查 {path.relative_to(source)}")
+    names, slugs = set(), set()
+    for file in sorted(source.glob("*.md")):
+        name = static_slug(file.stem.lower(), file.name, names)
         raw = file.read_text(encoding="utf-8-sig")
         if not raw.startswith("---\n") or "\n---\n" not in raw[4:]:
             raise ValueError(f"缺少 frontmatter: {file.name}")
         front, body = raw[4:].split("\n---\n", 1)
         meta = yaml.safe_load(front)
-        if meta.get("draft"):
-            continue
-        yield file.stem.lower(), meta, body
+        if not isinstance(meta, dict):
+            raise ValueError(f"{file.name} 的 YAML 文件头必须是对象")
+        slug = static_slug(meta.get("slug") if meta.get("slug") is not None else name, file.name, slugs)
+        if not meta.get("draft"):
+            yield slug, meta, body
 
 
 def registry(settings: Settings) -> list[dict] | None:
+    built = ROOT.parent / "dist/static-posts.json"
     if settings.manifest:
-        return json.loads(settings.manifest.read_text("utf-8"))
-    if settings.sources and settings.sources.is_dir():
-        return [
+        entries = json.loads(settings.manifest.read_text("utf-8"))
+    elif settings.sources and settings.sources.is_dir():
+        entries = [
             {
-                "slug": slug, "title": meta["title"], "date": iso_date(meta["pubDate"]),
+                "slug": slug, "title": meta["title"], "date": meta["pubDate"],
                 "summary": meta.get("summary", ""), "category": meta.get("category", ""),
-                "tags": meta.get("tags", []),
+                "tags": meta.get("tags") or [],
             }
             for slug, meta, _ in documents(settings.sources)
         ]
-    built = ROOT.parent / "dist/static-posts.json"
-    if settings.production and built.exists():
-        return json.loads(built.read_text("utf-8"))
-    return None
+    elif settings.production and built.exists():
+        entries = json.loads(built.read_text("utf-8"))
+    else:
+        return None
+    if not isinstance(entries, list):
+        raise ValueError("static-posts.json 必须是文章数组")
+    seen: set[str] = set()
+    for i, item in enumerate(entries):
+        source = f"static-posts.json[{i}]"
+        if not isinstance(item, dict) or not isinstance(item.get("title"), str) or not item["title"].strip():
+            raise ValueError(f"{source} 缺少文章标题")
+        static_slug(item.get("slug"), source, seen)
+        item["date"] = iso_date(item.get("date"))
+        item["tags"] = item.get("tags") or []
+    return entries
 
 
 def imported_post(slug: str, meta: dict, markdown: str) -> dict:
     post = Post(
         slug=slug, title=meta["title"], summary=meta["summary"], content_md=markdown,
-        category=meta["category"], tags=meta["tags"], cover=meta.get("cover"),
+        category=meta["category"], tags=meta.get("tags") or [], cover=meta.get("cover"),
         style_preset=meta.get("stylePreset", "paper"), series=meta.get("series"),
         series_order=meta.get("seriesOrder"), related_projects=meta.get("relatedProjects", []),
         status="published", migrated_from=meta.get("migratedFrom", "Markdown"),

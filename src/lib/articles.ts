@@ -8,8 +8,29 @@ export function validSlug(value: string) {
   return /^[a-z0-9\p{Script=Han}][a-z0-9\p{Script=Han}_-]{0,95}$/u.test(value)
 }
 
+// 预览时输入法可能交付尚未配对的代理项，不能把它交给 encodeURIComponent。
 export function readUrl(slug: string) {
-  return '/blog/read/?slug=' + encodeURIComponent(slug)
+  return '/blog/read/?slug=' + encodeURIComponent(slug.replace(/[\uD800-\uDFFF]/gu, '\uFFFD'))
+}
+
+export function validArticleUrl(value: string) {
+  if (!value || Array.from(value).length > 2048 || /[\s\\\x00-\x1f\x7f]/u.test(value)) return false
+  if (/^\/(?!\/)/.test(value)) return true
+  const authority = /^https?:\/\/([^/?#]+)/i.exec(value)?.[1]
+  if (!authority || authority.includes('@') || authority.endsWith(':') || !URL.canParse(value)) return false
+  const url = new URL(value)
+  return !!url.hostname && url.port !== '0' && !url.username && !url.password
+}
+
+export function staticSlug(value: unknown, source: string, seen?: Set<string>) {
+  if (typeof value !== 'string' || !validSlug(value))
+    throw Error(
+      source + ' 的静态文章 Slug 不合法，须为 1 至 96 个汉字、小写字母、数字、短横线或下划线，首字不能是符号',
+    )
+  if (value === 'read') throw Error(source + ' 与保留的在线阅读器路由 /blog/read/ 冲突')
+  if (seen?.has(value)) throw Error(source + ' 的静态文章 Slug 重复：' + value)
+  seen?.add(value)
+  return value
 }
 
 export function filterPosts(posts: Listing[], category: string, tag: string, query: string) {

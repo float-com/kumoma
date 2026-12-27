@@ -8,6 +8,7 @@
   </form>
 </dialog>
 <script>
+  import { bindBackdrop } from '../../lib/backdrop'
   import { onPage } from '../../lib/page'
   onPage((signal) => {
     const dialog = document.querySelector<HTMLDialogElement>('#photo-modal')
@@ -41,8 +42,6 @@
       },
       { signal },
     )
-    dialog.addEventListener('click', (e) => {
-      if (e.target === dialog) dialog.close()
-    })
+    bindBackdrop(dialog, () => dialog.close(), signal)
   })
 </script>

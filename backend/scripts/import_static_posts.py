@@ -18,15 +18,14 @@ def import_posts(settings: Settings, source: Path) -> tuple[int, int]:
     initialize(settings)
     count = 0
     with closing(connect(settings.db)) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
         for data in records:
-            row = conn.execute("SELECT content_md FROM posts WHERE slug=?", (data["slug"],)).fetchone()
-            if row is None:
+            # 只把尚未转在线的占位行升级为正文，在线稿即使同名也绝不回填。
+            if update_post(conn, data["slug"], data, placeholder_only=True) == 1:
+                count += 1
+            elif not conn.execute("SELECT 1 FROM posts WHERE slug=?", (data["slug"],)).fetchone():
                 insert_post(conn, data)
-            elif row["content_md"] is None:
-                update_post(conn, data["slug"], data)
-            else:
-                continue
-            count += 1
+                count += 1
     return count, len(records) - count
 
 

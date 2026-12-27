@@ -15,7 +15,7 @@ import MarkdownView from '../blog/MarkdownView'
 import { ThemeToggle } from '../layout/Preferences'
 import type { EditorHandle, CursorPosition, HistoryState } from './MarkdownEditor'
 import EditorSidebar, { type Drawer } from './EditorSidebar'
-import EditorToolbar from './EditorToolbar'
+import EditorToolbar, { downloadMarkdown } from './EditorToolbar'
 import { clockTime, type ArticleModel } from './useArticleDraft'
 
 const MarkdownEditor = lazy(() => import('./MarkdownEditor'))
@@ -56,6 +56,9 @@ export default function EditorWorkspace({
     published,
     archived,
     snapshot,
+    missing,
+    choices,
+    selectSnapshot,
     restore,
     discard,
     message,
@@ -250,14 +253,44 @@ export default function EditorWorkspace({
         {snapshot && (
           <div className="recovery-bar" role="status">
             <CloudAlert size={16} />
-            <span>
-              发现本地快照 · <time>{new Date(snapshot.savedAt).toLocaleString('zh-CN')}</time>
-            </span>
+            {choices.length > 1 ? (
+              <select
+                aria-label="选择要恢复的快照"
+                value={choices.indexOf(snapshot)}
+                onChange={(e) => selectSnapshot(choices[Number(e.target.value)])}
+              >
+                {choices.map((item, index) => (
+                  <option key={item.instanceId ?? index} value={index}>
+                    {item.draft.title || '未命名'} · {new Date(item.savedAt).toLocaleString('zh-CN')}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span title={snapshot.draft.title}>
+                发现本地快照 · {snapshot.draft.title}{' '}
+                <time>{new Date(snapshot.savedAt).toLocaleString('zh-CN')}</time>
+              </span>
+            )}
             <button type="button" disabled={pending} onClick={() => restore(snapshot)}>
               恢复本地快照
             </button>
             <button type="button" disabled={pending} onClick={discard}>
-              丢弃快照
+              {model.canDiscardSnapshot ? '丢弃快照' : '暂不恢复'}
+            </button>
+          </div>
+        )}
+        {missing && (
+          <div className="recovery-bar missing-post" role="alert">
+            <CloudAlert size={16} />
+            <span>远端文章已改名或删除</span>
+            <button type="button" disabled={pending} onClick={() => void save('draft', 'copy')}>
+              另存为新草稿
+            </button>
+            <button type="button" onClick={() => downloadMarkdown(draft)}>
+              导出 Markdown
+            </button>
+            <button type="button" disabled={pending} onClick={() => void model.reload()}>
+              刷新列表
             </button>
           </div>
         )}
@@ -324,12 +357,7 @@ export default function EditorWorkspace({
           >
             {titled && <h1>{draft.title}</h1>}
             {draft.cover && /^\/(?!\/)|^https?:\/\//.test(draft.cover) && (
-              <img
-                className="article-cover"
-                alt="封面预览"
-                src={draft.cover}
-                referrerPolicy="no-referrer"
-              />
+              <img className="article-cover" alt="封面预览" src={draft.cover} referrerPolicy="no-referrer" />
             )}
             {!titled && !text && !draft.cover && <p className="empty-preview">实时预览</p>}
             <MarkdownView text={text} preset={preset} />
@@ -374,10 +402,7 @@ export default function EditorWorkspace({
             <b>Markdown</b>
             <span>{count} 字</span>
             <span>{lines} 行</span>
-            <span
-              className="cursor-position"
-              aria-label={'当前行 ' + cursor.line + '，当前列 ' + cursor.col}
-            >
+            <span className="cursor-position" aria-label={'当前行 ' + cursor.line + '，当前列 ' + cursor.col}>
               <span>当前行 </span>
               {cursor.line}
               <span>，当前列 </span>
@@ -401,13 +426,13 @@ export default function EditorWorkspace({
             className="btn outline"
             type="button"
             title={archived ? '静态归档不能转为草稿' : '保存草稿'}
-            disabled={archived || pending}
+            disabled={archived || pending || missing}
             onClick={() => void save('draft')}
           >
             <Save size={16} />
             保存草稿
           </button>
-          <button className="btn primary cut" type="button" disabled={pending} onClick={publish}>
+          <button className="btn primary cut" type="button" disabled={pending || missing} onClick={publish}>
             <Send size={16} />
             {published ? '更新发布' : '发布文章'}
           </button>

@@ -2,42 +2,56 @@ from datetime import date, datetime, timedelta, timezone
 import os
 import sqlite3
 from pathlib import Path
+from urllib.parse import unquote
 
 from fastapi import Request
 
-from .models import PageView
+from .models import PAGE_TITLES, PageView
 from .security import ip_hash
+
+
+_read_errors = (OSError, ValueError, IndexError, AttributeError)
+
+if os.name == "nt":
+    import ctypes as ct
+    from ctypes import wintypes as wt
+
+    class _Counters(ct.Structure):
+        _fields_ = [("cb", wt.DWORD), ("faults", wt.DWORD)] + [
+            (field, ct.c_size_t) for field in (
+                "peak", "working", "peak_paged", "paged", "peak_nonpaged",
+                "nonpaged", "pagefile", "peak_pagefile",
+            )
+        ]
+
+    _read_errors += (ct.ArgumentError,)
+    try:
+        _GetCurrentProcess = ct.windll.kernel32.GetCurrentProcess
+        _GetCurrentProcess.argtypes = []
+        _GetCurrentProcess.restype = wt.HANDLE
+        _GetProcessMemoryInfo = ct.windll.psapi.GetProcessMemoryInfo
+        _GetProcessMemoryInfo.argtypes = [wt.HANDLE, ct.POINTER(_Counters), wt.DWORD]
+        _GetProcessMemoryInfo.restype = wt.BOOL
+    except (OSError, AttributeError):
+        _GetProcessMemoryInfo = None
 
 
 def memory_mb() -> float | None:
     """当前进程工作集或常驻内存。无法读取时保留空值，避免将未知量显示为零。"""
     try:
         if os.name == "nt":
-            import ctypes as ct
-            from ctypes import wintypes as wt
-
-            class Counters(ct.Structure):
-                _fields_ = [("cb", wt.DWORD), ("faults", wt.DWORD)] + [
-                    (field, ct.c_size_t) for field in (
-                        "peak", "working", "peak_paged", "paged", "peak_nonpaged",
-                        "nonpaged", "pagefile", "peak_pagefile",
-                    )
-                ]
-
-            current = ct.windll.kernel32.GetCurrentProcess
-            current.restype = wt.HANDLE
-            read = ct.windll.psapi.GetProcessMemoryInfo
-            read.argtypes = [wt.HANDLE, ct.POINTER(Counters), wt.DWORD]
-            stats = Counters()
+            if _GetProcessMemoryInfo is None:
+                return None
+            stats = _Counters()
             stats.cb = ct.sizeof(stats)
-            if not read(current(), ct.byref(stats), stats.cb):
+            if not _GetProcessMemoryInfo(_GetCurrentProcess(), ct.byref(stats), stats.cb):
                 return None
             size = stats.working
         else:
             pages = int(Path("/proc/self/statm").read_text().split()[1])
             size = pages * os.sysconf("SC_PAGE_SIZE")
         return round(size / 1024**2, 1)
-    except (OSError, ValueError, IndexError, AttributeError):
+    except _read_errors:
         return None
 
 
@@ -50,15 +64,36 @@ def record_view(request: Request, conn: sqlite3.Connection, view: PageView) -> b
     limiter = request.app.state.view_limits
     if limiter.try_take(("views", visitor), 120, 60):
         return False
+    if view.kind == "blog":
+        slug = unquote(view.path.removeprefix("/blog/read/?slug=").removeprefix("/blog/").removesuffix("/"))
+        post = conn.execute("SELECT title FROM posts WHERE slug=? AND status='published'", (slug,)).fetchone()
+        if not post:
+            return False
+        title = post["title"]
+    elif view.kind == "page":
+        title = PAGE_TITLES[view.path]
+    else:
+        # 部署时只接收已有静态作品。独立 API 无静态目录时也沿用首次登记的非空标题。
+        manifest = request.app.state.settings.manifest
+        if manifest:
+            works = manifest.parent / "works"
+            slug = unquote(view.path.removeprefix("/works/").removesuffix("/"))
+            if works.is_dir() and not (works / slug / "index.html").is_file():
+                return False
+        title = view.title
     key = (visitor, view.path)
     if limiter.try_take(key, 1, 600):
         return False
     try:
         with conn:
             conn.execute("""
-                INSERT INTO page_views(path,day,kind,title,views) VALUES(?,?,?,?,1)
-                ON CONFLICT(path,day) DO UPDATE SET views=page_views.views+1,title=excluded.title
-            """, (view.path, today().isoformat(), view.kind, view.title))
+                INSERT INTO page_views(path,day,kind,title,views)
+                VALUES(:path, :day, :kind, COALESCE(
+                    (SELECT title FROM page_views WHERE :kind='work' AND kind='work'
+                     AND path=:path AND title<>'' ORDER BY day DESC LIMIT 1), :title
+                ), 1)
+                ON CONFLICT(path,day) DO UPDATE SET views=page_views.views+1, title=excluded.title
+            """, {"path": view.path, "day": today().isoformat(), "kind": view.kind, "title": title})
     except sqlite3.Error:
         limiter.clear(key)
         raise

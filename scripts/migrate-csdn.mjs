@@ -3,12 +3,16 @@
  * 原稿只读。用 Markdown 语法树定位图片，只替换 URL，尽量保留原来的排版和代码。
  * 仅对自己有权迁移的文章及图片运行。下载失败会保留原链接、强制设为草稿并返回非零退出码。
  */
-import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
-import { createHash } from 'node:crypto'
+import { link, mkdir, readFile, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises'
+import { statSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
 import { basename, join, resolve } from 'node:path'
 import { parse, stringify } from 'yaml'
 import { unified } from 'unified'
 import remarkParse from 'remark-parse'
+import { parse as tokenize, postprocess, preprocess } from 'micromark'
+import { parseFragment } from 'parse5'
+import { staticSlug, validArticleUrl } from '../src/lib/articles.ts'
 
 const md = unified().use(remarkParse)
 const args = process.argv.slice(2)
@@ -82,8 +86,8 @@ async function download(url, slug, redirects = 0) {
   })
   if (response.status >= 300 && response.status < 400 && redirects < 3) {
     const location = response.headers.get('location')
-    const next = location && csdnURL(new URL(location, url).href)
     await response.body?.cancel()
+    const next = location && csdnURL(new URL(location, url).href)
     if (next) return download(next, slug, redirects + 1)
     throw Error('图床重定向地址不在允许范围')
   }
@@ -113,51 +117,131 @@ function walk(node, result = []) {
   return result
 }
 
-// 图片引用定义可能出现在正文之前。按源文件偏移量从后向前替换，可保持其他位置有效。
+// 使用 remark-parse 的底层分词器给出的目的地址区间，而非在整段原文里搜索同名 URL。
+// 图注内的链接先出现，图片自己的目的地址最后出现。尖括号和标题留在原位。
 function images(nodes, body) {
   const refs = new Set(nodes.filter((n) => n.type === 'imageReference').map((n) => n.identifier))
+  const targets = new Map()
   const list = []
   for (const node of nodes) {
     const start = node.position?.start.offset
     if (start == null) continue
-    const raw = body.slice(start, node.position.end.offset)
     if (node.type === 'image' || (node.type === 'definition' && refs.has(node.identifier))) {
-      // remark 会解码实体。按源文本的长度替换，避免把 &amp; 的尾部留在新链接中。
-      const offset = node.type === 'image' ? raw.indexOf('](') + 2 : raw.indexOf(']:') + 2
-      for (const url of [node.url, node.url.replaceAll('&', '&amp;')]) {
-        const pos = raw.indexOf(url, offset)
-        if (pos < 0) continue
-        list.push({ pos: start + pos, url })
-        break
+      targets.set(start, node)
+    } else if (node.type === 'html' || node.type === 'text') {
+      // CommonMark 有时会把未加引号的 src 当作普通文本。仅检查原文标签，跳过代码与转义。
+      const raw = body.slice(start, node.position.end.offset)
+      if (!/<img\b/i.test(raw)) continue
+      const html = parseFragment(raw, { sourceCodeLocationInfo: true })
+      for (const element of walkHTML(html)) {
+        const range = element.sourceCodeLocation?.attrs?.src
+        if (element.tagName !== 'img' || !range) continue
+        const before = raw.slice(0, element.sourceCodeLocation.startOffset)
+        if ((before.match(/\\+$/)?.[0].length ?? 0) % 2) continue
+        const attribute = raw.slice(range.startOffset, range.endOffset)
+        const prefix = attribute.match(/^src\s*=\s*["']?/i)?.[0]
+        if (!prefix) continue
+        const pos = start + range.startOffset + prefix.length
+        const end = start + range.endOffset - (/["']$/.test(prefix) ? 1 : 0)
+        const url = element.attrs.find((a) => a.name === 'src')?.value
+        if (url) list.push({ pos, end, url })
       }
-    } else if (node.type === 'html') {
-      for (const match of raw.matchAll(/<img\b[^>]*?\ssrc\s*=\s*(['"])(.*?)\1/gi)) {
-        list.push({ pos: start + match.index + match[0].lastIndexOf(match[2]), url: match[2] })
+    }
+  }
+  if (targets.size) {
+    const tokens = postprocess(
+      tokenize()
+        .document()
+        .write(preprocess()(body, 'utf8', true)),
+    )
+    const stack = []
+    for (const [event, token] of tokens) {
+      if (token.type === 'image' || token.type === 'definition') {
+        if (event === 'enter') stack.push({ node: targets.get(token.start.offset) })
+        else {
+          const { node, destination } = stack.pop()
+          if (node?.url && destination)
+            list.push({ pos: destination.start.offset, end: destination.end.offset, url: node.url })
+        }
+      } else if (
+        event === 'enter' &&
+        stack.length &&
+        ['resourceDestinationString', 'definitionDestinationString'].includes(token.type)
+      ) {
+        stack.at(-1).destination = token
       }
     }
   }
   return list.sort((a, b) => b.pos - a.pos)
 }
 
-async function convert(input) {
+function* walkHTML(node) {
+  yield node
+  for (const child of node.childNodes || []) yield* walkHTML(child)
+}
+
+function destination(input, seen) {
   const name = basename(input).replace(/\.md$/i, '')
-  const slug =
+  let slug =
     name
       .normalize('NFKC')
       .toLowerCase()
       .replace(/[^a-z0-9\p{Script=Han}]+/gu, '-')
       .replace(/^-+|-+$/g, '') || 'post-' + hash(name)
+  // 超长名字始终使用稳定后缀，单篇/批量、不同遍历顺序结果一致。兼顾 Linux 单文件名字节上限。
+  if (Array.from(slug).length > 96 || Buffer.byteLength(slug + '.md') > 255) {
+    const head = Array.from(slug).slice(0, 79)
+    while (Buffer.byteLength(head.join('')) > 235) head.pop()
+    slug = head.join('').replace(/-+$/, '') + '-' + hash(name)
+  }
+  staticSlug(slug, basename(input), seen)
   const file = join(target, slug + '.md')
-  if (!dryRun && resolve(input) === file) throw Error('来源不能是目标文章本身')
-  if (!dryRun && !force && (await stat(file).catch(() => null))) {
+  const origin = statSync(input, { bigint: true })
+  const existing = statSync(file, { bigint: true, throwIfNoEntry: false })
+  const normalize = (path) => (process.platform === 'win32' ? resolve(path).toLowerCase() : resolve(path))
+  if (
+    !dryRun &&
+    (normalize(input) === normalize(file) ||
+      (existing && existing.dev === origin.dev && existing.ino === origin.ino))
+  )
+    throw Error(basename(input) + ' 的来源不能是目标文章本身')
+  return { input, name, file, slug, existing }
+}
+
+function articleDate(value, field) {
+  if (!(typeof value === 'string' || typeof value === 'number' || value instanceof Date))
+    throw Error(field + ' 日期无法识别')
+  const date = new Date(value)
+  const day = typeof value === 'string' && value.match(/^\d{4}-\d\d-\d\d/)?.[0]
+  if (!Number.isFinite(date.valueOf()) || (day && new Date(day).toISOString().slice(0, 10) !== day))
+    throw Error(field + ' 日期无法识别')
+  return date
+}
+
+async function convert({ input, name, file, slug, existing }) {
+  if (!dryRun && !force && existing) {
     console.log('跳过已有文章', slug)
     return
   }
   const original = (await readFile(input, 'utf8')).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
   const front = original.match(/^---\s*?\n([\s\S]*?)\n---[ \t]*(?:\n|$)/)
-  const data = (front && parse(front[1])) || {}
-  let body = original.slice(front?.[0].length ?? 0).trim()
-  const nodes = walk(md.parse(body))
+  if (!front && /^---[ \t]*\n/.test(original)) throw Error('YAML 文件头缺少结束分隔线')
+  const data = front ? parse(front[1]) : {}
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw Error('YAML 文件头必须是对象')
+  const updated = data.updatedDate === undefined ? null : articleDate(data.updatedDate, 'updatedDate')
+  if (
+    data.originalUrl !== undefined &&
+    (typeof data.originalUrl !== 'string' ||
+      !/^https?:\/\//i.test(data.originalUrl) ||
+      !validArticleUrl(data.originalUrl))
+  )
+    throw Error('originalUrl 必须是合法的 HTTP(S) 原文地址')
+  let body = original
+    .slice(front?.[0].length ?? 0)
+    .replace(/^(?:[ \t]*\n)+/, '')
+    .replace(/\n+$/, '')
+  const withTitle = body
+  const nodes = walk(md.parse(withTitle))
   const heading = nodes.find((n) => n.type === 'heading' && n.depth === 1)
   const paragraph = nodes.find((n) => n.type === 'paragraph' && n.children.some((c) => c.type === 'text'))
   const text = (node) =>
@@ -168,26 +252,29 @@ async function convert(input) {
           .join('')
       : ''
   const fallbackDate = (await stat(input)).mtime
-  const date = new Date(data.pubDate || data.date || fallbackDate)
-  if (Number.isNaN(date.valueOf())) throw Error('发布日期无法识别')
+  const date = articleDate(data.pubDate ?? data.date ?? fallbackDate, 'pubDate')
   const tags = Array.isArray(data.tags) ? data.tags : String(data.tags || '').split(/[,，\s]+/)
   const meta = {
-    title: String(data.title || text(heading) || name),
+    title: String(data.title || text(heading) || name).trim(),
     pubDate: date.toISOString().slice(0, 10),
-    ...(data.updatedDate && { updatedDate: data.updatedDate }),
+    ...(updated && { updatedDate: updated.toISOString() }),
     category: String(
-      data.category ||
-        (Array.isArray(data.categories) ? data.categories[0] : data.categories) ||
-        '技术笔记',
+      data.category || (Array.isArray(data.categories) ? data.categories[0] : data.categories) || '技术笔记',
     ),
     tags: tags.filter(Boolean).map(String),
-    summary: String(data.summary || data.description || text(paragraph).slice(0, 110) || name),
+    summary: String(
+      data.summary || data.description || Array.from(text(paragraph)).slice(0, 110).join('') || name,
+    ),
     ...(data.cover && { cover: String(data.cover) }),
     migratedFrom: 'CSDN',
     ...(data.originalUrl && { originalUrl: data.originalUrl }),
     draft: data.draft === true,
   }
-  const pictures = images(nodes, body)
+  // 标题内也可能有图。先移除重复 H1，再以剩余正文为坐标系，保留段首缩进。
+  if (heading && !body.slice(0, heading.position.start.offset).trim() && text(heading).trim() === meta.title)
+    body = body.slice(heading.position.end.offset).replace(/^(?:[ \t]*\n)+/, '')
+  const hadBody = !!body.trim()
+  const pictures = images(body === withTitle ? nodes : walk(md.parse(body)), body)
   if (dryRun) {
     const urls = pictures.map(({ url }) => url).reverse()
     if (meta.cover) urls.push(meta.cover)
@@ -200,6 +287,7 @@ async function convert(input) {
     })
     return
   }
+  let failed = false
   const cache = new Map()
   async function local(raw) {
     const url = csdnURL(raw)
@@ -209,6 +297,7 @@ async function convert(input) {
         cache.set(url, await migrateImage(url, slug))
       } catch (error) {
         console.error('图片下载失败', slug, new URL(url).pathname, error.message)
+        failed = true
         meta.draft = true
         process.exitCode = 1
         cache.set(url, raw)
@@ -216,14 +305,26 @@ async function convert(input) {
     }
     return cache.get(url)
   }
-  for (const { pos, url } of pictures) {
-    body = body.slice(0, pos) + (await local(url)) + body.slice(pos + url.length)
+  let boundary = body.length
+  for (const { pos, end, url } of pictures) {
+    if (pos < 0 || end <= pos || end > boundary) throw Error('图片地址位置无效，保留原文')
+    boundary = pos
+    const replacement = await local(url)
+    if (replacement !== url) body = body.slice(0, pos) + replacement + body.slice(end)
   }
   if (meta.cover) meta.cover = await local(meta.cover)
-  // 页面模板会显示标题，仅删除开头与标题完全相同的一级标题。
-  if (heading?.position.start.offset === 0 && text(heading) === meta.title)
-    body = body.slice(heading.position.end.offset).trimStart()
-  await writeFile(file, `---\n${stringify(meta)}---\n\n${body}\n`, { flag: force ? 'w' : 'wx' })
+  if (hadBody && !body.trim()) throw Error('图片迁移后正文意外为空，已停止写入')
+  // 首次下载失败仍可检查草稿。已有目标只在完整成功且显式 --force 时替换。
+  const temp = join(target, '.' + randomUUID() + '.tmp')
+  try {
+    await writeFile(temp, `---\n${stringify(meta)}---\n\n${body}\n`, { flag: 'wx' })
+    if (force && !failed) await rename(temp, file)
+    else await link(temp, file)
+  } finally {
+    await unlink(temp).catch((error) => {
+      if (error.code !== 'ENOENT') throw error
+    })
+  }
   console.log(meta.draft ? '已生成草稿' : '已导入', file)
 }
 
@@ -246,12 +347,14 @@ if (
         ? [path]
         : []
     if (!files.length) throw Error('未找到 .md 文件，请检查导出路径')
+    const seen = new Set()
+    const jobs = files.map((file) => destination(file, seen))
     if (!dryRun) await mkdir(target, { recursive: true })
-    for (const file of files) {
+    for (const job of jobs) {
       try {
-        await convert(file)
+        await convert(job)
       } catch (error) {
-        console.error(basename(file), error.message)
+        console.error(basename(job.input), error.message)
         process.exitCode = 1
       }
     }

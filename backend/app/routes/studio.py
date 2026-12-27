@@ -46,6 +46,16 @@ def create_post(body: Post, conn: DB):
         raise HTTPException(409, "该 Slug 已被静态或在线文章使用") from None
 
 
+def check_version(existing: sqlite3.Row, expected: str | None) -> None:
+    if expected is not None and existing["updated_at"] != expected:
+        raise HTTPException(409, detail={
+            "code": "VERSION_CONFLICT",
+            "message": "文章已在其他设备更新，请先核对服务端版本再决定拉取或覆盖。",
+            "server_updated_at": existing["updated_at"],
+            "server_post": as_post(existing),
+        })
+
+
 @router.put("/posts/{slug}")
 def edit_post(slug: Slug, body: PostUpdate, request: Request, conn: DB):
     try:
@@ -53,13 +63,7 @@ def edit_post(slug: Slug, body: PostUpdate, request: Request, conn: DB):
             conn.execute("BEGIN IMMEDIATE")
             existing = online(conn, slug)
             previous = existing["updated_at"]
-            if body.expected_updated_at is not None and previous != body.expected_updated_at:
-                raise HTTPException(409, detail={
-                    "code": "VERSION_CONFLICT",
-                    "message": "文章已在其他设备更新，请先核对服务端版本再决定拉取或覆盖。",
-                    "server_updated_at": previous,
-                    "server_post": as_post(existing),
-                })
+            check_version(existing, body.expected_updated_at)
             if slug in request.app.state.static_posts and (slug != body.slug or body.status == "draft"):
                 raise HTTPException(409, "静态源文件仍在发布，请先移除静态源并重建，再改名或转为草稿")
             # 版本与正文在同一把写锁内更新。同毫秒多次写入和时钟回拨也不能复用版本。
@@ -75,10 +79,10 @@ def edit_post(slug: Slug, body: PostUpdate, request: Request, conn: DB):
 
 
 @router.delete("/posts/{slug}", status_code=204)
-def delete_post(slug: Slug, request: Request, conn: DB):
+def delete_post(slug: Slug, request: Request, conn: DB, expected_updated_at: str | None = None):
     with conn:
         conn.execute("BEGIN IMMEDIATE")
-        online(conn, slug)
+        check_version(online(conn, slug), expected_updated_at)
         source = request.app.state.static_posts.get(slug)
         if source:
             # 移除导入的在线副本，保留原静态页面的评论和赞。
@@ -101,25 +105,39 @@ def write_note(body: Note, conn: DB):
         """, {**body.model_dump(), "created_at": timestamp()}).fetchone())
 
 
+def require_identity(row: sqlite3.Row | None, expected: str | None) -> sqlite3.Row:
+    # 旧数据库可能复用最大行号。带身份的操作必须在同一条 SQL 中命中原记录。
+    if row is None and expected is not None:
+        raise HTTPException(409, "列表已过期，请刷新后重新确认。")
+    return require(row)
+
+
 @router.delete("/notes/{id}", status_code=204)
-def remove_note(id: int, conn: DB):
+def remove_note(id: int, conn: DB, expected_created_at: str | None = None):
     with conn:
-        require(conn.execute("DELETE FROM notes WHERE id=? RETURNING id", (id,)).fetchone())
+        row = conn.execute("""
+            DELETE FROM notes WHERE id=? AND (? IS NULL OR created_at=?) RETURNING id
+        """, (id, expected_created_at, expected_created_at)).fetchone()
+        require_identity(row, expected_created_at)
 
 
 @router.delete("/guestbook/{id}", status_code=204)
-def remove_paper(id: int, conn: DB):
+def remove_paper(id: int, conn: DB, expected_created_at: str | None = None):
     with conn:
-        require(conn.execute("DELETE FROM guestbook WHERE id=? RETURNING id", (id,)).fetchone())
+        row = conn.execute("""
+            DELETE FROM guestbook WHERE id=? AND (? IS NULL OR created_at=?) RETURNING id
+        """, (id, expected_created_at, expected_created_at)).fetchone()
+        require_identity(row, expected_created_at)
 
 
 @router.patch("/guestbook/{id}/pin")
-def pin(id: int, conn: DB, body: Pin | None = None):
+def pin(id: int, conn: DB, body: Pin | None = None, expected_created_at: str | None = None):
     with conn:
         row = conn.execute("""
-            UPDATE guestbook SET is_pinned=COALESCE(?, 1-is_pinned) WHERE id=? RETURNING *
-        """, (body.is_pinned if body else None, id)).fetchone()
-        return public_entry(require(row))
+            UPDATE guestbook SET is_pinned=COALESCE(?, 1-is_pinned)
+            WHERE id=? AND (? IS NULL OR created_at=?) RETURNING *
+        """, (body.is_pinned if body else None, id, expected_created_at, expected_created_at)).fetchone()
+        return public_entry(require_identity(row, expected_created_at))
 
 
 @router.get("/comments")
@@ -130,9 +148,12 @@ def all_comments(conn: DB):
 
 
 @router.delete("/comments/{id}", status_code=204)
-def remove_comment(id: int, conn: DB):
+def remove_comment(id: int, conn: DB, expected_created_at: str | None = None):
     with conn:
-        require(conn.execute("DELETE FROM post_comments WHERE id=? RETURNING id", (id,)).fetchone())
+        row = conn.execute("""
+            DELETE FROM post_comments WHERE id=? AND (? IS NULL OR created_at=?) RETURNING id
+        """, (id, expected_created_at, expected_created_at)).fetchone()
+        require_identity(row, expected_created_at)
 
 
 @router.post("/upload", status_code=201)
@@ -146,10 +167,27 @@ def media(conn: DB):
 
 
 @router.delete("/media/{id}", status_code=204)
-def remove_media(id: int, request: Request, conn: DB):
-    with conn:
-        row = require(conn.execute("DELETE FROM media_assets WHERE id=? RETURNING url", (id,)).fetchone())
-        request.app.state.media_storage.delete(row["url"])
+def remove_media(id: int, request: Request, conn: DB, expected_url: str | None = None):
+    row = require(conn.execute("SELECT url FROM media_assets WHERE id=?", (id,)).fetchone())
+    url = row["url"]
+    if expected_url is not None and url != expected_url:
+        raise HTTPException(409, "图片列表已过期，请刷新后重新确认。")
+    # 本地和 COS 均按不可复用的 URL 幂等删除。存储等待期间不持有 SQLite 写锁。
+    try:
+        request.app.state.media_storage.delete(url)
+    except HTTPException as error:
+        if error.status_code == 400:
+            raise
+        raise HTTPException(502, "图片删除失败，已保留清单，请稍后重试") from None
+    except Exception:
+        raise HTTPException(502, "图片删除失败，已保留清单，请稍后重试") from None
+    try:
+        with conn:
+            deleted = conn.execute("DELETE FROM media_assets WHERE id=? AND url=?", (id, url))
+            if not deleted.rowcount and conn.execute("SELECT 1 FROM media_assets WHERE id=?", (id,)).fetchone():
+                raise HTTPException(409, "图片列表已过期，请刷新后重新确认。")
+    except sqlite3.Error:
+        raise HTTPException(503, "存储已清理，清单更新失败，请重试删除") from None
 
 
 @router.get("/stats")

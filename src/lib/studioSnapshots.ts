@@ -18,6 +18,8 @@ export const blankArticle: Article = {
 }
 export type Snapshot = {
   version: 1
+  instanceId?: string
+  revision?: number
   savedAt: number
   baseUpdatedAt: string | null
   draft: Article
@@ -34,7 +36,17 @@ export function autosavePlan(record: Pick<Article, 'slug' | 'status'> | null, va
 
 const prefix = 'kumoma-studio-snapshot:'
 export const snapshotTTL = 7 * 24 * 60 * 60 * 1000
-export const snapshotKey = (original: string) => prefix + (original || '__new__')
+export const snapshotKey = (original: string, instanceId?: string) =>
+  prefix + (original || '__new__') + (instanceId ? ':' + instanceId : '')
+
+export type Recovery = Snapshot & { original: string }
+
+// 即便标签页由复制生成（sessionStorage 也被复制），每次打开文稿都取得新的写入槽。
+export function newDraftId() {
+  return Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(16).padStart(8, '0')).join(
+    '',
+  )
+}
 const fields = Object.keys(blankArticle) as (keyof Article)[]
 
 // 仅复制可写字段，排除接口返回的时间戳、点赞数和其他管理信息。
@@ -60,9 +72,8 @@ export function parseTags(tags: string) {
 
 export function snapshotDiffers(snap: Snapshot, draft: Article, tags: string) {
   return (
-    fields.some(
-      (key) => key !== 'tags' && JSON.stringify(snap.draft[key]) !== JSON.stringify(draft[key]),
-    ) || JSON.stringify(parseTags(snap.tags)) !== JSON.stringify(parseTags(tags))
+    fields.some((key) => key !== 'tags' && JSON.stringify(snap.draft[key]) !== JSON.stringify(draft[key])) ||
+    JSON.stringify(parseTags(snap.tags)) !== JSON.stringify(parseTags(tags))
   )
 }
 
@@ -78,6 +89,11 @@ function valid(value: Snapshot, now: number) {
   if (
     !value ||
     value.version !== 1 ||
+    (value.instanceId !== undefined &&
+      (typeof value.instanceId !== 'string' ||
+        !/^[a-zA-Z0-9_-]+$/.test(value.instanceId) ||
+        !Number.isSafeInteger(value.revision) ||
+        value.revision! < 0)) ||
     !Number.isSafeInteger(value.savedAt) ||
     value.savedAt <= 0 ||
     now - value.savedAt >= snapshotTTL ||
@@ -86,14 +102,11 @@ function valid(value: Snapshot, now: number) {
   )
     return false
   const d = value.draft
-  const strings = (items: unknown) =>
-    Array.isArray(items) && items.every((item) => typeof item === 'string')
+  const strings = (items: unknown) => Array.isArray(items) && items.every((item) => typeof item === 'string')
   return (
     !!d &&
     [d.title, d.slug, d.summary, d.category, d.content_md].every((s) => typeof s === 'string') &&
-    [d.cover, d.series, d.original_url, d.migrated_from].every(
-      (s) => s === null || typeof s === 'string',
-    ) &&
+    [d.cover, d.series, d.original_url, d.migrated_from].every((s) => s === null || typeof s === 'string') &&
     (d.series_order === null || Number.isInteger(d.series_order)) &&
     ['draft', 'published'].includes(d.status) &&
     ['paper', 'night', 'hud', 'journal'].includes(d.style_preset) &&
@@ -102,71 +115,157 @@ function valid(value: Snapshot, now: number) {
   )
 }
 
-export function removeSnapshot(original: string, store = storage()) {
+// 旧版快照没有实例 ID。配额满时同内容的冗余槽可以原子改归属，
+// 查找、更新、丢弃均按归属匹配。实例快照直接按专属键读写。
+function legacySlot(store: Storage, original: string): string | undefined {
+  const target = snapshotKey(original)
+  let free = true
+  for (let i = 0; i < store.length; i++) {
+    const key = store.key(i)
+    if (!key?.startsWith(prefix) || key.slice(prefix.length).includes(':')) continue
+    try {
+      const owner = JSON.parse(store.getItem(key) || 'null')?.legacyOwner
+      if (typeof owner === 'string' ? owner === original : key === target) return key
+      if (key === target) free = false
+    } catch {
+      /* 损坏项由统一清理流程处理。 */
+    }
+  }
+  return free ? target : undefined
+}
+
+export function removeSnapshot(original: string, store = storage(), expected?: Snapshot) {
+  if (!store) return
   try {
-    store?.removeItem(snapshotKey(original))
+    const key = expected?.instanceId
+      ? snapshotKey(original, expected.instanceId)
+      : legacySlot(store, original)
+    if (!key) return
+    if (expected) {
+      // 旧键可能被另一个标签更新。只删除当时看到的那一版。
+      const raw = store.getItem(key)
+      if (!raw) return
+      const current: Snapshot = JSON.parse(raw)
+      if (
+        current.savedAt !== expected.savedAt ||
+        current.revision !== expected.revision ||
+        current.instanceId !== expected.instanceId ||
+        current.tags !== expected.tags ||
+        current.baseUpdatedAt !== expected.baseUpdatedAt ||
+        snapshotDiffers(current, expected.draft, expected.tags)
+      )
+        return
+    }
+    store.removeItem(key)
   } catch {
     /* 私密模式下存储可能不可用。 */
   }
 }
 
-export function readSnapshot(original: string, store = storage(), now = Date.now()): Snapshot | null {
+function readKey(store: Storage, key: string, now: number): Recovery | null {
   try {
-    const text = store?.getItem(snapshotKey(original))
-    if (text == null) return null
-    const data: Snapshot = JSON.parse(text)
-    if (valid(data, now)) return { ...data, draft: editablePost(data.draft) }
+    const raw = store.getItem(key)
+    if (raw == null) return null
+    let data
+    try {
+      data = JSON.parse(raw)
+    } catch {
+      /* 损坏的记录和过期快照一样处理。 */
+    }
+    const slug = key.slice(prefix.length).split(':')[0]
+    if (valid(data, now) && key === snapshotKey(slug, data.instanceId)) {
+      const { legacyOwner, ...item } = data
+      const original =
+        !item.instanceId && typeof legacyOwner === 'string' ? legacyOwner : slug === '__new__' ? '' : slug
+      return { ...item, original, draft: editablePost(item.draft) }
+    }
+    if (store.getItem(key) === raw) store.removeItem(key)
   } catch {
-    /* 损坏的记录和过期快照一样处理。 */
+    /* 禁用存储时仍允许在内存里编辑。 */
   }
-  removeSnapshot(original, store)
   return null
 }
 
-// 先收集键再清理，避免删除时漏掉下一篇。只访问写作台自己的命名空间。
-export function cleanSnapshots(store = storage(), now = Date.now(), except?: string) {
-  let oldest: { original: string; time: number } | undefined
-  if (!store) return
+// 兼容没有实例后缀的 v1 快照。先收集键，清理失效记录时不会漏掉相邻键。
+export function listSnapshots(original?: string, store = storage(), now = Date.now()): Recovery[] {
+  const items: Recovery[] = []
+  if (!store) return items
   try {
     const keys = Array.from({ length: store.length }, (_, i) => store.key(i))
     for (const key of keys) {
       if (!key?.startsWith(prefix)) continue
-      const original = key.slice(prefix.length)
-      const snap = readSnapshot(original, store, now)
-      if (snap && key !== except && (!oldest || snap.savedAt < oldest.time))
-        oldest = { original, time: snap.savedAt }
+      const snap = readKey(store, key, now)
+      if (snap && (original === undefined || snap.original === original)) items.push(snap)
     }
   } catch {
-    return
+    /* 私密模式下存储可能不可用。 */
   }
-  return oldest?.original
+  return items.sort((a, b) => b.savedAt - a.savedAt)
+}
+
+export function readSnapshot(original: string, store = storage(), now = Date.now()): Snapshot | null {
+  if (!store) return null
+  const [saved] = listSnapshots(original, store, now)
+  if (!saved) return null
+  const { original: _, ...snapshot } = saved
+  return snapshot
+}
+
+export function cleanSnapshots(store = storage(), now = Date.now()) {
+  listSnapshots(undefined, store, now)
+}
+
+function quotaError(error: unknown) {
+  return !!error && typeof error === 'object' && 'name' in error && error.name === 'QuotaExceededError'
 }
 
 export function writeSnapshot(original: string, snapshot: Snapshot, store = storage()) {
   if (!store) return false
-  const key = snapshotKey(original)
-  const text = JSON.stringify(snapshot)
-  try {
+  const save = (key: string) => {
+    const text =
+      key === snapshotKey(original, snapshot.instanceId)
+        ? JSON.stringify(snapshot)
+        : JSON.stringify({ ...snapshot, legacyOwner: original })
     store.setItem(key, text)
     return true
-  } catch (error) {
-    if (!error || typeof error !== 'object' || !('name' in error) || error.name !== 'QuotaExceededError')
-      return false
-    const oldest = cleanSnapshots(store, Date.now(), key)
+  }
+  try {
+    const key = snapshot.instanceId ? snapshotKey(original, snapshot.instanceId) : legacySlot(store, original)
+    if (!key) return false
     try {
-      // 过期清理可能已腾出空间，仍不足才替换另一篇最旧的快照。
-      store.setItem(key, text)
-      return true
-    } catch {
-      if (!oldest) return false
+      return save(key)
+    } catch (error) {
+      if (!quotaError(error)) return false
     }
+    const items = listSnapshots(undefined, store)
     try {
-      store.removeItem(prefix + oldest)
-      store.setItem(key, text)
-      return true
-    } catch {
-      return false
+      return save(key)
+    } catch (error) {
+      if (snapshot.instanceId || !quotaError(error)) return false
     }
+    // 仅合并旧版中已有两份的相同副本。setItem 失败时旧值仍在，不能先删后写。
+    const copies = items.filter(
+      (item) =>
+        !item.instanceId &&
+        item.original !== original &&
+        item.baseUpdatedAt === snapshot.baseUpdatedAt &&
+        item.tags === snapshot.tags &&
+        !snapshotDiffers(item, snapshot.draft, snapshot.tags),
+    )
+    if (copies.length < 2 || store.getItem(key) !== null) return false
+    const oldest = copies[copies.length - 1]
+    const slot = legacySlot(store, oldest.original)
+    if (!slot) return false
+    const current = readKey(store, slot, Date.now())
+    if (
+      current?.savedAt !== oldest.savedAt ||
+      current.original !== oldest.original ||
+      snapshotDiffers(current, snapshot.draft, snapshot.tags)
+    )
+      return false
+    return save(slot)
+  } catch {
+    return false
   }
 }
 

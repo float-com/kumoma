@@ -2,13 +2,19 @@
 import { readFile, readdir, stat } from 'node:fs/promises'
 import { gzipSync } from 'node:zlib'
 import { resolve, relative, sep } from 'node:path'
+import { checkBlogTree } from '../src/lib/staticBlog.ts'
+import { checkRegistry, scanDocument } from './static-audit.mjs'
 import { navigation } from '../src/config/site.ts'
 import { resume } from '../src/config/resume.ts'
 import { resumePdf } from '../src/lib/resume.ts'
 
+checkBlogTree('src/content/blog')
+const generated = new Map()
 const root = resolve('dist')
 const home = await readFile(resolve(root, 'index.html'), 'utf8')
-const base = new URL(home.match(/<link rel="canonical" href="([^"]+)"/)?.[1] ?? 'https://kumoma.invalid/')
+const canonical = home.match(/<link rel="canonical" href="([^"]+)"/)?.[1] ?? 'https://kumoma.invalid/'
+if (!URL.canParse(canonical)) throw Error('资源地址无效 index.html · canonical href="' + canonical + '"')
+const base = new URL(canonical)
 const paths = new Map()
 const files = await readdir(root, { recursive: true })
 const documents = files.filter((f) => /\.(html|css|svg)$/.test(f))
@@ -78,6 +84,7 @@ if (
   throw Error('静态订阅必须是纯 RSS 2.0，不能引用旧的 XSL 样式表')
 for (const file of documents) {
   const body = await readFile(resolve(root, file), 'utf8')
+  const { references, articles, anchors } = scanDocument(file, body, base)
   if (file.endsWith('.html') && !file.startsWith('demos' + sep)) {
     if (file !== 'index.html' && /<template\b[^>]*id="arrival-template"/.test(body))
       throw Error(file + ' 不应包含首页开场素材')
@@ -90,19 +97,13 @@ for (const file of documents) {
       throw Error(file + ' 的简历导航或搜索入口不完整')
     if (!/<link\b[^>]*type="application\/rss\+xml"[^>]*href="\/rss.xml"/.test(body))
       throw Error(file + ' 缺少 RSS 自动发现链接')
-    if (!/<a\b[^>]*href="\/rss\/"/.test(body)) throw Error(file + ' 缺少订阅引导入口')
-    if (/<a\b[^>]*href="\/rss\.xml"/.test(body) && file !== 'rss' + sep + 'index.html')
+    if (!anchors.has('/rss/')) throw Error(file + ' 缺少订阅引导入口')
+    if (anchors.has('/rss.xml') && file !== 'rss' + sep + 'index.html')
       throw Error(file + ' 的 RSS 入口应先打开订阅引导页')
   }
-  const page = new URL(file.split(sep).join('/'), base)
-  const matcher = file.endsWith('.css')
-    ? /url\(\s*["']?([^"'\s)]+)/g
-    : /(?:\s(?:href|xlink:href|src|poster|component-url|renderer-url)|property="og:image" content)="([^"]+)"/g
-  for (const [, raw] of body.matchAll(matcher)) {
-    const url = new URL(raw, page)
-    if (url.origin !== base.origin) continue
-    const pathname = decodeURIComponent(url.pathname)
-    if (!paths.has(pathname)) paths.set(pathname, file)
+  if (articles.length) generated.set(file.split(sep).join('/'), articles)
+  for (const [path, from] of references) {
+    if (!paths.has(path)) paths.set(path, from)
   }
 }
 
@@ -156,11 +157,7 @@ console.log(
 if (gzipTotal > 160000) console.warn('CodeMirror 6 超过 160 KB gzip 目标，请检查依赖清单。')
 
 const registry = JSON.parse(await readFile(resolve(root, 'static-posts.json'), 'utf8'))
-for (const entry of registry) {
-  if (!entry.slug || !entry.title || !Number.isFinite(Date.parse(entry.date)))
-    throw Error('静态文章登记信息不完整')
-  paths.set(`/blog/${entry.slug}/`, '静态文章登记')
-}
+for (const slug of checkRegistry(registry, generated)) paths.set(`/blog/${slug}/`, '静态文章登记')
 let missing = 0
 for (const [url, from] of paths) {
   let path = resolve(root, '.' + url)

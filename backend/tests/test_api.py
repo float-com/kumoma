@@ -9,7 +9,9 @@ import json
 from pathlib import Path
 import secrets
 import sqlite3
+import ssl
 import tempfile
+from threading import Barrier, Event
 import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 from xml.etree import ElementTree as ET
@@ -23,10 +25,13 @@ from PIL import Image, features
 
 from app.auth import hash_password, verify_password
 from app.config import Settings
-from app.db import connect
+from app.db import SCHEMA, connect, initialize
+from app.static_posts import registry
 from app.main import create_app
+from app.models import safe_url
+from app.security import RateLimiter
 from app.media import MAX_SIZE, CosMediaStorage, LocalMediaStorage
-from app import webhook
+from app import metrics, webhook
 from scripts.import_static_posts import import_posts
 
 POST = {"title": "云影", "slug": "cloud", "content_md": "    fn main() {}\n\n## 暖茶\n",
@@ -70,7 +75,7 @@ class API(unittest.TestCase):
             self.assertEqual(db.execute("PRAGMA foreign_keys").fetchone()[0], 1)
             self.assertEqual({r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")},
                              {"posts", "notes", "guestbook", "post_comments", "media_assets",
-                              "page_views", "site_settings"})
+                              "page_views", "site_settings", "sqlite_sequence"})
         response = self.client.get("/api/health")
         self.assertEqual(response.headers["cache-control"], "no-store")
         info = response.json()
@@ -149,6 +154,87 @@ class API(unittest.TestCase):
         self.assertEqual(import_posts(settings, source), (0, added))
         self.assertEqual(len(self.client.get("/api/posts").json()), added)
 
+    def test_static_sources_and_manifest_reject_invalid_paths(self):
+        source = self.settings.db.parent / "articles"
+        source.mkdir()
+        text = "---\ntitle: 静态\npubDate: 2026-01-01\ntags: []\nsummary: S\ncategory: 分类\n---\n正文"
+        settings = replace(self.settings, sources=source)
+        (source / "tea.md").write_text(text, encoding="utf8")
+        (source / "nested").mkdir()
+        bad = source / "nested/tea.md"
+        bad.write_text(text, encoding="utf8")
+        with self.assertRaisesRegex(ValueError, "单层.*nested.*tea.md"):
+            import_posts(settings, source)
+        bad.unlink()
+        for name, content in [("read.md", text), ("other.md", text.replace("title:", "slug: read\ntitle:"))]:
+            invalid = source / name
+            invalid.write_text(content, encoding="utf8")
+            with self.assertRaisesRegex(ValueError, "/blog/read/"):
+                registry(settings)
+            invalid.unlink()
+        manifest = self.settings.db.with_name("static-posts.json")
+        for slugs in (["read"], ["a" * 97], ["a/b"], ["tea", "tea"]):
+            manifest.write_text(json.dumps([{"slug": s, "title": "T", "date": "2026-01-01"} for s in slugs]),
+                                encoding="utf8")
+            with self.assertRaisesRegex(ValueError, "static-posts.json"):
+                registry(replace(settings, manifest=manifest))
+        self.assertEqual(self.publish(slug="read")["slug"], "read")
+        self.assertEqual(self.client.get("/api/posts/read").status_code, 200)
+
+    def test_static_dates_resync_only_placeholders_and_keep_online_created_at(self):
+        manifest = self.settings.db.with_name("static-posts.json")
+        settings = replace(self.settings, manifest=manifest)
+
+        def sync(day):
+            manifest.write_text(json.dumps([{"slug": "tea", "title": "静态", "date": day}]), encoding="utf8")
+            initialize(settings)
+            with closing(connect(settings.db)) as db:
+                return dict(db.execute("SELECT * FROM posts WHERE slug='tea'").fetchone())
+
+        self.assertEqual(sync("2026-12-11")["created_at"], "2026-12-11T00:00:00.000+00:00")
+        second = sync("2026-12-12T06:30:00+08:00")
+        self.assertEqual(second["created_at"], "2026-12-11T22:30:00.000+00:00")
+        self.assertEqual(second["created_at"], second["updated_at"])
+        source = self.settings.db.parent / "import"
+        source.mkdir()
+        (source / "tea.md").write_text(
+            "---\ntitle: 在线\npubDate: 2026-12-12T06:30:00+08:00\ntags: []\nsummary: S\ncategory: 茶\n---\n文字",
+            encoding="utf8",
+        )
+        self.assertEqual(import_posts(settings, source), (1, 0))
+        self.assertEqual(sync("2027-01-01")["created_at"], second["created_at"])
+        edit = self.client.put("/api/studio/posts/tea", headers=self.admin, json={**POST, "slug": "tea"}).json()
+        self.assertEqual(edit["created_at"], second["created_at"])
+        again = sync("2027-02-01")
+        self.assertEqual(again["updated_at"], edit["updated_at"])
+        self.assertEqual(again["title"], POST["title"])
+
+    def test_concurrent_import_upgrades_once_and_rolls_back_failed_batch(self):
+        root = self.settings.db.parent / "articles"
+        root.mkdir()
+        text = "---\ntitle: 手记\npubDate: 2026-01-01\ntags: []\nsummary: S\ncategory: 茶\n---\n静态正文"
+        for name in ["aaa", "bbb"]:
+            (root / (name + ".md")).write_text(text, encoding="utf8")
+        settings = replace(self.settings, sources=root)
+        initialize(settings)
+        with closing(connect(settings.db)) as db:
+            db.executescript("""
+                CREATE TRIGGER fail_second BEFORE UPDATE OF content_md ON posts WHEN NEW.slug='bbb'
+                BEGIN SELECT RAISE(ABORT, 'fail second'); END;
+            """)
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "fail second"):
+                import_posts(settings, root)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM posts WHERE content_md IS NOT NULL").fetchone()[0], 0)
+            db.execute("DROP TRIGGER fail_second")
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            results = list(workers.map(lambda _: import_posts(settings, root), range(2)))
+        self.assertEqual(sorted(results), [(0, 2), (2, 0)])
+        changed = {**POST, "slug": "aaa", "content_md": "线上编辑"}
+        url = "/api/studio/posts/aaa"
+        saved = self.client.put(url, headers=self.admin, json=changed).json()
+        self.assertEqual(import_posts(settings, root), (0, 2))
+        self.assertEqual(self.client.get(url, headers=self.admin).json(), saved)
+
     def test_production_policy_and_cors(self):
         settings = replace(self.settings, production=True, origins=("https://site.example",))
         with TestClient(create_app(settings)) as client:
@@ -167,11 +253,14 @@ class API(unittest.TestCase):
     def test_cooldown_expiry_and_independent_visitors(self):
         self.publish()
         url = "/api/posts/cloud/like"
-        with patch("app.security.monotonic", side_effect=[0, 1, 2, 61]):
+        with patch("app.security.monotonic", return_value=0) as clock:
             self.assertEqual(self.client.post(url).json()["likes"], 1)
+            clock.return_value = 1
             self.assertEqual(self.client.post(url).status_code, 429)
+            clock.return_value = 2
             with TestClient(self.client.app, client=("192.0.2.10", 50001)) as second:
                 self.assertEqual(second.post(url).json()["likes"], 2)
+            clock.return_value = 61
             self.assertEqual(self.client.post(url).json()["likes"], 3)
 
     def test_drafts_and_presets(self):
@@ -238,6 +327,44 @@ class API(unittest.TestCase):
             first = {**POST, "expected_updated_at": server["updated_at"], "title": title}
             server = self.client.put(url, json=first, headers=self.admin).json()
         self.assertEqual(self.client.get("/api/posts/cloud").json()["title"], "核对时又有人修改")
+
+    def test_delete_checks_list_version_and_preserves_comments(self):
+        self.publish()
+        url = "/api/studio/posts/cloud"
+        listing = self.client.get("/api/studio/posts", headers=self.admin).json()[0]
+        comments = "/api/posts/cloud/comments"
+        comment = self.client.post(comments, json=MESSAGE).json()
+        updated = self.client.put(url, headers=self.admin, json={**POST, "content_md": "另一端的正文"}).json()
+
+        def remove(version):
+            return self.client.delete(url, headers=self.admin, params={"expected_updated_at": version})
+
+        rejected = remove(listing["updated_at"])
+        self.assertEqual(rejected.status_code, 409)
+        detail = rejected.json()["detail"]
+        self.assertEqual(detail["code"], "VERSION_CONFLICT")
+        self.assertEqual(detail["server_updated_at"], updated["updated_at"])
+        self.assertEqual(detail["server_post"], updated)
+        self.assertEqual(self.client.get(url, headers=self.admin).json(), updated)
+        self.assertEqual(self.client.get(comments).json(), [comment])
+        refreshed = self.client.get("/api/studio/posts", headers=self.admin).json()[0]
+        self.assertEqual(remove(refreshed["updated_at"]).status_code, 204)
+        self.assertEqual(self.client.get(url, headers=self.admin).status_code, 404)
+        self.assertEqual(self.client.get("/api/studio/comments", headers=self.admin).json(), [])
+
+    def test_conflict_then_explicit_draft_never_public(self):
+        old = self.publish(status="draft")
+        url = "/api/studio/posts/cloud"
+        current = self.client.put(url, headers=self.admin, json={**POST, "status": "draft"}).json()
+        rejected = self.client.put(url, headers=self.admin, json={**POST, "expected_updated_at": old["updated_at"]})
+        self.assertEqual(rejected.status_code, 409)
+        self.assertEqual(self.client.get(url, headers=self.admin).json(), current)
+        draft = {**POST, "status": "draft", "expected_updated_at": current["updated_at"], "content_md": "本地正文"}
+        self.assertEqual(self.client.put(url, headers=self.admin, json=draft).status_code, 200)
+        with closing(connect(self.settings.db)) as db:
+            self.assertEqual(tuple(db.execute("SELECT status,content_md FROM posts").fetchone()), ("draft", "本地正文"))
+        self.assertEqual(self.client.get("/api/posts").json(), [])
+        self.assertEqual(self.client.get("/api/posts/cloud").status_code, 404)
 
     def test_two_conditional_writers_only_one_wins(self):
         version = self.publish()["updated_at"]
@@ -339,6 +466,68 @@ class API(unittest.TestCase):
             path = "/api/studio/media/" + str(media["id"])
             self.assertEqual(self.client.delete(path, headers=self.admin).status_code, 204)
             self.assertEqual(self.client.get(media["url"]).status_code, 404)
+
+    def test_old_lists_cannot_target_reused_ids(self):
+        # 模拟原 schema，不重建已经部署的表，确保真的复用了相同的 id。
+        legacy = replace(self.settings, db=self.settings.db.with_name("old.db"))
+        with closing(connect(legacy.db)) as db:
+            db.executescript(SCHEMA.replace(" AUTOINCREMENT", ""))
+        with TestClient(create_app(legacy)) as client:
+            admin = self.admin
+            self.assertEqual(client.post("/api/studio/posts", headers=admin, json=POST).status_code, 201)
+
+            def upload():
+                response = client.post("/api/studio/upload", headers=admin,
+                                       files={"file": ("test.png", picture(), "image/png")})
+                self.assertEqual(response.status_code, 201)
+                return client.get("/api/studio/media", headers=admin).json()[0]
+
+            first = upload()
+            url = "/api/studio/media/" + str(first["id"])
+            old = {"expected_url": first["url"]}
+            self.assertEqual(client.delete(url, headers=admin, params=old).status_code, 204)
+            second = upload()
+            self.assertEqual(first["id"], second["id"])
+            self.assertNotEqual(first["url"], second["url"])
+            self.assertEqual(client.delete(url, headers=admin, params=old).status_code, 409)
+            self.assertEqual(client.get(second["url"]).status_code, 200)
+            self.assertEqual(client.get("/api/studio/media", headers=admin).json(), [second])
+
+            for kind, endpoint, data in (
+                ("notes", "/api/studio/notes", {"content": "微动态"}),
+                ("guestbook", "/api/guestbook", MESSAGE),
+                ("comments", "/api/posts/cloud/comments", MESSAGE),
+            ):
+                with self.subTest(kind=kind):
+                    module = "studio" if kind == "notes" else "public"
+                    with patch(f"app.routes.{module}.timestamp", return_value="2024-01-01T00:00:00.000+00:00"):
+                        row = client.post(endpoint, headers=admin, json=data).json()
+                    path = "/api/studio/" + kind + "/" + str(row["id"])
+                    stale = {"expected_created_at": row["created_at"]}
+                    self.assertEqual(client.delete(path, headers=admin, params=stale).status_code, 204)
+                    other = client.post(endpoint, headers=admin, json={**data, "content": "另一条"}).json()
+                    self.assertEqual(row["id"], other["id"])
+                    self.assertNotEqual(row["created_at"], other["created_at"])
+                    fresh = {"expected_created_at": other["created_at"]}
+                    if kind == "guestbook":
+                        self.assertEqual(client.patch(path + "/pin", headers=admin, params=stale).status_code, 409)
+                        self.assertFalse(client.get(endpoint).json()[0]["is_pinned"])
+                        self.assertTrue(client.patch(path + "/pin", headers=admin, params=fresh).json()["is_pinned"])
+                    self.assertEqual(client.delete(path, headers=admin, params=stale).status_code, 409)
+                    listing = client.get("/api/notes" if kind == "notes" else endpoint).json()
+                    self.assertEqual(listing[0]["content"], "另一条")
+                    self.assertEqual(client.delete(path, headers=admin, params=fresh).status_code, 204)
+
+    def test_new_tables_do_not_recycle_ids(self):
+        with closing(connect(self.settings.db)) as db:
+            for name in ("media_assets", "guestbook", "notes", "post_comments"):
+                ddl = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone()[0]
+                self.assertIn("AUTOINCREMENT", ddl)
+        note = "/api/studio/notes"
+        old = self.client.post(note, headers=self.admin, json={"content": "旧"}).json()
+        self.assertEqual(self.client.delete(f'{note}/{old["id"]}', headers=self.admin).status_code, 204)
+        new = self.client.post(note, headers=self.admin, json={"content": "新"}).json()
+        self.assertGreater(new["id"], old["id"])
 
     def cos_settings(self):
         return replace(self.settings, media_storage="cos", cos_bucket="yun-picture-1234567890",
@@ -463,6 +652,21 @@ class API(unittest.TestCase):
             self.assertEqual(import_posts(settings, source), (0, 1))
             self.assertEqual(client.get("/api/posts").json()[0]["slug"], "tea")
             self.assertEqual(client.get("/api/posts/tea").json()["likes"], 1)
+            url = "/api/studio/posts/tea"
+            old = client.get("/api/studio/posts", headers=self.admin).json()[0]
+            edit = client.put(url, json={**POST, "slug": "tea", "content_md": "在线新版"}, headers=self.admin)
+            self.assertEqual(edit.status_code, 200)
+            for version, expected in [(old["updated_at"], 409), (edit.json()["updated_at"], 204)]:
+                deleted = client.delete(url, headers=self.admin, params={"expected_updated_at": version})
+                self.assertEqual(deleted.status_code, expected)
+                if expected == 409:
+                    self.assertEqual(deleted.json()["detail"]["server_post"], edit.json())
+                    self.assertEqual(client.get(url, headers=self.admin).json()["content_md"], "在线新版")
+                    self.assertEqual(len(client.get("/api/posts/tea/comments").json()), 1)
+            self.assertTrue(client.get("/api/posts/tea").json()["is_static"])
+            self.assertEqual(len(client.get("/api/posts/tea/comments").json()), 1)
+            # 旧调用方未提供版本时仍能移除在线副本，并保留静态文章及评论。
+            self.assertEqual(import_posts(settings, source), (1, 0))
             self.assertEqual(client.delete("/api/studio/posts/tea", headers=self.admin).status_code, 204)
             self.assertTrue(client.get("/api/posts/tea").json()["is_static"])
             self.assertEqual(len(client.get("/api/posts/tea/comments").json()), 1)
@@ -604,6 +808,8 @@ class API(unittest.TestCase):
         self.assertEqual(self.client.get("/api/studio/media", headers=self.admin).json(), [])
 
     def test_view_dedup_expiry_and_anonymity(self):
+        self.publish(slug="茶", title="焙茶")
+        self.publish()
         view = {"path": "/blog/read/?slug=茶", "title": "焙茶", "kind": "blog"}
         url = "/api/metrics/view"
         with patch("app.security.monotonic", return_value=0) as clock:
@@ -760,6 +966,314 @@ class API(unittest.TestCase):
             self.assertNotIn("private-key", str(logs.output))
             self.assertEqual(len(client.get("/api/guestbook").json()), 2)
 
+    def test_limiter_expiry_before_capacity_and_login_isolation(self):
+        limiter = RateLimiter(capacity=2)
+        with patch("app.security.monotonic", return_value=0) as clock:
+            limiter.take(("long",), 1, 600)
+            limiter.take(("short",), 1, 1)
+            clock.return_value = 2
+            limiter.take(("new",), 1, 60)
+            self.assertEqual(limiter.try_take(("long",), 1, 600), 598)
+            self.assertNotIn(("short",), limiter.events)
+            limiter.take(("another",), 1, 60)
+            self.assertEqual(len(limiter.events), 2)
+            self.assertNotIn(("new",), limiter.events)
+            clock.return_value = 600
+            self.assertEqual(limiter.try_take(("long",), 1, 600), 0)
+
+        state = self.client.app.state
+        self.assertIsNot(state.limiter, state.login_limiter)
+        state.limiter = RateLimiter(capacity=2)
+        state.login_limiter.take(("login", "fixture"), 1)
+        self.publish(status="draft")
+        for slug in ("absent", "cloud", "another"):
+            self.assertEqual(self.client.post(f"/api/posts/{slug}/like").status_code, 404)
+        self.assertEqual(len(state.limiter.events), 1)
+        self.assertEqual(next(iter(state.limiter.events))[0], "likes")
+        for i in range(5):
+            state.limiter.take(("other", i), 1)
+        self.assertGreater(state.login_limiter.try_take(("login", "fixture"), 1, 60), 0)
+        with patch("app.security.ip_hash", return_value="budget"):
+            state.limiter.take(("likes", "budget", ""), 1)
+            with patch("app.routes.public.require") as check:
+                for _ in range(29):
+                    state.limiter.take(("likes", "budget", ""), 30)
+                self.assertEqual(self.client.post("/api/posts/cloud/like").status_code, 429)
+                check.assert_not_called()
+
+    def test_asgi_size_limit_streaming_disconnect_and_cors(self):
+        from fastapi import Request
+
+        origin = "https://app.test"
+        app = create_app(replace(self.settings, origins=(origin,)))
+
+        @app.post("/api/test-stream")
+        async def stream(request: Request):
+            chunks = [len(chunk) async for chunk in request.stream() if chunk]
+            return {"chunks": chunks}
+
+        async def exercise(chunks, *, path="/api/guestbook", content_type=b"application/json",
+                           headers=(), expected=413, consumed=None):
+            scope = {
+                "type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"},
+                "http_version": "1.1", "method": "POST", "scheme": "https",
+                "path": path, "query_string": b"", "server": ("test", 443), "client": ("127.0.0.1", 1234),
+                "headers": [(b"host", b"test"), (b"origin", origin.encode()), (b"content-type", content_type),
+                            (b"authorization", self.admin["Authorization"].encode()), *headers],
+            }
+            messages = []
+            n = 0
+
+            async def receive():
+                nonlocal n
+                part = chunks[n]
+                n += 1
+                return ({"type": "http.disconnect"} if part is None else
+                        {"type": "http.request", "body": part, "more_body": n < len(chunks)})
+
+            async def send(message):
+                messages.append(message)
+
+            await app(scope, receive, send)
+            starts = [m for m in messages if m["type"] == "http.response.start"]
+            self.assertEqual(len(starts), 1)
+            self.assertEqual(starts[0]["status"], expected)
+            self.assertEqual(n, len(chunks) if consumed is None else consumed)
+            headers_out = dict(starts[0]["headers"])
+            self.assertEqual(headers_out[b"access-control-allow-origin"], origin.encode())
+            self.assertEqual(headers_out[b"x-content-type-options"], b"nosniff")
+            self.assertEqual(headers_out[b"cache-control"], b"no-store")
+            return json.loads(b"".join(m["body"] for m in messages if m["type"] == "http.response.body"))
+
+        async def verify():
+            chunk = b" " * (1024**2)
+            async with app.router.lifespan_context(app):
+                await exercise([], headers=[(b"content-length", str(10 * 1024**2 + 1).encode())])
+                await exercise([], headers=[(b"content-length", b"bad")])
+                exact = await exercise([chunk] * 10, path="/api/test-stream", expected=200)
+                self.assertEqual(exact["chunks"], [len(chunk)] * 10)
+                await exercise([chunk] * 10 + [b"x"])
+                await exercise([chunk] * 10 + [b"x", b"unread"], headers=[(b"transfer-encoding", b"chunked")],
+                               consumed=11)
+                await exercise([chunk] * 10 + [b"x"], headers=[(b"content-length", b"123")])
+                await exercise([chunk] * 10 + [b"x"], path="/api/test-stream")
+                header = (b'--bound\r\nContent-Disposition: form-data; name="file"; filename="test.png"\r\n'
+                          b'Content-Type: image/png\r\n\r\n')
+                await exercise([header] + [chunk] * 10, path="/api/studio/upload",
+                               content_type=b"multipart/form-data; boundary=bound")
+                await exercise([b"{", None], expected=400)
+                await exercise([b'{"nickname":"A",', b'"content":"B"}'], expected=201)
+
+        asyncio.run(verify())
+        self.assertEqual(len(self.client.get("/api/guestbook").json()), 1)
+        self.assertEqual(self.client.get("/api/studio/media", headers=self.admin).json(), [])
+
+    def test_memory_probe_threads_do_not_grow_pointer_cache(self):
+        import ctypes
+        import os
+
+        def read(_):
+            return metrics.memory_mb()
+
+        if os.name == "nt":
+            before = len(ctypes._pointer_type_cache)
+        values = [read(i) for i in range(64)]
+        with ThreadPoolExecutor(max_workers=8) as workers:
+            values.extend(workers.map(read, range(256)))
+        self.assertTrue(all(value is None or value > 0 for value in values))
+        if os.name == "nt":
+            self.assertEqual(len(ctypes._pointer_type_cache), before)
+            with patch.object(metrics, "_GetProcessMemoryInfo", return_value=False):
+                self.assertIsNone(metrics.memory_mb())
+                self.assertEqual(self.client.get("/api/health").status_code, 200)
+        else:
+            with patch("pathlib.Path.read_text", side_effect=OSError):
+                self.assertIsNone(metrics.memory_mb())
+
+    def test_scrypt_concurrency_budget_busy_and_error_release(self):
+        barrier = Barrier(3, timeout=5)
+        release = Event()
+
+        def wait_for_release(*_args, **_kwargs):
+            barrier.wait()
+            release.wait(timeout=5)
+            return bytes(32)
+
+        dummy = "scrypt$00$" + "00" * 32
+        with TestClient(create_app(replace(self.settings, password=dummy))) as client:
+            with patch("app.auth.hashlib.scrypt", side_effect=wait_for_release) as derive, \
+                    ThreadPoolExecutor(max_workers=2) as workers:
+                jobs = [workers.submit(verify_password, "fixture", dummy) for _ in range(2)]
+                try:
+                    barrier.wait()
+                    result = client.post("/api/auth/login", json={"password": "fixture"})
+                    self.assertEqual(result.status_code, 503)
+                    self.assertGreater(int(result.headers["Retry-After"]), 0)
+                    self.assertEqual(derive.call_count, 2)
+                finally:
+                    release.set()
+                self.assertTrue(all(job.result() for job in jobs))
+            with patch("app.auth.hashlib.scrypt", side_effect=[ValueError, ValueError, bytes(32)]):
+                self.assertFalse(verify_password("fixture", dummy))
+                self.assertFalse(verify_password("fixture", dummy))
+                self.assertTrue(verify_password("fixture", dummy))
+
+    def test_views_use_published_and_fixed_titles_and_freeze_work_title(self):
+        self.publish(title="正确标题")
+        self.publish(slug="hidden", status="draft")
+        url = "/api/metrics/view"
+
+        def visit(kind, path, title="客户端文本"):
+            resp = self.client.post(url, json={"kind": kind, "path": path, "title": title})
+            self.assertEqual(resp.status_code, 200, resp.text)
+            return resp.json()["counted"]
+
+        self.assertFalse(visit("blog", "/blog/unknown/"))
+        self.assertFalse(visit("blog", "/blog/read/?slug=hidden"))
+        self.assertTrue(visit("blog", "/blog/cloud/"))
+        self.assertTrue(visit("blog", "/blog/read/?slug=cloud"))
+        self.assertTrue(visit("page", "/resume/"))
+        with patch("app.security.monotonic", return_value=10) as clock:
+            self.assertTrue(visit("work", "/works/xiaohutao/", "作品名"))
+            clock.return_value += 601
+            self.assertTrue(visit("work", "/works/xiaohutao/"))
+            clock.return_value += 601
+            with patch("app.metrics.today", return_value=metrics.today() + timedelta(days=1)):
+                self.assertTrue(visit("work", "/works/xiaohutao/"))
+        with closing(connect(self.settings.db)) as conn:
+            titles = [r[0] for r in conn.execute("SELECT title FROM page_views ORDER BY rowid")]
+            self.assertEqual(titles, ["正确标题", "正确标题", "在线简历", "作品名", "作品名"])
+
+    def test_work_metrics_validate_generated_paths_when_available(self):
+        static = self.settings.db.parent / "dist"
+        page = static / "works/云隙/index.html"
+        page.parent.mkdir(parents=True)
+        page.write_text("<h1>作品</h1>", encoding="utf-8")
+        manifest = static / "static-posts.json"
+        manifest.write_text("[]", encoding="utf-8")
+        with TestClient(create_app(replace(self.settings, manifest=manifest))) as client:
+            for slug, counted in [("missing", False), ("云隙", True)]:
+                response = client.post("/api/metrics/view", json={
+                    "kind": "work", "path": f"/works/{slug}/", "title": "作品",
+                })
+                self.assertEqual(response.status_code, 200)
+                self.assertIs(response.json()["counted"], counted)
+        with closing(connect(self.settings.db)) as db:
+            rows = db.execute("SELECT path FROM page_views").fetchall()
+            self.assertEqual([row["path"] for row in rows], ["/works/%E4%BA%91%E9%9A%99/"])
+
+    def test_delete_storage_outside_write_lock_and_database_retry(self):
+        asset, _ = self.upload_file(picture(), "png")
+        url = "/api/studio/media/" + str(asset["id"])
+        storage = self.client.app.state.media_storage
+        real_delete = storage.delete
+        params = {"expected_url": asset["url"]}
+
+        def delete():
+            return self.client.delete(url, headers=self.admin, params=params)
+
+        def during_io(path):
+            with closing(sqlite3.connect(self.settings.db, timeout=0.1)) as peer, peer:
+                peer.execute("INSERT INTO site_settings VALUES ('sentinel', '{}', 'time')")
+            real_delete(path)
+
+        with patch.object(storage, "delete", side_effect=OSError("private")):
+            failure = delete()
+            self.assertEqual(failure.status_code, 502)
+            self.assertNotIn("private", failure.text)
+        self.assertEqual(self.client.get(asset["url"]).status_code, 200)
+        with closing(connect(self.settings.db)) as db:
+            db.executescript("""
+                CREATE TRIGGER stop_delete BEFORE DELETE ON media_assets
+                BEGIN SELECT RAISE(ABORT, 'simulated error'); END;
+            """)
+            with patch.object(storage, "delete", side_effect=during_io):
+                self.assertEqual(delete().status_code, 503)
+            self.assertEqual(db.execute("SELECT count(*) FROM media_assets").fetchone()[0], 1)
+            self.assertEqual(db.execute("SELECT key FROM site_settings").fetchone()[0], "sentinel")
+            self.assertEqual(self.client.get(asset["url"]).status_code, 404)
+            db.execute("DROP TRIGGER stop_delete")
+        self.assertEqual(delete().status_code, 204)
+        self.assertEqual(self.client.get("/api/studio/media", headers=self.admin).json(), [])
+
+    def test_delete_rechecks_media_identity_after_storage_returns(self):
+        asset, _ = self.upload_file(picture(), "png")
+        second, _ = self.upload_file(picture(), "png")
+        storage = self.client.app.state.media_storage
+        real_delete = storage.delete
+
+        def concurrent_replacement(url):
+            real_delete(url)
+            with closing(connect(self.settings.db)) as peer, peer:
+                peer.execute("DELETE FROM media_assets WHERE id=?", (asset["id"],))
+                peer.execute("UPDATE media_assets SET id=? WHERE id=?", (asset["id"], second["id"]))
+
+        path = "/api/studio/media/" + str(asset["id"])
+        with patch.object(storage, "delete", side_effect=concurrent_replacement) as operation:
+            params = {"expected_url": asset["url"]}
+            for _ in range(2):
+                self.assertEqual(self.client.delete(path, headers=self.admin, params=params).status_code, 409)
+            operation.assert_called_once_with(asset["url"])
+        self.assertEqual(self.client.get("/api/studio/media", headers=self.admin).json()[0]["url"], second["url"])
+        self.assertEqual(self.client.get(second["url"]).status_code, 200)
+
+    def test_cos_client_created_once_with_explicit_timeout(self):
+        module = MagicMock()
+        storage = CosMediaStorage(self.cos_settings())
+        with patch.dict("sys.modules", {"qcloud_cos": module}), ThreadPoolExecutor(max_workers=8) as workers:
+            clients = list(workers.map(lambda _: storage.client, range(32)))
+        self.assertTrue(all(c is clients[0] for c in clients))
+        module.CosConfig.assert_called_once()
+        self.assertEqual(module.CosConfig.call_args.kwargs["Timeout"], 10)
+        module.CosS3Client.assert_called_once()
+
+    def test_static_webp_xmp_and_gif_comments_removed(self):
+        for fmt, field in [("WEBP", "xmp"), ("GIF", "comment")]:
+            with self.subTest(fmt=fmt):
+                raw = BytesIO()
+                Image.new("RGB", (8, 8), "white").save(raw, fmt, **{field: b"private-location"})
+                self.assertIn(b"private-location", raw.getvalue())
+                _, stored = self.upload_file(raw.getvalue(), fmt.lower())
+                self.assertNotIn(b"private-location", stored)
+                with Image.open(BytesIO(stored)) as cleaned:
+                    self.assertNotIn(field, cleaned.info)
+
+    def test_settings_whitespace_and_article_url_validation(self):
+        with (patch.dict("os.environ", {}, clear=True),
+              patch("app.config.dotenv_values", return_value={"KUMOMA_ENV": " PRODUCTION  "})):
+            with self.assertRaises(RuntimeError):
+                Settings.load()
+        with (patch.dict("os.environ", {}, clear=True), patch("app.config.dotenv_values", return_value={
+            "KUMOMA_ENV": None, "KUMOMA_ADMIN_PASSWORD": "test", "KUMOMA_JWT_SECRET": self.settings.secret,
+        })):
+            self.assertFalse(Settings.load().production)
+        for invalid in ["https://:pass@host/", "https://@host", "https://host:", "http://host:0",
+                        "https://host:65536", "https://host:text", "https://[::1]:"]:
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                safe_url(invalid)
+        for valid in ["/uploads/tea.png", "https://example.org:8443/a", "http://[::1]:8000/"]:
+            self.assertEqual(safe_url(valid), valid)
+
+    def test_boolean_series_order_is_not_a_number(self):
+        endpoint = "/api/studio/posts"
+        response = self.client.post(endpoint, json={**POST, "series_order": True}, headers=self.admin)
+        self.assertEqual(response.status_code, 422, response.text)
+        self.assertEqual(self.publish(series_order="42")["series_order"], 42)
+
+    def test_empty_yaml_tags_do_not_break_feed_or_import(self):
+        directory = self.settings.db.parent / "blog"
+        directory.mkdir()
+        (directory / "tea.md").write_text(
+            "---\ntitle: 茶\npubDate: 2026-01-02\ntags:\nsummary: 光\ncategory: 手记\n---\n正文", encoding="utf8"
+        )
+        settings = replace(self.settings, sources=directory)
+        with TestClient(create_app(settings)) as client:
+            self.assertEqual(client.app.state.static_posts["tea"]["tags"], [])
+            client.app.state.static_posts["tea"]["tags"] = None
+            self.assertEqual(client.get("/api/rss.xml").status_code, 200)
+            self.assertEqual(import_posts(settings, directory), (1, 0))
+            self.assertEqual(client.get("/api/posts/tea").json()["tags"], [])
+
 
 class Notifications(unittest.IsolatedAsyncioTestCase):
 
@@ -808,6 +1322,54 @@ class Notifications(unittest.IsolatedAsyncioTestCase):
                     finally:
                         release.set()
                         await task
+
+
+    async def test_webhook_connection_fallback_budget_and_no_resend(self):
+        loop = asyncio.get_running_loop()
+        records = [(0, 0, 0, "", (host, 443)) for host in ("1.1.1.1", "8.8.8.8")]
+        url = "https://hooks.test/notify"
+        writer, reader = MagicMock(), AsyncMock()
+        writer.drain = AsyncMock()
+        reader.readline.return_value = b"HTTP/1.1 204 OK\r\n"
+        webhook.tls_context.cache_clear()
+        self.addCleanup(webhook.tls_context.cache_clear)
+        with (patch.object(loop, "getaddrinfo", return_value=records) as dns,
+              patch("asyncio.open_connection") as connection, patch("ssl.create_default_context") as context):
+            with self.assertRaises(ValueError):
+                await webhook.send("https://hooks.test:", {})
+            dns.assert_not_called()
+            for failed in [OSError(), ssl.SSLError()]:
+                connection.reset_mock()
+                writer.reset_mock()
+                connection.side_effect = [failed, (reader, writer)]
+                await webhook.send(url, {})
+                self.assertEqual([call.args[0] for call in connection.await_args_list], ["1.1.1.1", "8.8.8.8"])
+                self.assertTrue(all(call.kwargs["server_hostname"] == "hooks.test"
+                                    for call in connection.await_args_list))
+                writer.write.assert_called_once()
+                writer.close.assert_called_once()
+            context.assert_called_once()
+            for stage in ["write", "drain", "readline"]:
+                connection.reset_mock()
+                writer.reset_mock()
+                connection.side_effect = [(reader, writer), (reader, writer)]
+                failed = reader.readline if stage == "readline" else getattr(writer, stage)
+                failed.side_effect = OSError("unknown result")
+                with self.assertRaises(OSError):
+                    await webhook.send(url, {})
+                failed.side_effect = None
+                self.assertEqual(connection.await_count, 1)
+                writer.write.assert_called_once()
+                writer.close.assert_called_once()
+
+            async def slow(*args, **kwargs):
+                await asyncio.sleep(2)
+
+            connection.reset_mock()
+            connection.side_effect = slow
+            with patch.object(webhook, "TIMEOUT", 0.12), self.assertLogs("app.webhook", "WARNING"):
+                await asyncio.wait_for(webhook.deliver(url, {}), timeout=1)
+            self.assertEqual(connection.await_count, 2)
 
     async def test_webhook_rejects_private_and_mixed_dns(self):
         loop = asyncio.get_running_loop()

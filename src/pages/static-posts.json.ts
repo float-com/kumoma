@@ -1,8 +1,10 @@
+import { staticSlug } from '../lib/articles'
 import { posts } from '../lib/blog'
 
 export async function GET() {
-  const registry = (await posts()).map(({ id, data }) => ({
-    slug: id,
+  const seen = new Set<string>()
+  const registry = (await posts()).map(({ id, data, filePath }) => ({
+    slug: staticSlug(id, filePath ?? 'static-posts.json', seen),
     title: data.title,
     summary: data.summary,
     category: data.category,

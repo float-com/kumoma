@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ImagePlus, Save, Send, WandSparkles } from 'lucide-react'
 import { projects } from '../../config/projects'
 import { errorText, upload, uploadSummary, type Article, type Preset } from '../../lib/api'
-import { readUrl, validSlug } from '../../lib/articles'
+import { readUrl, validArticleUrl, validSlug } from '../../lib/articles'
 import { notify } from '../../lib/feedback'
 import { extractSummary, slugifyTitle } from '../../lib/studioMarkdown'
 import { parseTags } from '../../lib/studioSnapshots'
@@ -11,9 +11,15 @@ import StylePicker from './StylePicker'
 import type { ArticleModel } from './useArticleDraft'
 
 const categories = ['技术笔记', '独立游戏', '算法竞赛', '全栈开发', '随笔']
-type Props = { model: ArticleModel; token: string; close: () => void; previewStyle: (key: Preset) => void }
+type Props = {
+  model: ArticleModel
+  token: string
+  close: () => void
+  previewStyle: (key: Preset) => void
+  suspended: boolean
+}
 
-export default function PublishDialog({ model, token, close, previewStyle }: Props) {
+export default function PublishDialog({ model, token, close, previewStyle, suspended }: Props) {
   const { published, archived, busy, save, begin, end, message, setMessage } = model
   // 预填与取消都不写入编辑器和自动保存队列。只有确认时才将这一版设置提交给保存逻辑。
   const [fields, setFields] = useState<Article>(() => ({
@@ -28,14 +34,8 @@ export default function PublishDialog({ model, token, close, previewStyle }: Pro
   }
   const slug = fields.slug.trim()
   const cover = fields.cover?.trim()
-  const safeCover =
-    !cover ||
-    (!/[\s\\]/.test(cover) &&
-      (/^\/(?!\/)/.test(cover) ||
-        (/^https?:\/\//i.test(cover) &&
-          URL.canParse(cover) &&
-          !new URL(cover).username &&
-          !new URL(cover).password)))
+  const safeCover = !cover || validArticleUrl(cover)
+  const customProjects = fields.related_projects.filter((slug) => !projects.some((p) => p.slug === slug))
   async function addCover(file: File) {
     if (!begin('upload')) return
     try {
@@ -58,7 +58,19 @@ export default function PublishDialog({ model, token, close, previewStyle }: Pro
       setMessage('请填写站内绝对路径或有效的 HTTP(S) 封面地址。')
       return
     }
-    if (badges.length > 18 || badges.some((tag) => tag.length > 32)) {
+    if (fields.original_url && !validArticleUrl(fields.original_url)) {
+      setMessage('请在进阶信息中修正或清除 original_url 原文链接（最多 2048 字）。')
+      return
+    }
+    if ([fields.series, fields.migrated_from].some((value) => value && Array.from(value).length > 80)) {
+      setMessage('请检查进阶信息，系列与迁移来源各不超过 80 个字符。')
+      return
+    }
+    if (fields.related_projects.length > 40 || fields.related_projects.some((item) => !validSlug(item))) {
+      setMessage('请检查进阶信息，每个关联作品都要有合法 Slug，最多 40 项。')
+      return
+    }
+    if (badges.length > 18 || badges.some((tag) => Array.from(tag).length > 32)) {
       setMessage('最多填写 18 个标签，每个标签不超过 32 字。')
       return
     }
@@ -69,14 +81,25 @@ export default function PublishDialog({ model, token, close, previewStyle }: Pro
       setMessage('篇序请填写 1 到 100000 之间的整数。')
       return
     }
-    if (await save(status, 'manual', { draft: { ...fields, cover: cover || null }, tags })) close()
+    if (
+      await save(status, 'manual', {
+        draft: {
+          ...fields,
+          cover: cover || null,
+          original_url: fields.original_url?.trim() || null,
+          migrated_from: fields.migrated_from?.trim() || null,
+        },
+        tags,
+      })
+    )
+      close()
   }
   function cancel() {
     setMessage('')
     close()
   }
   return (
-    <Dialog title="发布设置" variant="publish-dialog" close={cancel}>
+    <Dialog title="发布设置" variant="publish-dialog" suspended={suspended} close={cancel}>
       <form
         className="publish-form"
         onSubmit={(e) => {
@@ -93,13 +116,17 @@ export default function PublishDialog({ model, token, close, previewStyle }: Pro
                 name="slug"
                 autoComplete="off"
                 spellCheck={false}
-                maxLength={96}
+                maxLength={192}
                 value={fields.slug}
                 readOnly={archived}
                 onChange={(e) => patch({ slug: e.target.value.toLowerCase() })}
               />
               <small className="url-preview">
-                {slug ? decodeURI(readUrl(slug)) : '留空时按文章标题自动生成网址'}
+                {!slug
+                  ? '留空时按文章标题自动生成网址'
+                  : validSlug(slug)
+                    ? decodeURI(readUrl(slug))
+                    : '请输入合法 Slug（最多 96 个字符）'}
                 {archived && ' · 静态归档不可改名'}
               </small>
             </label>
@@ -231,9 +258,7 @@ export default function PublishDialog({ model, token, close, previewStyle }: Pro
                     max={100000}
                     value={fields.series_order ?? ''}
                     name="seriesOrder"
-                    onChange={(e) =>
-                      patch({ series_order: e.target.value ? Number(e.target.value) : null })
-                    }
+                    onChange={(e) => patch({ series_order: e.target.value ? Number(e.target.value) : null })}
                   />
                 </label>
               </div>
@@ -256,7 +281,39 @@ export default function PublishDialog({ model, token, close, previewStyle }: Pro
                     {p.kind === 'game' ? p.subtitle : p.name}
                   </label>
                 ))}
+                {customProjects.map((slug) => (
+                  <label key={slug}>
+                    <input
+                      type="checkbox"
+                      checked
+                      onChange={() =>
+                        patch({ related_projects: fields.related_projects.filter((item) => item !== slug) })
+                      }
+                    />
+                    {slug}（自定义）
+                  </label>
+                ))}
               </fieldset>
+              {(fields.migrated_from !== null || fields.original_url !== null) && (
+                <div>
+                  <label>
+                    迁移来源
+                    <input
+                      name="migratedFrom"
+                      value={fields.migrated_from ?? ''}
+                      onChange={(e) => patch({ migrated_from: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    原文链接
+                    <input
+                      name="originalUrl"
+                      value={fields.original_url ?? ''}
+                      onChange={(e) => patch({ original_url: e.target.value })}
+                    />
+                  </label>
+                </div>
+              )}
             </details>
           </fieldset>
         </div>

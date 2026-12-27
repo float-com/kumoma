@@ -64,7 +64,9 @@ def read(slug: Slug, conn: DB):
 
 @router.post("/posts/{slug}/like")
 def like(slug: Slug, request: Request, conn: DB):
-    limit(request, "like", 1, slug)
+    visitor = limit(request, "likes", 30)
+    require(conn.execute("SELECT 1 FROM posts WHERE slug=? AND status='published'", (slug,)).fetchone())
+    request.app.state.limiter.take(("like", visitor, slug), 1)
     with conn:
         result = conn.execute("""
             UPDATE posts SET likes=likes+1 WHERE slug=? AND status='published' RETURNING likes

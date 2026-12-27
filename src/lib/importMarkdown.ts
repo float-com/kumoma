@@ -1,6 +1,7 @@
 import { Lexer, type Tokens } from 'marked'
 import { isMap, parseDocument } from 'yaml'
 import type { Article, Preset } from './api'
+import { validArticleUrl, validSlug } from './articles.ts'
 
 function scalar(value: unknown) {
   return typeof value === 'string' || typeof value === 'number' ? String(value).trim() : ''
@@ -11,17 +12,44 @@ function list(value: unknown) {
   return [...new Set(items.map(scalar).filter(Boolean))]
 }
 
-function safeLink(raw: unknown) {
-  const value = scalar(raw)
-  if (!value) return null
-  if (!/[\x00-\x20\x7f\\]/.test(value)) {
-    if (/^\/(?!\/)/.test(value)) return value
-    if (/^https?:\/\//i.test(value) && URL.canParse(value)) {
-      const url = new URL(value)
-      if (!url.username && !url.password) return value
-    }
-  }
-  throw new Error('请将封面或原文链接改为站内路径或 HTTP(S) 地址。')
+function clipped(text: string, limit: number) {
+  return Array.from(text)
+    .slice(0, limit)
+    .join('')
+    .replace(/[\uD800-\uDFFF]$/u, '')
+}
+
+function optionalText(value: unknown, field: string, limit = 80) {
+  if (value == null) return null
+  if (typeof value !== 'string' || Array.from(value.trim()).length > limit)
+    throw new Error(field + ' 必须为不超过 ' + limit + ' 个字符的文本。')
+  return value.trim() || null
+}
+
+function safeLink(raw: unknown, field: string) {
+  const url = optionalText(raw, field, 2048)
+  if (url && !validArticleUrl(url)) throw new Error(field + ' 请使用站内绝对路径或有效的 HTTP(S) 地址。')
+  return url
+}
+
+function seriesOrder(raw: unknown) {
+  if (raw == null) return null
+  const number = typeof raw === 'string' && /^\d+$/.test(raw.trim()) ? Number(raw) : raw
+  if (typeof number !== 'number' || !Number.isInteger(number) || number < 1 || number > 100000)
+    throw new Error('series_order 篇序必须是 1 到 100000 之间的整数。')
+  return number
+}
+
+function relatedProjects(value: unknown): string[] {
+  if (value == null) return []
+  const items = typeof value === 'string' ? value.split(/[、,，]/) : value
+  if (
+    !Array.isArray(items) ||
+    items.length > 40 ||
+    items.some((item) => typeof item !== 'string' || !validSlug(item.trim()))
+  )
+    throw new Error('related_projects 最多 40 项，每个关联作品都要填写合法 Slug。')
+  return [...new Set<string>(items.map((item) => item.trim()))]
 }
 
 function metadata(text: string): Record<string, unknown> {
@@ -45,7 +73,7 @@ export function parseMarkdown(name: string, input: string): Article {
   const hasFront = front?.index === 0
   const meta = hasFront ? metadata(front[1]) : {}
   let body = hasFront ? source.slice(front[0].length) : source
-  if (body.length > 500000) throw new Error('正文超过 50 万字，请拆分后再导入。')
+  if (Array.from(body).length > 500000) throw new Error('正文超过 50 万字，请拆分后再导入。')
   const blocks = Lexer.lex(body)
   const heading = blocks.find(
     (token): token is Tokens.Heading => token.type === 'heading' && token.depth === 1,
@@ -53,29 +81,38 @@ export function parseMarkdown(name: string, input: string): Article {
   const paragraph = blocks.find((token): token is Tokens.Paragraph => token.type === 'paragraph')
   const filename = name.replace(/\.md$/i, '')
   const title = scalar(meta.title) || scalar(heading?.text) || filename
-  if (heading && heading === blocks[0] && heading.text === title)
-    body = body.slice(heading.raw.length).replace(/^\n+/, '')
-  const inferred = scalar(paragraph?.text)
-    .replace(/!?\[([^\]]*)\]\([^)]+\)/g, '$1')
-    .replace(/[*_`]/g, '')
-    .replace(/\s+/g, ' ')
-    .slice(0, 110)
-  const slug = (scalar(meta.slug) || filename)
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/[^a-z0-9_\p{Script=Han}-]+/gu, '-')
-    .replace(/^[-_]+|[-_]+$/g, '')
-    .slice(0, 96)
+  const first = blocks.find((token) => token.type !== 'space')
+  if (heading && first === heading && heading.text === title) {
+    const offset = blocks
+      .slice(0, blocks.indexOf(heading))
+      .reduce((total, token) => total + token.raw.length, 0)
+    body = body.slice(offset + heading.raw.length).replace(/^\n+/, '')
+  }
+  const inferred = clipped(
+    scalar(paragraph?.text)
+      .replace(/!?\[([^\]]*)\]\([^)]+\)/g, '$1')
+      .replace(/[*_`]/g, '')
+      .replace(/\s+/g, ' '),
+    110,
+  )
+  const slug = clipped(
+    (scalar(meta.slug) || filename)
+      .normalize('NFKC')
+      .toLowerCase()
+      .replace(/[^a-z0-9_\p{Script=Han}-]+/gu, '-')
+      .replace(/^[-_]+|[-_]+$/g, ''),
+    96,
+  ).replace(/[-_]+$/, '')
   const preset = scalar(meta.stylePreset ?? meta.style_preset)
-  const order = Number(meta.seriesOrder ?? meta.series_order)
-  const original = safeLink(meta.originalUrl ?? meta.original_url)
+  const order = seriesOrder(meta.seriesOrder ?? meta.series_order)
+  const original = safeLink(meta.originalUrl ?? meta.original_url, 'original_url 原文链接')
   const tags = list(meta.tags)
   const category =
     scalar(meta.category) || scalar(meta.categories) || list(meta.categories ?? meta.category)[0] || '随笔'
   const summary = scalar(meta.summary) || scalar(meta.description) || inferred
-  if (title.length > 150 || category.length > 32 || summary.length > 500)
+  if (Array.from(title).length > 150 || Array.from(category).length > 32 || Array.from(summary).length > 500)
     throw new Error('标题、分类和摘要最多分别支持 150、32 和 500 个字符。')
-  if (tags.length > 18 || tags.some((tag) => tag.length > 32))
+  if (tags.length > 18 || tags.some((tag) => Array.from(tag).length > 32))
     throw new Error('最多使用 18 个标签，每个标签不超过 32 个字符。')
   return {
     title,
@@ -85,13 +122,13 @@ export function parseMarkdown(name: string, input: string): Article {
     tags,
     content_md: body,
     style_preset: ['paper', 'night', 'hud', 'journal'].includes(preset) ? (preset as Preset) : 'paper',
-    series: scalar(meta.series) || null,
-    series_order: Number.isInteger(order) && order > 0 ? order : null,
-    related_projects: list(meta.relatedProjects ?? meta.related_projects),
-    cover: safeLink(meta.cover),
+    series: optionalText(meta.series, 'series 系列'),
+    series_order: order,
+    related_projects: relatedProjects(meta.relatedProjects ?? meta.related_projects),
+    cover: safeLink(meta.cover, 'cover 封面'),
     status: 'draft',
     migrated_from:
-      scalar(meta.migratedFrom ?? meta.migrated_from) ||
+      optionalText(meta.migratedFrom ?? meta.migrated_from, 'migrated_from 迁移来源') ||
       (/^https?:\/\/(?:[\w-]+\.)*csdn\.net\//i.test(original || '') ? 'CSDN' : null),
     original_url: original,
   }

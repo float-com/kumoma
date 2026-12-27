@@ -188,6 +188,7 @@ export default function ArticleLibrary({ model, open, compact = false }: Props) 
                 className="more row-remove"
                 aria-label={compact ? '删除《' + p.title + '》' : '删除'}
                 disabled={!!busy}
+                title={'删除此版本 · ' + new Date(p.updated_at).toLocaleString('zh-CN')}
                 onClick={() => void remove(p)}
               >
                 <Trash2 size={15} />

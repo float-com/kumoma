@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readUrl, validSlug } from '../src/lib/articles.ts'
 import { importMarkdown, parseMarkdown } from '../src/lib/importMarkdown.ts'
 import { greeting, secretLine } from '../src/lib/greetings.ts'
 import { uploadSummary } from '../src/lib/api.ts'
@@ -132,5 +133,59 @@ test('演示视频只允许站内视频和合法 BV 号，配置引用都能找�
       assert.ok((await stat('public' + p.videoUrl)).size > 0)
     }
     if (p.bilibiliBvid) assert.ok(bilibiliPlayer(p.bilibiliBvid))
+  }
+})
+
+test('导入在补充平面汉字边界按码点截断，网址预览不会因孤立代理崩溃', () => {
+  for (const n of [94, 95, 96]) {
+    const slug = 'a'.repeat(n) + '𠀀字'
+    const text = '甲'.repeat(109) + '𠀀文'
+    const post = parseMarkdown('原稿.md', '---\nslug: ' + slug + '\n---\n' + text)
+    assert.equal(post.slug, Array.from(slug).slice(0, 96).join(''))
+    assert.equal(post.summary, '甲'.repeat(109) + '𠀀')
+    assert.ok(validSlug(post.slug))
+    assert.doesNotThrow(() => decodeURI(readUrl(post.slug)))
+  }
+  assert.doesNotThrow(() => decodeURI(readUrl('cloud\ud800')))
+  assert.equal(parseMarkdown('x.md', '---\nslug: ' + 'a'.repeat(95) + '-end\n---\n正文').slug, 'a'.repeat(95))
+})
+
+test('导入校验隐藏字段、系列范围及地址，不清除合法自定义项目', () => {
+  const read = (fields) => parseMarkdown('x.md', '---\n' + fields + '\n---\n正文')
+  for (const bad of [
+    'series: ' + 'a'.repeat(81),
+    'migrated_from: ' + '甲'.repeat(81),
+    'cover: /' + 'i'.repeat(2048),
+    'originalUrl: https://example.org/' + 'x'.repeat(2040),
+    'original_url: https://:pass@host',
+    'cover: https://host:0',
+    'cover: "https://host:"',
+    'cover: https://host:65536/x',
+    'cover: true',
+    'series_order: true',
+    'seriesOrder: "5.1"',
+    'seriesOrder: 0',
+    'series_order: 100001',
+    'related_projects: [bad/path]',
+    'relatedProjects: [ok, false]',
+    'relatedProjects: [' + Array.from({ length: 41 }, (_, i) => 'game-' + i).join(', ') + ']',
+  ])
+    assert.throws(() => read(bad), /series|migrated_from|cover|original_url|related_projects/, bad)
+  const custom = read(
+    'related_projects: [custom-game, 𠀀-工具]\nseriesOrder: "100000"\noriginalUrl: https://host:8443/path',
+  )
+  assert.deepEqual(custom.related_projects, ['custom-game', '𠀀-工具'])
+  assert.equal(custom.series_order, 100000)
+  assert.equal(custom.original_url, 'https://host:8443/path')
+  assert.equal(read('series: ' + '𠀀'.repeat(80)).series, '𠀀'.repeat(80))
+})
+
+test('仅剥离第一个实质块的重复 H1，空行和 CRLF 不改变缩进与其余正文', () => {
+  for (const gap of ['', '\n', '\n\n', '\n\n\n']) {
+    const text = '---\ntitle: 云隙\n---\n' + gap + '# 云隙\n\n    code\n\n# 云隙\n'
+    assert.equal(parseMarkdown('a.md', text.replaceAll('\n', '\r\n')).content_md, '    code\n\n# 云隙\n')
+  }
+  for (const body of ['\n# 其他\n\n文字', '开场\n\n# 云隙', '~~~\n# 云隙\n~~~', '    # 云隙']) {
+    assert.equal(parseMarkdown('a.md', '---\ntitle: 云隙\n---\n' + body).content_md, body)
   }
 })

@@ -22,22 +22,22 @@ CREATE TABLE IF NOT EXISTS posts (
     created_at TEXT NOT NULL, updated_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS notes (
-    id INTEGER PRIMARY KEY, tag TEXT NOT NULL, mood TEXT NOT NULL, content TEXT NOT NULL,
+    id INTEGER PRIMARY KEY AUTOINCREMENT, tag TEXT NOT NULL, mood TEXT NOT NULL, content TEXT NOT NULL,
     image TEXT, link TEXT, created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS guestbook (
-    id INTEGER PRIMARY KEY, nickname TEXT NOT NULL, mood TEXT NOT NULL,
+    id INTEGER PRIMARY KEY AUTOINCREMENT, nickname TEXT NOT NULL, mood TEXT NOT NULL,
     paper_style TEXT NOT NULL CHECK(paper_style IN ('amber','sage','cream')),
     content TEXT NOT NULL, ip_hash TEXT NOT NULL, is_pinned INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS post_comments (
-    id INTEGER PRIMARY KEY, post_slug TEXT NOT NULL REFERENCES posts(slug)
+    id INTEGER PRIMARY KEY AUTOINCREMENT, post_slug TEXT NOT NULL REFERENCES posts(slug)
         ON UPDATE CASCADE ON DELETE CASCADE,
     nickname TEXT NOT NULL, content TEXT NOT NULL, ip_hash TEXT NOT NULL, created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS media_assets (
-    id INTEGER PRIMARY KEY, filename TEXT NOT NULL, url TEXT NOT NULL UNIQUE,
+    id INTEGER PRIMARY KEY AUTOINCREMENT, filename TEXT NOT NULL, url TEXT NOT NULL UNIQUE,
     mime_type TEXT NOT NULL, size_bytes INTEGER NOT NULL, created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS page_views (
@@ -116,14 +116,14 @@ def insert_post(conn: sqlite3.Connection, data: dict) -> None:
         """, data)
 
 
-def update_post(conn: sqlite3.Connection, old: str, data: dict) -> int:
+def update_post(conn: sqlite3.Connection, old: str, data: dict, *, placeholder_only: bool = False) -> int:
+    condition = " AND content_md IS NULL" if placeholder_only else ""
     return conn.execute("""
         UPDATE posts SET slug=:slug, title=:title, summary=:summary, content_md=:content_md,
             category=:category, tags_json=:tags_json, style_preset=:style_preset, cover=:cover,
             series=:series, series_order=:series_order, related_projects_json=:related_projects_json,
             status=:status, migrated_from=:migrated_from, original_url=:original_url, updated_at=:updated_at
-        WHERE slug=:old
-        """, {**data, "old": old}).rowcount
+        WHERE slug=:old""" + condition, {**data, "old": old}).rowcount
 
 
 def public_post(conn: sqlite3.Connection, slug: str) -> sqlite3.Row:
@@ -151,7 +151,8 @@ def initialize(settings: Settings) -> dict[str, dict]:
                     INSERT INTO posts(slug,title,summary,category,tags_json,style_preset,
                         related_projects_json,status,created_at,updated_at)
                     VALUES(:slug,:title,'','', '[]','paper','[]','published',:date,:date)
-                    ON CONFLICT(slug) DO UPDATE SET title=excluded.title,status='published'
+                    ON CONFLICT(slug) DO UPDATE SET title=excluded.title,status='published',
+                        created_at=excluded.created_at,updated_at=excluded.updated_at
                         WHERE posts.content_md IS NULL
                     """, item)
     return {item["slug"]: item for item in entries}

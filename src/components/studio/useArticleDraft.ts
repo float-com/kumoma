@@ -9,12 +9,10 @@ import {
   blankArticle,
   editablePost,
   parseTags,
-  readSnapshot,
-  removeSnapshot,
-  snapshotDiffers,
-  writeSnapshot,
-  type Snapshot,
+  newDraftId,
+  type Recovery,
 } from '../../lib/studioSnapshots'
+import { useDraftRecovery } from './useDraftRecovery'
 
 const jobs = {
   load: '载入中…',
@@ -68,8 +66,9 @@ export function useArticleDraft({
   dirty,
   setDirty,
   active,
+  settingsOpen = false,
   onImported,
-}: EditorProps & { onImported: () => void }) {
+}: EditorProps & { settingsOpen?: boolean; onImported: () => void }) {
   const { data, reload, error } = useRemote<EditorEntry[]>(collection, token)
   const entries = data ?? []
   const [draft, setDraft] = useState(blankArticle)
@@ -83,15 +82,22 @@ export function useArticleDraft({
   const [job, setJob] = useState<Job | null>(null)
   const busy = job ? jobs[job] : ''
   const [message, setMessage] = useState('')
-  const [failed, setFailed] = useState(false)
+  const [failed, setFailed] = useState<'auth' | 'server' | 'local' | 'invalid' | null>(null)
+  const [missing, setMissing] = useState(false)
+  const [resuming, setResuming] = useState(false)
+  const paused = useRef(false)
+  const [localError, setLocalError] = useState(false)
   const [conflict, setConflict] = useState<Conflict | null>(null)
   const [comparing, setComparing] = useState(false)
-  const [snapshot, setSnapshot] = useState(() => recover('', blankArticle, ''))
+  const recovery = useDraftRecovery(data)
+  const { snapshot, discard } = recovery
   const [stamp, setStamp] = useState<Stamp>({ label: '尚未保存' })
   const locked = useRef(false)
   const revision = useRef(0)
+  const latest = useRef({ draft, tags })
   const plan = autosavePlan(record, !!draft.title.trim() && validSlug(draft.slug))
-  const localOnly = plan?.target === 'snapshot'
+  const localOnly =
+    plan?.target === 'snapshot' || missing || !!conflict || failed === 'server' || failed === 'auth'
   const readOnly = job !== null && job !== 'autosave'
 
   function begin(job: Job) {
@@ -105,50 +111,63 @@ export function useArticleDraft({
     locked.current = false
     setJob(null)
   }
-  function recover(key: string, fields: Article, tagText: string) {
-    const saved = readSnapshot(key)
-    return saved && snapshotDiffers(saved, fields, tagText) ? saved : null
+  function persist() {
+    const savedAt = Date.now()
+    const ok = recovery.persist(original, {
+      version: 1,
+      revision: revision.current,
+      savedAt,
+      baseUpdatedAt: version,
+      ...latest.current,
+    })
+    setLocalError(!ok)
+    if (ok) setStamp({ label: '已存本地快照', at: savedAt })
+    else setMessage('浏览器存储不可用或已满，请手动保存或导出 Markdown。')
+    return ok
   }
   function update(changes: Partial<Article>, tagText?: string) {
     revision.current++
-    setDraft((prev) => ({ ...prev, ...changes }))
+    const current = latest.current
+    latest.current = { draft: { ...current.draft, ...changes }, tags: tagText ?? current.tags }
+    setDraft(latest.current.draft)
     if (tagText !== undefined) setTags(tagText)
+    recovery.select(null)
     setDirty(true)
-    setFailed(false)
+    if (failed !== 'server' && failed !== 'auth') setFailed(null)
     setMessage('')
     setStamp((prev) => ({ ...prev, label: localOnly ? '本地快照待保存' : '等待自动保存' }))
   }
   function load(post: PublishedPost | null, imported?: Article) {
     const fields = imported || (post ? editablePost(post) : blankArticle)
     const text = fields.tags.join('，')
+    recovery.open(post?.slug ?? '', fields, text, !!imported)
+    latest.current = { draft: fields, tags: text }
     setDraft(fields)
+    setMissing(false)
+    setLocalError(false)
+    setResuming(false)
     setTags(text)
     setRecord(post)
     setVersion(post?.updated_at ?? null)
     setEpoch((prev) => prev + 1)
     setDirty(!!imported)
-    setFailed(false)
+    setFailed(null)
     setConflict(null)
     setComparing(false)
     setMessage('')
-    setSnapshot(imported ? null : recover(post?.slug || '', fields, text))
     setStamp(
       post
         ? { label: post.status === 'published' ? '已发布' : '已存草稿', at: Date.parse(post.updated_at) }
         : { label: imported ? '本地快照待保存' : '尚未保存' },
     )
   }
-  function discard() {
-    removeSnapshot(original)
-    setSnapshot(null)
-  }
-  function restore(saved: Snapshot) {
+  function restore(saved: Recovery) {
     if (dirty && !confirm('用快照替换当前尚未保存的更改？')) return
     update({ ...saved.draft, status: record?.status ?? 'draft' }, saved.tags)
     // 快照基于旧版本时不能把新拉到的时间戳当作自己的版本。
     if (record && saved.baseUpdatedAt) setVersion(saved.baseUpdatedAt)
     setEpoch((prev) => prev + 1)
-    setSnapshot(null)
+    recovery.accept(saved)
     setStamp({ label: '已恢复本地快照', at: saved.savedAt })
   }
   function canLeave() {
@@ -175,19 +194,22 @@ export function useArticleDraft({
 
   async function save(
     status: Status,
-    mode: 'manual' | 'auto' | 'overwrite' = 'manual',
+    mode: 'manual' | 'auto' | 'overwrite' | 'copy' = 'manual',
     fields?: SaveFields,
   ) {
     if (locked.current) return
-    if (conflict && mode !== 'overwrite') {
-      setComparing(true)
-      return
-    }
     const auto = mode === 'auto'
-    if (auto && (plan?.target !== 'server' || status !== 'draft' || snapshot)) return
+    const copy = mode === 'copy'
+    if (copy ? !missing || status !== 'draft' : missing) return
+    if (auto && (conflict || plan?.target !== 'server' || status !== 'draft' || snapshot)) return
+    if (mode === 'overwrite' && (!conflict || conflict.intent !== status)) return
     const input = fields?.draft ?? draft
     const nextTags = fields?.tags ?? tags
-    const slug = input.slug.trim() || slugifyTitle(input.title)
+    let slug = input.slug.trim() || slugifyTitle(input.title)
+    if (copy) {
+      const base = validSlug(slug) ? slug : slugifyTitle(input.title)
+      slug = Array.from(base).slice(0, 77).join('') + '-copy-' + newDraftId().slice(0, 12)
+    }
     // 接口要求标题非空。临时标题仅用于草稿，正文和第一行标题始终独立。
     const title = input.title.trim() || (status === 'draft' ? '未命名草稿 · ' + slug : '')
     if (!title) {
@@ -202,19 +224,29 @@ export function useArticleDraft({
       setMessage('发布前请写一点正文。')
       return
     }
-    if (status === 'draft' && archived) {
+    if (status === 'draft' && archived && !copy) {
       setMessage('仍有静态归档，不能转为草稿。')
       return
     }
+    if (conflict && mode === 'manual') {
+      // 每次显式选择都重新核对目标状态，只有在对照框确认后才发出覆盖请求。
+      if (fields) update({ ...input, title, slug }, nextTags)
+      setConflict({ ...conflict, intent: status })
+      setMessage('')
+      setComparing(true)
+      return
+    }
     if (
+      !copy &&
       status === 'draft' &&
       (published || conflict?.server.status === 'published') &&
       !confirm('转为草稿后，公开页面将不再展示这篇在线文章。继续吗？')
     )
       return
-    if (snapshot && !confirm('保存当前内容后，将丢弃尚未恢复的本地快照。继续吗？')) return
     if (!begin(auto ? 'autosave' : 'save')) return
+    setResuming(false)
     const sent = revision.current
+    const editing = !!original && !copy
     const expected = mode === 'overwrite' ? conflict?.server.updated_at : version
     const body = {
       ...input,
@@ -223,27 +255,30 @@ export function useArticleDraft({
       status,
       category: input.category.trim() || '随笔',
       tags: parseTags(nextTags),
-      ...(original && { expected_updated_at: expected }),
+      ...(editing && { expected_updated_at: expected }),
     }
     try {
-      const saved = await api<PublishedPost>(original ? endpoint(original) : collection, {
+      const saved = await api<PublishedPost>(editing ? endpoint(original) : collection, {
         token,
         body,
-        method: original ? 'PUT' : 'POST',
+        method: editing ? 'PUT' : 'POST',
       })
       setRecord(saved)
       setVersion(saved.updated_at)
       setConflict(null)
       setComparing(false)
-      setFailed(false)
-      discard()
-      if (original !== saved.slug) removeSnapshot(saved.slug)
+      setFailed(null)
+      setMissing(false)
+      setLocalError(false)
+      recovery.clearOwn()
+      recovery.select(null)
       // 后台保存时允许继续输入。回包只确认发出时的修订，绝不替换后来的文本或重建撤销栈。
       const newer = sent !== revision.current
       if (!newer) {
         setDirty(false)
-        setDraft(editablePost(saved))
-        setTags(saved.tags.join('，'))
+        latest.current = { draft: editablePost(saved), tags: saved.tags.join('，') }
+        setDraft(latest.current.draft)
+        setTags(latest.current.tags)
       }
       const label = auto
         ? '已自动保存'
@@ -262,11 +297,29 @@ export function useArticleDraft({
         // 弹窗的改动只在明确提交后进入冲突版本，保证覆盖重试带上本次填写的信息。
         if (fields) update({ ...input, title, slug }, nextTags)
         setConflict({ server, intent: status, message: errorText(e) })
-        setComparing(true)
+        setComparing(!auto || !settingsOpen)
+        persist()
+      } else if (editing && e instanceof ApiError && e.status === 404) {
+        if (fields) update({ ...input, title, slug }, nextTags)
+        setConflict(null)
+        setComparing(false)
+        setMissing(true)
+        setDirty(true)
+        if (persist()) setMessage('远端文章已改名或删除，变更暂存本机。')
+        void reload()
+      } else if (e instanceof ApiError && e.status === 401) {
+        // 登录恢复只唤醒原草稿的自动保存，发布对话框继续由用户确认。
+        setFailed('auth')
+        if (dirty) persist()
+      } else if (!(e instanceof ApiError) || e.status >= 500) {
+        if (fields) update({ ...input, title, slug }, nextTags)
+        setFailed('server')
+        setDirty(true)
+        if (persist()) setMessage('保存结果未确认，变更暂存本机。请联网后手动保存并核对版本。')
       } else {
+        // Slug 占用与字段校验不改变对照版本，允许回到设置修正后再核对。
         setMessage(errorText(e))
-        // 手动提交失败时，仍为新稿和已发布文章保留本地恢复途径。
-        setFailed(!localOnly && sent === revision.current)
+        if (!localOnly && sent === revision.current) setFailed('invalid')
       }
     } finally {
       end()
@@ -274,27 +327,34 @@ export function useArticleDraft({
   }
   function pull() {
     if (!conflict || locked.current) return
-    discard()
     load(conflict.server)
     void reload()
     notify('已拉取服务端版本', 'note')
   }
   useEffect(() => {
-    if (!dirty || busy || failed || conflict || snapshot || !plan || (!localOnly && !active)) return
-    const timer = window.setTimeout(() => {
-      if (locked.current) return
-      if (!localOnly) {
-        void save('draft', 'auto')
-        return
-      }
-      const savedAt = Date.now()
-      if (writeSnapshot(original, { version: 1, savedAt, baseUpdatedAt: version, draft, tags })) {
-        setStamp({ label: '已存本地快照', at: savedAt })
-      } else {
-        setMessage('浏览器存储不可用或已满，请手动保存文章。')
-        setFailed(true)
-      }
-    }, plan.delay)
+    if (failed !== 'auth') return
+    if (!active) {
+      paused.current = true
+      return
+    }
+    if (!paused.current) return
+    paused.current = false
+    setFailed(null)
+    setResuming(dirty && record?.status === 'draft' && !conflict && !missing)
+  }, [active, token, failed, dirty, record, conflict, missing])
+
+  useEffect(() => {
+    if (!dirty || busy || failed === 'local' || snapshot) return
+    if (!localOnly && (failed || !active || !plan || (settingsOpen && !resuming))) return
+    const timer = window.setTimeout(
+      () => {
+        if (locked.current) return
+        if (localOnly) {
+          if (!persist() && !failed) setFailed('local')
+        } else void save('draft', 'auto')
+      },
+      localOnly ? 1500 : plan!.delay,
+    )
     return () => clearTimeout(timer)
   }, [
     draft,
@@ -310,6 +370,8 @@ export function useArticleDraft({
     snapshot,
     token,
     active,
+    settingsOpen,
+    resuming,
   ])
 
   async function remove(p: EditorEntry) {
@@ -327,13 +389,18 @@ export function useArticleDraft({
     )
       return
     try {
-      await api(endpoint(p.slug), { token, method: 'DELETE' })
-      removeSnapshot(p.slug)
+      const query = new URLSearchParams({ expected_updated_at: p.updated_at })
+      await api(endpoint(p.slug) + '?' + query, { token, method: 'DELETE' })
       if (original === p.slug) load(null)
       notify('在线版本已删除', 'note')
       void reload()
     } catch (e) {
-      setMessage(errorText(e))
+      if (e instanceof ApiError && e.status === 409) {
+        const warning = '文章已在别处更新，未删除。请核对刷新后的列表再操作。'
+        setMessage(warning)
+        notify(warning, 'warning')
+        await reload()
+      } else setMessage(errorText(e))
     } finally {
       end()
     }
@@ -345,11 +412,7 @@ export function useArticleDraft({
       setMessage('请一次选择一个 .md 文件。')
       return
     }
-    if (
-      (dirty || readSnapshot('')) &&
-      !confirm('导入文件会替换当前编辑内容及新建文章的本地快照，确认继续？')
-    )
-      return
+    if (dirty && !confirm('导入文件会替换当前编辑内容并放弃本稿未提交的更改，确认继续？')) return
     if (!begin('import')) return
     try {
       const { importMarkdown } = await import('../../lib/importMarkdown')
@@ -365,17 +428,16 @@ export function useArticleDraft({
       end()
     }
   }
-  const status =
-    busy ||
-    (conflict
-      ? '版本冲突 · 自动保存已暂停'
-      : snapshot
-        ? '等待确认本地快照'
-        : failed
-          ? '保存失败'
-          : dirty && !plan
-            ? '请保存草稿以补全文章信息'
-            : stamp.label)
+  function saveStatus() {
+    if (busy) return busy
+    if (localError) return '本机快照失败，请导出 Markdown'
+    if (conflict) return '版本冲突 · 自动保存已暂停'
+    if (snapshot) return '等待确认本地快照'
+    if (failed === 'server' || missing) return '变更暂存本机 · 等待手动保存'
+    if (failed) return '保存失败'
+    if (dirty && !plan) return '请保存草稿以补全文章信息'
+    return stamp.label
+  }
   return {
     entries,
     loading: !data && !error,
@@ -400,13 +462,17 @@ export function useArticleDraft({
     remove,
     save,
     loadMarkdown,
-    status,
+    status: saveStatus(),
     savedAt: stamp.at,
     conflict,
     comparing,
+    missing,
     setComparing,
     pull,
     snapshot,
+    canDiscardSnapshot: recovery.canDiscard,
+    choices: recovery.choices,
+    selectSnapshot: recovery.select,
     restore,
     discard,
   }

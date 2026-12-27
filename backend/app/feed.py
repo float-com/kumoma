@@ -59,7 +59,7 @@ def feed_xml(request: Request, conn: sqlite3.Connection) -> bytes:
         add(item, "description", post.get("summary") or post["title"])
         published = datetime.fromisoformat(iso_date(post["date"])).astimezone(UTC)
         add(item, "pubDate", format_datetime(published, usegmt=True))
-        for category in dict.fromkeys([post.get("category"), *post.get("tags", [])]):
+        for category in dict.fromkeys([post.get("category"), *(post.get("tags") or [])]):
             if category:
                 add(item, "category", category)
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)

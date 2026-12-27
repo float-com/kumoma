@@ -8,6 +8,8 @@ import {
   blankArticle,
   changedLines,
   cleanSnapshots,
+  listSnapshots,
+  newDraftId,
   readSnapshot,
   removeSnapshot,
   snapshotDiffers,
@@ -229,4 +231,90 @@ test('自动保存仅对已落库且表单有效的草稿安排 3 秒 PUT，其�
   const draft = { slug: 'hello', status: 'draft' }
   assert.equal(autosavePlan(draft, false), null)
   assert.deepEqual(autosavePlan(draft, true), { target: 'server', delay: 3000 })
+})
+
+test('新稿与同篇文章的不同实例互不清理，旧修订号不能删除新修订', () => {
+  const store = new MemoryStore()
+  for (const slug of ['', 'cloud']) {
+    const a = { ...sample(), instanceId: newDraftId(), revision: 1 }
+    const b = { ...sample(), instanceId: newDraftId(), revision: 1 }
+    assert.notEqual(a.instanceId, b.instanceId)
+    assert.ok(writeSnapshot(slug, a, store))
+    assert.ok(writeSnapshot(slug, b, store))
+    assert.equal(listSnapshots(slug, store).length, 2)
+    removeSnapshot(slug, store, a)
+    assert.deepEqual(readSnapshot(slug, store), b)
+    const next = { ...b, revision: 2, draft: { ...b.draft, title: '更新的快照' } }
+    assert.ok(writeSnapshot(slug, next, store))
+    removeSnapshot(slug, store, b)
+    assert.deepEqual(readSnapshot(slug, store), next)
+    assert.ok(writeSnapshot(slug, sample(), store))
+    assert.equal(listSnapshots(slug, store).length, 2)
+    cleanSnapshots(store, next.savedAt + snapshotTTL + 1000)
+    assert.equal(listSnapshots(slug, store).length, 0)
+  }
+})
+
+test('持续配额不足、超大单篇或替换失败，原快照必须仍可从存储读出', () => {
+  for (const mode of ['all', 'target', 'limited']) {
+    const store = new MemoryStore()
+    const old = sample()
+    writeSnapshot('', old, store)
+    store.setItem(snapshotKey('bad'), '{')
+    const save = store.setItem.bind(store)
+    store.setItem = (key, value) => {
+      if (mode === 'all' || key.startsWith(snapshotKey('next')))
+        throw new DOMException('full', 'QuotaExceededError')
+      save(key, value)
+    }
+    const next = mode === 'limited' ? { ...sample(), instanceId: newDraftId(), revision: 2 } : sample()
+    assert.equal(writeSnapshot('next', next, store), false)
+    assert.equal(store.getItem(snapshotKey('bad')), null)
+    assert.deepEqual(readSnapshot('', store), old)
+    assert.equal(readSnapshot('next', store), null)
+    assert.equal(store.getItem(snapshotKey('')), JSON.stringify(old))
+  }
+})
+
+test('配额耗尽后即使存储永久拒写，仍能读回每份旧稿，且不删除有效键', () => {
+  const store = new MemoryStore()
+  const first = sample(Date.now() - 10000)
+  const second = sample(Date.now() - 5000)
+  writeSnapshot('', first, store)
+  writeSnapshot('redundant', second, store)
+  const old = [...store.records.entries()]
+  const deleted = []
+  const remove = store.removeItem.bind(store)
+  store.removeItem = (key) => {
+    deleted.push(key)
+    remove(key)
+  }
+  store.setItem = (key, value) => {
+    if (store.getItem(key) !== value) throw new DOMException('full', 'QuotaExceededError')
+  }
+  assert.equal(writeSnapshot('next', sample(), store), false)
+  assert.deepEqual([...store.records], old)
+  assert.deepEqual(deleted, [])
+  assert.deepEqual(readSnapshot('', store), first)
+  assert.deepEqual(readSnapshot('redundant', store), second)
+})
+
+test('仅旧版相同内容的冗余副本允许在配额满时合并，后续更新、删除按逻辑文章区分', () => {
+  const store = new MemoryStore()
+  store.limit = 2
+  const saved = sample(Date.now() - 5000)
+  const other = sample()
+  writeSnapshot('', saved, store)
+  writeSnapshot('recent', other, store)
+  const fresh = sample(Date.now() + 1)
+  assert.ok(writeSnapshot('next', fresh, store))
+  assert.deepEqual(readSnapshot('next', store), fresh)
+  assert.equal(readSnapshot('', store), null)
+  const change = { ...fresh, tags: '修改后' }
+  assert.ok(writeSnapshot('next', change, store))
+  removeSnapshot('', store)
+  assert.deepEqual(readSnapshot('next', store), change)
+  removeSnapshot('next', store, change)
+  assert.equal(readSnapshot('next', store), null)
+  assert.deepEqual(readSnapshot('recent', store), other)
 })

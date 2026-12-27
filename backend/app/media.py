@@ -1,10 +1,9 @@
 from datetime import UTC, datetime
-from functools import cached_property
 from io import BytesIO
 from pathlib import Path
 import re
 import sqlite3
-from threading import BoundedSemaphore
+from threading import BoundedSemaphore, Lock
 from typing import Protocol
 from uuid import uuid4
 
@@ -29,7 +28,8 @@ def optimize(image: Image.Image, data: bytes, ext: str) -> tuple[bytes, str]:
     # 动画逐字节保留，不将首帧误当成静态图重编码。
     if getattr(image, "is_animated", False):
         return data, ext
-    if ext in (".webp", ".gif") and max(image.size) <= 2048 and not image.getexif():
+    if (ext in (".webp", ".gif") and max(image.size) <= 2048 and not image.getexif()
+            and not image.info.get("xmp") and not image.info.get("comment")):
         return data, ext
 
     ImageOps.exif_transpose(image, in_place=True)
@@ -133,18 +133,23 @@ class CosMediaStorage:
         self.local = LocalMediaStorage(settings.uploads)
         self.base = f"{settings.cos_cdn_base}/{settings.cos_prefix}/"
         self._client = client
+        self._client_lock = Lock()
 
-    @cached_property
+    @property
     def client(self):
-        if self._client is not None:
+        with self._client_lock:
+            if self._client is None:
+                self._client = self._create_client()
             return self._client
+
+    def _create_client(self):
         try:
             from qcloud_cos import CosConfig, CosS3Client
         except ImportError:
             raise HTTPException(503, "COS 存储未安装，请运行 pip install cos-python-sdk-v5") from None
         return CosS3Client(CosConfig(
             Region=self.settings.cos_region, SecretId=self.settings.cos_secret_id,
-            SecretKey=self.settings.cos_secret_key, Scheme="https",
+            SecretKey=self.settings.cos_secret_key, Scheme="https", Timeout=10,
         ))
 
     def save(self, key: str, data: bytes, content_type: str) -> str:

@@ -1,4 +1,5 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { bindBackdrop } from '../../lib/backdrop'
 import { unlock } from '../../lib/feedback'
 import { X } from 'lucide-react'
 import { motion, useReducedMotion } from 'framer-motion'
@@ -9,36 +10,39 @@ export default function Dialog({
   children,
   close,
   variant = '',
+  suspended = false,
 }: {
   title: string
   children: ReactNode
   close: () => void
   variant?: string
+  suspended?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const reduce = useReducedMotion()
+  const onClose = useRef(close)
   useEffect(() => {
+    onClose.current = close
+  }, [close])
+  // 在 React 移除节点之前调用原生 close()，让浏览器把焦点还给打开弹窗的控件。
+  useLayoutEffect(() => {
+    if (suspended) return
     const dialog = ref.current!
+    const controller = new AbortController()
+    bindBackdrop(dialog, () => onClose.current(), controller.signal)
     dialog.showModal()
     document.dispatchEvent(new Event('kumoma:dialog'))
     if (variant === 'lightbox' || variant === 'console-modal') unlock('light')
     dialog.querySelector<HTMLElement>('[data-initial]')?.focus()
     return () => {
+      controller.abort()
       dialog.close()
       document.dispatchEvent(new Event('kumoma:dialog'))
     }
-  }, [variant])
+  }, [variant, suspended])
   const showMusic = !variant.includes('publish') && !variant.includes('version')
   return (
-    <dialog
-      ref={ref}
-      aria-label={title}
-      className={`modal ${variant}`}
-      onCancel={close}
-      onClick={(e) => {
-        if (e.target === ref.current) close()
-      }}
-    >
+    <dialog ref={ref} aria-label={title} className={`modal ${variant}`} onCancel={close}>
       <motion.div
         initial={reduce ? false : { scale: 0.98, y: 8 }}
         animate={{ scale: 1, y: 0 }}

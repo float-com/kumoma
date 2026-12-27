@@ -11,6 +11,7 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import { api, errorText } from '../../lib/api'
+import { discardDraft, guardStudio } from '../../lib/studioGuard'
 import { cleanSnapshots } from '../../lib/studioSnapshots'
 import Dashboard from './Dashboard'
 import NoteDesk from './NoteDesk'
@@ -33,6 +34,8 @@ export default function Studio() {
   const [tab, setTab] = useState(0)
   const [dirty, setDirty] = useState(false)
   const [nowDirty, setNowDirty] = useState(false)
+  const [noteDirty, setNoteDirty] = useState(false)
+  const unsaved = dirty || noteDirty || nowDirty
   const [expired, setExpired] = useState(false)
 
   function clear() {
@@ -74,20 +77,8 @@ export default function Studio() {
     }
   }, [])
   useEffect(() => {
-    if (!dirty && !nowDirty) return
-    const warn = (e: BeforeUnloadEvent) => {
-      e.preventDefault()
-    }
-    const navigate = (e: Event) => {
-      if (!confirm('有更改尚未保存，确定离开写作台？')) e.preventDefault()
-    }
-    window.addEventListener('beforeunload', warn)
-    document.addEventListener('astro:before-preparation', navigate)
-    return () => {
-      window.removeEventListener('beforeunload', warn)
-      document.removeEventListener('astro:before-preparation', navigate)
-    }
-  }, [dirty, nowDirty])
+    if (unsaved) return guardStudio()
+  }, [unsaved])
 
   async function login(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -115,8 +106,10 @@ export default function Studio() {
   }
 
   function logout() {
-    if ((dirty || nowDirty) && !confirm('有更改尚未保存，确定退出并舍弃本次更改？')) return
+    if (unsaved && !confirm('有更改尚未保存，确定退出并舍弃本次更改？')) return
+    discardDraft()
     setNowDirty(false)
+    setNoteDirty(false)
     clear()
     setDirty(false)
     setToken('')
@@ -218,7 +211,11 @@ export default function Studio() {
               />
             </Suspense>
           </div>
-          {tab === 1 && <NoteDesk token={token} />}
+          {(tab === 1 || noteDirty) && (
+            <div hidden={tab !== 1}>
+              <NoteDesk token={token} setDirty={setNoteDirty} />
+            </div>
+          )}
           {tab === 2 && <Moderation token={token} />}
           {tab === 3 && <Dashboard token={token} setDirty={setNowDirty} />}
         </div>

@@ -56,7 +56,7 @@ class Settings:
     @classmethod
     def load(cls) -> "Settings":
         env = {**dotenv_values(ROOT / ".env", encoding="utf-8-sig", interpolate=False), **os.environ}
-        production = env.get("KUMOMA_ENV", "development").lower() == "production"
+        production = (env.get("KUMOMA_ENV") or "development").strip().lower() == "production"
         password = env.get("KUMOMA_ADMIN_PASSWORD") or ""
         secret = env.get("KUMOMA_JWT_SECRET") or ""
         if production and (len(password) < 12 or len(secret.encode()) < 32 or password == secret):

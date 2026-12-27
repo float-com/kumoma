@@ -16,6 +16,9 @@ type Props = {
   error: string
   close: () => void
   pull: () => void
+  settings: () => void
+  switchIntent: () => void
+  archived: boolean
   overwrite: () => void
 }
 
@@ -35,6 +38,9 @@ export default function VersionDialog({
   error,
   close,
   pull,
+  settings,
+  switchIntent,
+  archived,
   overwrite,
 }: Props) {
   const [mode, setMode] = useState<'hidden' | 'preview' | 'source'>('hidden')
@@ -108,9 +114,17 @@ export default function VersionDialog({
             <CloudDownload size={16} />
             拉取服务端最新版
           </button>
+          <button type="button" className="btn outline" disabled={busy} onClick={settings}>
+            修改发布设置
+          </button>
+          {!archived && (
+            <button type="button" className="btn outline" disabled={busy} onClick={switchIntent}>
+              {intent === 'draft' ? '改为发布' : '改为草稿'}
+            </button>
+          )}
           <button type="button" className="btn primary cut" disabled={busy} onClick={overwrite}>
             <Upload size={16} />
-            确认以当前版本覆盖
+            {intent === 'draft' ? '确认覆盖为草稿' : '确认覆盖并发布'}
           </button>
         </div>
       </div>

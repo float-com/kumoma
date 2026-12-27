@@ -562,6 +562,20 @@ html[data-studio-focus]:has(dialog[open]) {
   background: var(--tint);
   white-space: nowrap;
 }
+.recovery-bar select {
+  min-width: 0;
+  max-width: min(48%, 34em);
+  color: var(--text-body);
+  background: var(--bg-canvas);
+  border: 1px solid var(--rule);
+}
+.recovery-bar.missing-post {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.recovery-bar.missing-post span {
+  min-width: 11em;
+}
 .recovery-bar span {
   overflow: hidden;
   text-overflow: ellipsis;
