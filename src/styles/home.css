@@ -59,6 +59,32 @@
   mask-image: linear-gradient(90deg, transparent 16%, black 66%);
   opacity: 0.86;
 }
+/* 看板娘头顶轻拂的银杏树梢与斑驳秋影 */
+.bough-canopy {
+  position: absolute;
+  top: -8px;
+  right: -12px;
+  width: min(360px, 46%);
+  height: auto;
+  pointer-events: none;
+  transform-origin: 96% 8%;
+  animation: bough-breeze 9.5s ease-in-out infinite alternate;
+}
+[data-theme='dark'] .bough-canopy {
+  opacity: 0.78;
+}
+@keyframes bough-breeze {
+  from {
+    transform: rotate(-1.6deg) translate3d(0, 0, 0);
+  }
+  to {
+    transform: rotate(1.8deg) translate3d(-4px, 3px, 0);
+  }
+}
+[data-particles='off'] .bough-canopy,
+[data-tab-hidden='true'] .bough-canopy {
+  animation-play-state: paused !important;
+}
 .character-rig {
   position: absolute;
   right: -2%;

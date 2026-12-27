@@ -265,6 +265,77 @@
   }
 }
 
+/* 点击浮现的「平安喜乐」思源宋体雅词 + 微金星点（纯 GPU，880ms 自动消散） */
+.click-word {
+  position: fixed;
+  z-index: 97;
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+  font: 700 13.5px/1 var(--serif);
+  letter-spacing: 0.14em;
+  text-shadow: 0 2px 10px color-mix(in srgb, var(--bg-canvas) 82%, transparent);
+  will-change: transform, opacity;
+  animation: word-float 900ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.click-word.tone-gold {
+  color: color-mix(in srgb, var(--accent-gold) 82%, var(--tea));
+}
+.click-word.tone-amber {
+  color: var(--accent-amber);
+}
+.click-word.tone-sage {
+  color: var(--accent-sage);
+}
+.click-word.tone-vermilion {
+  color: var(--accent-vermilion);
+}
+[data-theme='dark'] .click-word.tone-gold {
+  color: var(--accent-gold);
+}
+[data-theme='dark'] .click-word {
+  text-shadow: 0 2px 12px #000000aa;
+}
+@keyframes word-float {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -8px, 0) scale(0.86) rotate(var(--tilt, 0deg));
+  }
+  18% {
+    opacity: 0.96;
+    transform: translate3d(-50%, -18px, 0) scale(1) rotate(var(--tilt, 0deg));
+  }
+  72% {
+    opacity: 0.78;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -48px, 0) scale(0.96) rotate(var(--tilt, 0deg));
+  }
+}
+.click-dot {
+  position: fixed;
+  width: 4.5px;
+  height: 4.5px;
+  margin: -2.25px 0 0 -2.25px;
+  border-radius: 50%;
+  background: var(--accent-gold);
+  pointer-events: none;
+  z-index: 96;
+  will-change: transform, opacity;
+  animation: dot-scatter 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes dot-scatter {
+  0% {
+    opacity: 0.9;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--dx, 14px), var(--dy, -16px), 0) scale(0.2);
+  }
+}
+
 #feedback-hud {
   position: fixed;
   inset: auto max(20px, env(safe-area-inset-right)) max(22px, env(safe-area-inset-bottom)) auto;

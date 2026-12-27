@@ -35,13 +35,13 @@ function useShortcut(playing: boolean) {
   return playing ? dock : null
 }
 
-// 导航的 pointerdown 发生在路由切换之前，不能让这次点击先唤醒音乐。
+// 导航的 pointerdown 发生在路由切换之前，直达简历前不提前唤醒音乐。
 function leadsToResume(target: Element) {
   const link = target.closest<HTMLAnchorElement>('a[href]')
   return link && link.origin === location.origin && isResumePath(link.pathname)
 }
 
-// 首页和内页共用这一个持久化的播放器、音源与频谱分析器。
+// 首页和内页共用这一个持久化的播放器、音源与频谱分析器；起播后全站切换不断进度，仅手动关闭才停止。
 export default function AudioCapsule({
   initialQuiet,
   initialCompact,
@@ -61,11 +61,17 @@ export default function AudioCapsule({
   const firstGesture = useRef<AbortController | null>(null)
   const playId = useRef(0)
   const fade = useRef(0)
+  const playingRef = useRef(false)
   const [playing, setPlaying] = useState(false)
   const [sound, setSound] = useState(false)
   const [muted, setMuted] = useState(false)
   const [waiting, setWaiting] = useState(!initialQuiet)
   const dock = useShortcut(playing)
+
+  function setPlayingState(next: boolean) {
+    playingRef.current = next
+    setPlaying(next)
+  }
 
   function getContext() {
     if (!window.AudioContext) return null
@@ -92,11 +98,11 @@ export default function AudioCapsule({
     analyser.current = meter
   }
 
-  async function start(automatic: boolean) {
+  async function start(automatic: boolean, probeOnly = false) {
     if (automatic && (quiet.current || isResumePath(location.pathname))) return
-    firstGesture.current?.abort()
+    if (!probeOnly) firstGesture.current?.abort()
     const id = ++playId.current
-    setWaiting(false)
+    if (!probeOnly) setWaiting(false)
     const el = audio.current!
     cancelAnimationFrame(fade.current)
     try {
@@ -114,7 +120,9 @@ export default function AudioCapsule({
       }
       await el.play()
       if (id !== playId.current || el.paused || !el.isConnected) return
-      setPlaying(true)
+      firstGesture.current?.abort()
+      setWaiting(false)
+      setPlayingState(true)
       if (!automatic) rememberOff(false)
       if (output) {
         const now = output.context.currentTime
@@ -132,8 +140,11 @@ export default function AudioCapsule({
       fade.current = requestAnimationFrame(ramp)
     } catch (error) {
       if (id !== playId.current || (error instanceof DOMException && error.name === 'AbortError')) return
-      setPlaying(false)
-      if (automatic && error instanceof DOMException && error.name === 'NotAllowedError') return
+      setPlayingState(false)
+      if (automatic && error instanceof DOMException && error.name === 'NotAllowedError') {
+        if (probeOnly) setWaiting(true)
+        return
+      }
       notify('音频暂时不可用', 'warning', '请检查音源后再试。')
     }
   }
@@ -149,7 +160,7 @@ export default function AudioCapsule({
       output.gain.setValueAtTime(0, now)
     }
     audio.current?.pause()
-    setPlaying(false)
+    setPlayingState(false)
     setWaiting(false)
   }
 
@@ -177,24 +188,30 @@ export default function AudioCapsule({
       if (!reset && policy.quiet === quiet.current && nextStudio === studio) return
       studio = nextStudio
       quiet.current = policy.quiet
-      if (policy.quiet) {
+      // 6-A 策略：若音乐已开始播放，站内逛入任何页面（含简历页）都保持无缝续播，仅收起胶囊不遮挡阅读；
+      // 外链直达简历且未起播时保持静默。
+      if (policy.quiet && !playingRef.current) {
         pauseTrack()
         setSound(false)
       }
-      setWaiting(policy.automatic)
+      setWaiting(policy.automatic && !playingRef.current)
       setDefaultCompact(policy.compact)
       setFolded(null)
     }
     sync(location.pathname, true)
+
+    // 若浏览器媒体信任度允许直接播放，在非静默页首帧即尝试静默淡入；被拦截时保留首次交互触发。
+    if (!quiet.current && !first.signal.aborted) {
+      void start(true, true)
+    }
+
     const routeOptions = { signal: routes.signal }
-    // 播放器由 Astro 持久化。在换页前静音，换页后再以实际地址核对。
     document.addEventListener('astro:before-swap', (event) => sync(event.to.pathname), routeOptions)
     document.addEventListener('astro:after-swap', () => sync(location.pathname), routeOptions)
     window.addEventListener(
       'pagehide',
       () => {
-        // 浏览器恢复缓存中的简历时不应先响起离开前手动开启的音乐。
-        if (quiet.current) pauseTrack()
+        if (quiet.current && !playingRef.current) pauseTrack()
       },
       routeOptions,
     )
@@ -215,7 +232,7 @@ export default function AudioCapsule({
     )
 
     function activate(event: PointerEvent | KeyboardEvent) {
-      if (quiet.current) return
+      if (quiet.current || playingRef.current) return
       if (
         event.target instanceof Element &&
         (leadsToResume(event.target) ||
@@ -288,19 +305,19 @@ export default function AudioCapsule({
         stick.style.setProperty('--level', String(Math.max(0.14, peak / 255)))
       })
     }
-    function stop() {
+    function stopMeter() {
       cancelAnimationFrame(frame)
       sticks.forEach((stick) => stick.style.removeProperty('--level'))
     }
-    function sync() {
-      stop()
+    function syncMeter() {
+      stopMeter()
       if (!document.hidden) frame = requestAnimationFrame(tick)
     }
-    sync()
-    document.addEventListener('visibilitychange', sync)
+    syncMeter()
+    document.addEventListener('visibilitychange', syncMeter)
     return () => {
-      stop()
-      document.removeEventListener('visibilitychange', sync)
+      stopMeter()
+      document.removeEventListener('visibilitychange', syncMeter)
     }
   }, [playing, muted])
 
@@ -327,49 +344,55 @@ export default function AudioCapsule({
         <span className="record" aria-hidden="true" />
         <ChevronsRight size={12} aria-hidden="true" />
       </button>
-      <div className="track">
-        <span>{site.now.bgm}</span>
-        <small>{hint}</small>
+      <div className="capsule-drawer" aria-hidden={compact ? 'true' : undefined}>
+        <div className="capsule-drawer-inner">
+          <div className="track">
+            <span>{site.now.bgm}</span>
+            <small>{hint}</small>
+          </div>
+          <span className="waveform" ref={bars} aria-hidden="true">
+            {Array.from({ length: 7 }, (_, i) => (
+              <i key={i} />
+            ))}
+          </span>
+          <button
+            type="button"
+            className="music-switch cut"
+            tabIndex={compact ? -1 : undefined}
+            onClick={() => (playing ? stop() : void start(false))}
+            aria-label={label}
+            title={label + ' · ' + site.now.bgm}
+          >
+            {playing ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" />}
+            <span>{label}</span>
+          </button>
+          <button
+            type="button"
+            className="mini-button chime"
+            tabIndex={compact ? -1 : undefined}
+            aria-pressed={sound}
+            title={(sound ? '关闭' : '开启') + '按键音效'}
+            aria-label="按键音效"
+            onClick={() => {
+              if (getContext()) setSound(!sound)
+              else notify('当前浏览器不支持按键音效', 'warning')
+            }}
+          >
+            {sound ? <BellRing size={16} /> : <Bell size={16} />}
+          </button>
+        </div>
       </div>
-      <span className="waveform" ref={bars} aria-hidden="true">
-        {Array.from({ length: 7 }, (_, i) => (
-          <i key={i} />
-        ))}
-      </span>
       <audio
         ref={audio}
         src={site.now.audio}
         preload="none"
         loop
-        onPlay={(e) => setPlaying(!e.currentTarget.paused)}
+        onPlay={(e) => setPlayingState(!e.currentTarget.paused)}
         onPause={(e) => {
-          if (e.currentTarget.paused) setPlaying(false)
+          if (e.currentTarget.paused) setPlayingState(false)
         }}
         onVolumeChange={(e) => setMuted(e.currentTarget.muted || e.currentTarget.volume === 0)}
       />
-      <button
-        type="button"
-        className="music-switch cut"
-        onClick={() => (playing ? stop() : void start(false))}
-        aria-label={label}
-        title={label + ' · ' + site.now.bgm}
-      >
-        {playing ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" />}
-        <span>{label}</span>
-      </button>
-      <button
-        type="button"
-        className="mini-button chime"
-        aria-pressed={sound}
-        title={(sound ? '关闭' : '开启') + '按键音效'}
-        aria-label="按键音效"
-        onClick={() => {
-          if (getContext()) setSound(!sound)
-          else notify('当前浏览器不支持按键音效', 'warning')
-        }}
-      >
-        {sound ? <BellRing size={16} /> : <Bell size={16} />}
-      </button>
       {dock &&
         createPortal(
           <button

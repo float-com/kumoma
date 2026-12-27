@@ -9,6 +9,21 @@ const icons = [Gamepad2, Boxes, CodeXml]
 <section class="panel hero">
   <div class="stage" aria-hidden="true">
     <img class="scenery" src={site.stage} alt="" fetchpriority="high" />
+    <svg class="bough-canopy" viewBox="0 0 360 150" fill="none">
+      <path
+        d="M364 12Q282 26 218 48T118 76M288 28Q254 56 232 76M224 46Q194 34 168 38"
+        stroke="var(--copper)"
+        stroke-width="2.2"
+        stroke-linecap="round"
+        opacity=".34"></path>
+      <g class="canopy-leaves">
+        <use href="#ginkgo-fan" x="292" y="18" width="44" height="44" opacity=".48" transform="rotate(-18 314 40)" />
+        <use href="#ginkgo-cleft" x="236" y="34" width="38" height="38" opacity=".42" transform="rotate(24 255 53)" />
+        <use href="#ginkgo-fan" x="178" y="32" width="34" height="34" opacity=".36" transform="rotate(-32 195 49)" />
+        <use href="#ginkgo-cleft" x="210" y="64" width="30" height="30" opacity=".34" transform="rotate(14 225 79)" />
+        <use href="#ginkgo-fan" x="122" y="56" width="28" height="28" opacity=".28" transform="rotate(-24 136 70)" />
+      </g>
+    </svg>
     <div class="character-rig" data-kumo-rig>
       <img class="character" src={character} alt="" width="768" height="960" fetchpriority="high" />
     </div>

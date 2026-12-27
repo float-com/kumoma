@@ -9,21 +9,53 @@ const kumoTouches = [
   '诶，被你点到啦！这片银杏书签借你夹在代码里吧。',
   '风刚好吹过发梢——今天的代码写得顺手吗？',
   '茶杯还热着呢，写累了就来云隙歇一会儿吧。',
+  '愿你平安喜乐，万事胜意呀。',
 ]
+
+// Fisher-Yates 洗牌，确保 32 句诗意台词随机播放且一轮内不重复。
+function buildDeck(total: number, exclude: number) {
+  const pool: number[] = []
+  for (let i = 0; i < total; i++) {
+    if (i !== exclude) pool.push(i)
+  }
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[pool[i], pool[j]] = [pool[j], pool[i]]
+  }
+  return pool
+}
 
 export default function AvgDialogueBox() {
   const [index, setIndex] = useState(0)
+  const shownCount = useRef(0)
   const [typing, setTyping] = useState(true)
   const lastLetter = useRef<HTMLSpanElement>(null)
   const [first, setFirst] = useState(site.dialogue[0])
+  const [useGreeting, setUseGreeting] = useState(true)
   const [customLine, setCustomLine] = useState<string | null>(null)
   const [secret, setSecret] = useState(false)
+  const [hovered, setHovered] = useState(false)
   const taps = useRef({ time: 0, count: 0 })
   const touchIdx = useRef(0)
+  const deck = useRef<number[]>([])
 
   useEffect(() => {
     setFirst(greeting(new Date().getHours()))
   }, [])
+
+  function drawRandomIndex(current: number) {
+    if (!deck.current.length) deck.current = buildDeck(site.dialogue.length, current)
+    return deck.current.pop() ?? 0
+  }
+
+  function advanceRandom() {
+    setUseGreeting(false)
+    setSecret(false)
+    setCustomLine(null)
+    setIndex((prev) => drawRandomIndex(prev))
+    if (++shownCount.current >= 3) unlock('wind')
+    setTyping(motionOn())
+  }
 
   // 响应看板娘轻触与日夜主题切换，让 Kumo 像真正陪伴在旁的伙伴一样给出回应。
   useEffect(() => {
@@ -33,12 +65,14 @@ export default function AvgDialogueBox() {
       taps.current = { time: now, count }
       if (count >= 5) {
         taps.current.count = 0
+        setUseGreeting(false)
         setCustomLine(null)
         setSecret(true)
         setTyping(motionOn())
         unlock('knock')
         return
       }
+      setUseGreeting(false)
       setSecret(false)
       setCustomLine(kumoTouches[touchIdx.current++ % kumoTouches.length])
       setTyping(motionOn())
@@ -50,6 +84,7 @@ export default function AvgDialogueBox() {
       const nextTheme = document.documentElement.dataset.theme
       if (!nextTheme || nextTheme === lastTheme) return
       lastTheme = nextTheme
+      setUseGreeting(false)
       setSecret(false)
       setCustomLine(
         nextTheme === 'dark'
@@ -65,7 +100,7 @@ export default function AvgDialogueBox() {
     }
   }, [])
 
-  const line = secret ? secretLine : (customLine ?? (index === 0 ? first : site.dialogue[index]))
+  const line = secret ? secretLine : (customLine ?? (useGreeting ? first : site.dialogue[index]))
   const letters = Array.from(line)
 
   useEffect(() => {
@@ -86,21 +121,22 @@ export default function AvgDialogueBox() {
     }
   }, [line, typing])
 
+  // 每 15 秒静谧自动随机轮换一句诗意台词（悬停、打字、后台或关闭动效时自动暂停）。
+  useEffect(() => {
+    if (typing || hovered || secret) return
+    const timer = window.setInterval(() => {
+      if (document.hidden || !motionOn()) return
+      advanceRandom()
+    }, 15000)
+    return () => clearInterval(timer)
+  }, [typing, hovered, secret])
+
   function advance() {
     if (typing) {
       setTyping(false)
       return
     }
-    if (secret || customLine) {
-      setSecret(false)
-      setCustomLine(null)
-      setTyping(motionOn())
-      return
-    }
-    const next = (index + 1) % site.dialogue.length
-    setIndex(next)
-    setTyping(motionOn())
-    if (next === site.dialogue.length - 1) unlock('wind')
+    advanceRandom()
   }
 
   function knock() {
@@ -109,6 +145,7 @@ export default function AvgDialogueBox() {
     taps.current = { time: now, count }
     if (count === 5) {
       taps.current.count = 0
+      setUseGreeting(false)
       setCustomLine(null)
       setSecret(true)
       setTyping(motionOn())
@@ -118,13 +155,26 @@ export default function AvgDialogueBox() {
     }
   }
 
+  const badgeCode = secret
+    ? 'EX'
+    : customLine
+      ? 'LIVE'
+      : useGreeting
+        ? '00'
+        : String(index + 1).padStart(2, '0')
+
   return (
-    <div className="dialogue" data-typing={typing}>
+    <div
+      className="dialogue"
+      data-typing={typing}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+    >
       <button
         type="button"
         onClick={knock}
         className="portrait"
-        aria-label={typing ? '显示完整台词' : '切换角色台词'}
+        aria-label={typing ? '显示完整台词' : '随机切换角色台词'}
       >
         <img key={line} src={site.avatar} alt="" width="60" height="60" />
       </button>
@@ -132,7 +182,7 @@ export default function AvgDialogueBox() {
         <strong>
           <MessageCircleMore size={15} />
           {site.speaker}
-          <span>// {secret ? 'EX' : customLine ? 'LIVE' : String(index + 1).padStart(2, '0')}</span>
+          <span>// {badgeCode}</span>
         </strong>
         <p aria-live="polite" aria-atomic="true">
           <span className="sr-only">{line}</span>
@@ -156,7 +206,7 @@ export default function AvgDialogueBox() {
           advance()
         }}
         className="dialogue-step"
-        aria-label={typing ? '跳过打字' : '下一句'}
+        aria-label={typing ? '跳过打字' : '随机下一句'}
       >
         <span className="next">
           <span>{typing ? '跳过' : '下一句'}</span>

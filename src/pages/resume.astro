@@ -46,8 +46,14 @@ const sections = [
             </a>
           )
         }
-        <button type="button" class="btn cut" data-print-resume><Printer size={16} />打印 / 保存 PDF</button
+        <button
+          type="button"
+          class="btn cut"
+          data-print-resume
+          title="点击打开打印窗口，将目标打印机选择为「另存为 PDF」即可保存文件"
         >
+          <Printer size={16} />导出 / 打印 PDF
+        </button>
       </div>
     </div>
     <article class="resume-sheet" aria-labelledby="resume-name">

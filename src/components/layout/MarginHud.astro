@@ -30,10 +30,53 @@ import { site } from '../../config/site'
 </div>
 
 <div class="margin-hud" aria-hidden="true">
-  <div class="ruler">
-    <span>00</span><b class="act-code">ACT.01 // PROFILE</b>
-    <i class="ruler-cursor"></i>
-    <span>100</span>
+  <div class="ginkgo-thread">
+    <svg class="twig-crown" viewBox="0 0 64 56" fill="none">
+      <path
+        d="M4 6Q24 14 40 28T56 44"
+        stroke="currentColor"
+        stroke-width="1.4"
+        stroke-linecap="round"
+        opacity=".68"></path>
+      <path
+        d="M22 14Q16 25 18 33M35 24Q46 18 52 22"
+        stroke="currentColor"
+        stroke-width="1.1"
+        stroke-linecap="round"
+        opacity=".52"></path>
+      <path
+        class="twig-leaf"
+        d="M18 32C11 33 7 39 10 44 13 48 18 45 20 40L21 43C23 47 28 47 29 42 30 37 25 32 18 32Z"
+        fill="var(--accent-gold)"
+        fill-opacity=".62"></path>
+      <path
+        class="twig-leaf"
+        d="M48 21C47 14 52 9 57 11 61 13 59 18 54 21L57 22C61 24 61 29 56 30 51 31 47 26 48 21Z"
+        fill="var(--accent-amber)"
+        fill-opacity=".54"></path>
+      <circle cx="32" cy="50" r="2.2" fill="var(--accent-gold)" opacity=".75"></circle>
+    </svg>
+    <div class="silk-track">
+      <i class="silk-line"></i>
+      <b class="chapter-tag">云隙 · 初见</b>
+      <div class="leaf-cursor">
+        <svg viewBox="0 0 28 28" class="bookmark-leaf">
+          <path
+            fill="var(--accent-gold)"
+            stroke="var(--tea)"
+            stroke-width=".9"
+            d="M14 21C9 19.6 4 16 2.8 10.8 2.2 8 4.2 5.2 7.4 4.6 10.4 4 12.6 6 13.6 9L14 10.6 14.5 8.8C15.6 5.8 18 4 21 4.7 24.1 5.4 25.8 8.2 25 11.1 23.8 16.1 18.8 19.6 14.2 21L15.4 26.2C15.5 26.7 14.8 27 14.4 26.5L13.3 22.2Z"
+          ></path>
+          <path
+            fill="none"
+            stroke="var(--ivory)"
+            stroke-opacity=".72"
+            stroke-width=".85"
+            d="M14 20.5Q10.5 14.8 7.4 8.5M14 20.5Q17.5 14.8 20.8 8.7"></path>
+        </svg>
+      </div>
+    </div>
+    <span class="thread-knot" aria-hidden="true"></span>
   </div>
   <div class="axis">
     <i></i>
@@ -56,7 +99,6 @@ import { site } from '../../config/site'
       overflow: hidden;
       contain: strict;
       display: block;
-      /* 日间采用深古铜焙茶墨色，在暖宣纸底上呈现清晰的雕版铜线星图轮廓。 */
       color: color-mix(in srgb, var(--deep) 58%, var(--copper));
       z-index: -1;
       background:
@@ -105,79 +147,104 @@ import { site } from '../../config/site'
         transform: translate3d(0, 0, 0) rotate(360deg);
       }
     }
-    .act-code {
-      position: absolute;
-      inset: 50% auto auto 16px;
-      transform: translateY(-50%);
-      writing-mode: vertical-rl;
-      white-space: nowrap;
-      font-size: 9px;
-      opacity: 0.78;
-      color: var(--tea);
-    }
     .margin-hud {
       position: fixed;
       display: flex;
       justify-content: space-between;
-      inset-inline: calc((100% - var(--width)) / 4 - 10px);
-      inset-block: max(125px, 17vh) max(100px, 13vh);
-      color: color-mix(in srgb, var(--deep) 45%, var(--step));
+      inset-inline: calc((100% - var(--width)) / 4 - 16px);
+      inset-block: max(106px, 14vh) max(96px, 12vh);
+      color: color-mix(in srgb, var(--deep) 48%, var(--step));
       font: 600 10px/1 var(--mono);
       letter-spacing: 0.12em;
     }
     :global([data-theme='dark']) .margin-hud {
       color: var(--step);
     }
-    .ruler {
+    /* 左侧垂枝银杏与金叶丝线书签，替代旧版工业游标卡尺 */
+    .ginkgo-thread {
       position: relative;
-      width: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 34px;
     }
-    .ruler::before {
-      content: '';
-      position: absolute;
-      inset: 0;
-      opacity: 0.56;
-      border-left: 1px solid;
-      background:
-        repeating-linear-gradient(currentColor 0 1px, transparent 1px 10px) 0 0 / 5px 100%,
-        repeating-linear-gradient(currentColor 0 1px, transparent 1px 50px) 0 0 / 11px 100%,
-        repeating-linear-gradient(currentColor 0 1px, transparent 1px 100px) 0 0 / 18px 100%;
-      background-repeat: no-repeat;
+    .twig-crown {
+      width: 48px;
+      height: 42px;
+      margin-bottom: -4px;
+      transform-origin: 6px 8px;
+      animation: twig-sway 8.6s ease-in-out infinite alternate;
     }
-    :global([data-theme='dark']) .ruler::before {
-      opacity: 0.44;
+    @keyframes twig-sway {
+      from {
+        transform: rotate(-2.5deg);
+      }
+      to {
+        transform: rotate(3.2deg);
+      }
     }
-    .ruler span {
-      position: absolute;
-      left: -3px;
-      opacity: 0.72;
-      font-size: 9px;
-    }
-    :global([data-theme='dark']) .ruler span {
-      opacity: 0.56;
-    }
-    .ruler span:first-child {
-      bottom: calc(100% + 12px);
-    }
-    .ruler span:last-child {
-      top: calc(100% + 12px);
-    }
-    .ruler-cursor {
-      position: absolute;
-      inset: 0;
-      transform: translateY(var(--read, 0%));
-      transition: transform 0.48s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-    .ruler-cursor::before {
-      content: '';
-      position: absolute;
-      left: -4px;
-      top: -4px;
+    .silk-track {
+      position: relative;
+      flex: 1;
       width: 24px;
-      height: 9px;
-      opacity: 0.94;
-      background: linear-gradient(90deg, var(--accent-amber), var(--accent-gold));
-      clip-path: polygon(0 44%, 72% 44%, 72% 0, 100% 50%, 72% 100%, 72% 56%, 0 56%);
+      display: flex;
+      justify-content: center;
+    }
+    .silk-line {
+      position: absolute;
+      inset: 0 auto 0 50%;
+      width: 1px;
+      background: linear-gradient(
+        180deg,
+        transparent,
+        color-mix(in srgb, var(--accent-gold) 68%, currentColor) 12%,
+        color-mix(in srgb, var(--accent-gold) 52%, currentColor) 88%,
+        transparent
+      );
+      opacity: 0.65;
+    }
+    .chapter-tag {
+      position: absolute;
+      top: 50%;
+      left: 22px;
+      transform: translateY(-50%);
+      writing-mode: vertical-rl;
+      white-space: nowrap;
+      font: 600 11px/1 var(--serif);
+      letter-spacing: 0.28em;
+      color: var(--tea);
+      opacity: 0.78;
+    }
+    .leaf-cursor {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      justify-content: center;
+      transform: translateY(var(--read, 0%));
+      transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .bookmark-leaf {
+      width: 19px;
+      height: 19px;
+      margin-top: -9px;
+      transform-origin: 50% 15%;
+      animation: bookmark-sway 4.8s ease-in-out infinite alternate;
+    }
+    @keyframes bookmark-sway {
+      from {
+        transform: rotate(-9deg);
+      }
+      to {
+        transform: rotate(10deg);
+      }
+    }
+    .thread-knot {
+      width: 6px;
+      height: 6px;
+      margin-top: 4px;
+      transform: rotate(45deg);
+      border: 1px solid var(--accent-gold);
+      background: color-mix(in srgb, var(--accent-gold) 32%, transparent);
     }
     .axis {
       display: flex;
@@ -192,10 +259,10 @@ import { site } from '../../config/site'
       width: 1px;
       flex: 1;
       background: currentColor;
-      opacity: 0.48;
+      opacity: 0.44;
     }
     :global([data-theme='dark']) .axis i {
-      opacity: 0.38;
+      opacity: 0.34;
     }
     .axis i::before,
     .axis i::after {
@@ -213,21 +280,27 @@ import { site } from '../../config/site'
     .axis span {
       writing-mode: vertical-rl;
       white-space: nowrap;
-      opacity: 0.7;
+      opacity: 0.68;
     }
     :global([data-theme='dark']) .axis span {
-      opacity: 0.56;
+      opacity: 0.54;
     }
     .axis b {
       font: 600 12px/1 var(--serif);
       color: var(--tea);
     }
+    :global([data-particles='off']) .twig-crown,
+    :global([data-particles='off']) .bookmark-leaf,
+    :global([data-tab-hidden='true']) .twig-crown,
+    :global([data-tab-hidden='true']) .bookmark-leaf {
+      animation-play-state: paused !important;
+    }
   }
   @media (max-height: 440px) {
     .margin-hud {
-      inset-block: 110px 48px;
+      inset-block: 100px 44px;
     }
-    .act-code,
+    .chapter-tag,
     .axis span {
       display: none;
     }
@@ -238,27 +311,31 @@ import { site } from '../../config/site'
   import { onPage } from '../../lib/page'
 
   onPage((signal) => {
-    const cursor = document.querySelector<HTMLElement>('.ruler-cursor')!
+    const cursorEl = document.querySelector<HTMLElement>('.leaf-cursor')
     const wide = matchMedia('(min-width: 1480px)')
-    const label = document.querySelector<HTMLElement>('.act-code')!
+    const labelEl = document.querySelector<HTMLElement>('.chapter-tag')
+    if (!cursorEl || !labelEl) return
+    const cursor = cursorEl
+    const label = labelEl
     const codes: Record<string, string> = {
-      works: 'ACT.03 // WORKS',
-      assets: 'ACT.04 // ASSETS',
-      blog: 'ACT.05 // JOURNAL',
-      notes: 'LOG.01 // NOTES',
-      guestbook: 'POST.01 // GUESTBOOK',
-      about: 'ACT.01 // PROFILE',
-      studio: 'SYS.02 // STUDIO',
+      works: '作品 · 拾果',
+      assets: '素材 · 画廊',
+      blog: '技术 · 手记',
+      notes: '碎语 · 拾光',
+      guestbook: '驿站 · 纸笺',
+      about: '关于 · 暖茶',
+      resume: '履历 · 印记',
+      studio: '工坊 · 写作',
     }
     const sections = [
-      ['.hero', 'ACT.01 // PROFILE'],
-      ['.game', 'ACT.03 // WORKS'],
-      ['.vault', 'ACT.04 // ASSETS'],
-      ['.archive', 'ACT.05 // JOURNAL'],
+      ['.hero', '云隙 · 初见'],
+      ['.game', '秋日 · 拾果'],
+      ['.vault', '素材 · 画廊'],
+      ['.archive', '手记 · 归档'],
     ]
       .map(([selector, text]) => ({ node: document.querySelector('.bento ' + selector), text }))
       .filter((x) => x.node)
-    const pageCode = codes[location.pathname.split('/')[1]] || 'ACT.01 // PROFILE'
+    const pageCode = codes[location.pathname.split('/')[1]] || '云隙 · 初见'
     const resize = new ResizeObserver(update)
     function update() {
       const distance = document.documentElement.scrollHeight - innerHeight

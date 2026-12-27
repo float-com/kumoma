@@ -35,6 +35,7 @@
 }
 /* 仅在主开场期暂停幕后粒子和星盘，避免争抢首帧，绝不全局开关毛玻璃诱发黑屏。 */
 [data-arrival='yes'] .particles,
+[data-arrival='yes'] .particles-veil,
 [data-arrival='yes'] .star-field svg,
 [data-arrival='yes'] .character {
   animation-play-state: paused !important;

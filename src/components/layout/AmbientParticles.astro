@@ -1,20 +1,32 @@
 ---
-const leaves = [
-  { left: 7, size: 19, delay: -4.2, dur: 27, shape: 'fan', depth: 'near' },
-  { left: 19, size: 13, delay: -15.6, dur: 35, shape: 'cleft', depth: 'far' },
-  { left: 31, size: 16, delay: -9.8, dur: 30, shape: 'fan', depth: 'mid' },
-  { left: 46, size: 12, delay: -21.3, dur: 37, shape: 'cleft', depth: 'far' },
-  { left: 61, size: 18, delay: -6.5, dur: 26, shape: 'cleft', depth: 'near' },
-  { left: 73, size: 14, delay: -18.2, dur: 33, shape: 'fan', depth: 'mid' },
-  { left: 85, size: 20, delay: -11.4, dur: 28, shape: 'fan', depth: 'near' },
-  { left: 93, size: 13, delay: -25.1, dur: 36, shape: 'cleft', depth: 'far' },
+const backLeaves = [
+  { left: 6, size: 17, delay: -4.2, dur: 29, shape: 'fan', depth: 'mid' },
+  { left: 21, size: 13, delay: -15.6, dur: 36, shape: 'cleft', depth: 'far' },
+  { left: 39, size: 15, delay: -9.8, dur: 32, shape: 'fan', depth: 'mid' },
+  { left: 58, size: 12, delay: -21.3, dur: 38, shape: 'cleft', depth: 'far' },
+  { left: 77, size: 16, delay: -12.4, dur: 31, shape: 'fan', depth: 'mid' },
+  { left: 92, size: 13, delay: -25.1, dur: 37, shape: 'cleft', depth: 'far' },
 ]
-const motes = Array.from({ length: 14 }, (_, i) => ({
-  left: (i * 23 + 4) % 94,
-  bottom: ((i * 19 + 8) % 96) - 4,
-  size: i % 4 === 0 ? 7 : i % 2 === 0 ? 5 : 3.5,
-  delay: -(i * 2.7),
-  dur: 20 + (i % 5) * 3.1,
+const veilLeaves = [
+  { left: 12, size: 19, delay: -3.4, dur: 26, shape: 'fan' },
+  { left: 34, size: 16, delay: -14.8, dur: 31, shape: 'cleft' },
+  { left: 56, size: 20, delay: -8.2, dur: 28, shape: 'fan' },
+  { left: 78, size: 17, delay: -19.5, dur: 33, shape: 'cleft' },
+  { left: 89, size: 15, delay: -11.1, dur: 29, shape: 'fan' },
+]
+const backMotes = Array.from({ length: 10 }, (_, i) => ({
+  left: (i * 27 + 5) % 94,
+  bottom: ((i * 23 + 6) % 96) - 4,
+  size: i % 3 === 0 ? 6 : 4,
+  delay: -(i * 2.9),
+  dur: 21 + (i % 4) * 3.2,
+}))
+const veilStars = Array.from({ length: 8 }, (_, i) => ({
+  left: (i * 13 + 7) % 92,
+  bottom: ((i * 29 + 14) % 90) - 2,
+  size: i % 3 === 0 ? 4.5 : 3,
+  delay: -(i * 3.3),
+  dur: 18 + (i % 4) * 2.8,
 }))
 ---
 
@@ -58,7 +70,7 @@ const motes = Array.from({ length: 14 }, (_, i) => ({
     </defs>
   </svg>
   {
-    leaves.map((leaf) => (
+    backLeaves.map((leaf) => (
       <svg
         class={`ginkgo-leaf depth-${leaf.depth}`}
         viewBox="0 0 32 32"
@@ -69,7 +81,7 @@ const motes = Array.from({ length: 14 }, (_, i) => ({
     ))
   }
   {
-    motes.map((m) => (
+    backMotes.map((m) => (
       <i
         class="sun-mote"
         style={`left:${m.left}%;bottom:${m.bottom}%;width:${m.size}px;height:${m.size}px;animation-delay:${m.delay}s;animation-duration:${m.dur}s`}
@@ -77,15 +89,48 @@ const motes = Array.from({ length: 14 }, (_, i) => ({
     ))
   }
 </div>
+
+<!-- 轻透前景层：仅在首页与展示页轻盈拂过，进入博客文章、写作台与简历页自动退隐，绝不挡字。 -->
+<div transition:persist="particles-veil" class="particles-veil" aria-hidden="true">
+  {
+    veilLeaves.map((leaf) => (
+      <svg
+        class="ginkgo-leaf veil-leaf"
+        viewBox="0 0 32 32"
+        style={`left:${leaf.left}%;width:${leaf.size}px;height:${leaf.size}px;animation-delay:${leaf.delay}s;animation-duration:${leaf.dur}s`}
+      >
+        <use href={`#ginkgo-${leaf.shape}`} />
+      </svg>
+    ))
+  }
+  {
+    veilStars.map((m) => (
+      <i
+        class="sun-mote veil-star"
+        style={`left:${m.left}%;bottom:${m.bottom}%;width:${m.size}px;height:${m.size}px;animation-delay:${m.delay}s;animation-duration:${m.dur}s`}
+      />
+    ))
+  }
+</div>
+
 <style>
-  /* 粒子与晨光束退居卡片背后（z-index: 0），只在留白与页边轻盈飘动，绝不压过文字、代码或表单。 */
-  .particles {
+  .particles,
+  .particles-veil {
     position: fixed;
     inset: 0;
     overflow: hidden;
     contain: strict;
     pointer-events: none;
+  }
+  .particles {
     z-index: 0;
+  }
+  .particles-veil {
+    z-index: 5;
+  }
+  /* 文章阅读区、博客列表、写作台与简历页自动隐藏前景飘叶，保持阅读和写作 100% 澄澈。 */
+  :global(body:has(.article, .online-reader, .blog-results, .studio, .resume-wrap)) .particles-veil {
+    display: none;
   }
   .leaf-defs {
     position: absolute;
@@ -145,23 +190,23 @@ const motes = Array.from({ length: 14 }, (_, i) => ({
     will-change: transform;
     animation: ginkgo-flutter linear infinite;
   }
-  .depth-near {
-    opacity: 0.44;
-  }
   .depth-mid {
-    opacity: 0.32;
+    opacity: 0.3;
   }
   .depth-far {
-    opacity: 0.21;
+    opacity: 0.2;
   }
-  :global([data-theme='dark']) .depth-near {
-    opacity: 0.48;
+  .veil-leaf {
+    opacity: 0.3;
   }
   :global([data-theme='dark']) .depth-mid {
     opacity: 0.34;
   }
   :global([data-theme='dark']) .depth-far {
-    opacity: 0.23;
+    opacity: 0.22;
+  }
+  :global([data-theme='dark']) .veil-leaf {
+    opacity: 0.36;
   }
   /* 物理风感弧线飘落 + 3D 轻柔翻转，告别生硬直线与平面旋转 */
   @keyframes ginkgo-flutter {
@@ -187,16 +232,22 @@ const motes = Array.from({ length: 14 }, (_, i) => ({
     border-radius: 50%;
     background: radial-gradient(
       circle,
-      color-mix(in srgb, var(--ivory) 82%, var(--accent-gold)) 0%,
-      color-mix(in srgb, var(--accent-gold) 72%, transparent) 46%,
+      color-mix(in srgb, var(--ivory) 85%, var(--accent-gold)) 0%,
+      color-mix(in srgb, var(--accent-gold) 74%, transparent) 46%,
       transparent 76%
     );
-    opacity: 0.22;
+    opacity: 0.2;
     will-change: transform, opacity;
     animation: mote-rise ease-in-out infinite alternate;
   }
+  .veil-star {
+    opacity: 0.28;
+  }
   :global([data-theme='dark']) .sun-mote {
-    opacity: 0.32;
+    opacity: 0.3;
+  }
+  :global([data-theme='dark']) .veil-star {
+    opacity: 0.44;
   }
   @keyframes mote-rise {
     0% {
@@ -204,8 +255,8 @@ const motes = Array.from({ length: 14 }, (_, i) => ({
       transform: translate3d(-12px, 6vh, 0) scale(0.84);
     }
     48% {
-      opacity: 0.38;
-      transform: translate3d(16px, -6vh, 0) scale(1.12);
+      opacity: 0.42;
+      transform: translate3d(16px, -6vh, 0) scale(1.16);
     }
     100% {
       opacity: 0.14;
@@ -216,15 +267,20 @@ const motes = Array.from({ length: 14 }, (_, i) => ({
     .komorebi-rays {
       display: none;
     }
-    .ginkgo-leaf:nth-of-type(n + 5),
-    .sun-mote:nth-of-type(n + 8) {
+    .particles .ginkgo-leaf:nth-of-type(n + 4),
+    .particles .sun-mote:nth-of-type(n + 6),
+    .particles-veil .ginkgo-leaf:nth-of-type(n + 3),
+    .particles-veil .sun-mote:nth-of-type(n + 5) {
       display: none;
     }
   }
-  :global([data-particles='off']) .particles {
+  :global([data-particles='off']) .particles,
+  :global([data-particles='off']) .particles-veil {
     display: none;
   }
-  :global([data-tab-hidden='true']) .komorebi-rays {
+  :global([data-tab-hidden='true']) .komorebi-rays,
+  :global([data-tab-hidden='true']) .particles-veil .ginkgo-leaf,
+  :global([data-tab-hidden='true']) .particles-veil .sun-mote {
     animation-play-state: paused !important;
   }
 </style>

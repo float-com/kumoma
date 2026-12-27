@@ -1,8 +1,35 @@
-// 委托指针高光、卡片滚动轻浮入场、顶部晨光路由进度线与克制金环点按反馈。
+// 委托指针高光、卡片滚动轻浮入场、顶部晨光路由进度线、克制金环与唯美点击浮字反馈。
 const enabled = matchMedia('(hover: hover) and (pointer: fine)')
 const revealSelector =
   '.bento > .panel:not(.hero), .gallery > .panel, .detail > .panel, .resume-section, .about-grid .panel, .timeline li'
 const tapSelector = '.btn, .topbar nav a, .more, .desk-tabs button, .mode-tabs button'
+const quietClickSelector =
+  '#arrival-veil, .cm-editor, input, textarea, select, [contenteditable], pre, code, dialog, [data-kumo-touch], .audio-capsule, .squirrel-wrap'
+
+// 温润真诚、微带诗意的祝愿短词，不堆砌辞藻。
+const clickWords = [
+  '平安喜乐',
+  '万事胜意',
+  '岁岁常安',
+  '顺遂无忧',
+  '清风拂面',
+  '日日是好日',
+  '所愿皆成',
+  '心怀暖阳',
+  '自在如风',
+  '前路生花',
+  '喜乐常伴',
+  '安暖相伴',
+  '诸事顺遂',
+  '细水长流',
+  '慢品人间',
+  '星河长明',
+  '云开见月',
+  '茶暖心安',
+  '不负韶华',
+  '常乐长安',
+]
+const wordTones = ['gold', 'amber', 'sage', 'vermilion'] as const
 
 let panel: HTMLElement | null = null
 let tile: HTMLElement | null = null
@@ -10,6 +37,9 @@ let sample: PointerEvent | undefined
 let frame = 0
 let revealObserver: IntersectionObserver | null = null
 let beamTimer = 0
+let downPos: { x: number; y: number } | null = null
+let lastWordAt = 0
+let wordCursor = Math.floor(Math.random() * clickWords.length)
 
 function particlesOn() {
   return document.documentElement.dataset.particles !== 'off'
@@ -153,6 +183,7 @@ function finishBeam() {
 }
 
 function spawnGlint(e: PointerEvent) {
+  if (e.button === 0) downPos = { x: e.clientX, y: e.clientY }
   if (!particlesOn() || e.button !== 0 || !(e.target instanceof Element)) return
   if (e.target.closest('#arrival-veil, .cm-editor')) return
   if (!e.target.closest(tapSelector)) return
@@ -163,6 +194,45 @@ function spawnGlint(e: PointerEvent) {
   ring.addEventListener('animationend', () => ring.remove(), { once: true })
   document.body.append(ring)
   window.setTimeout(() => ring.remove(), 500)
+}
+
+function spawnClickWord(e: PointerEvent) {
+  const origin = downPos
+  downPos = null
+  if (!particlesOn() || e.button !== 0 || !(e.target instanceof Element)) return
+  if (origin && Math.hypot(e.clientX - origin.x, e.clientY - origin.y) > 8) return
+  if (window.getSelection()?.toString().trim()) return
+  if (e.target.closest(quietClickSelector)) return
+  const now = performance.now()
+  if (now - lastWordAt < 180) return
+  lastWordAt = now
+
+  const idx = wordCursor++ % clickWords.length
+  const word = document.createElement('span')
+  word.className = `click-word tone-${wordTones[idx % wordTones.length]}`
+  word.textContent = clickWords[idx]
+  word.style.left = `${e.clientX}px`
+  word.style.top = `${e.clientY}px`
+  word.style.setProperty('--tilt', `${((idx % 5) - 2) * 1.4}deg`)
+  word.addEventListener('animationend', () => word.remove(), { once: true })
+  document.body.append(word)
+  window.setTimeout(() => word.remove(), 1050)
+
+  // 2 颗极轻暖金星屑伴随短词散开
+  for (const [dx, dy] of [
+    [-16, -18],
+    [18, -14],
+  ]) {
+    const dot = document.createElement('span')
+    dot.className = 'click-dot'
+    dot.style.left = `${e.clientX}px`
+    dot.style.top = `${e.clientY}px`
+    dot.style.setProperty('--dx', `${dx}px`)
+    dot.style.setProperty('--dy', `${dy}px`)
+    dot.addEventListener('animationend', () => dot.remove(), { once: true })
+    document.body.append(dot)
+    window.setTimeout(() => dot.remove(), 620)
+  }
 }
 
 function syncVisibility() {
@@ -176,6 +246,7 @@ syncVisibility()
 enabled.addEventListener('change', bindPointer)
 document.addEventListener('visibilitychange', syncVisibility)
 document.addEventListener('pointerdown', spawnGlint, { passive: true })
+document.addEventListener('pointerup', spawnClickWord, { passive: true })
 document.addEventListener('astro:before-preparation', startBeam)
 document.addEventListener('astro:before-swap', () => {
   clear()
