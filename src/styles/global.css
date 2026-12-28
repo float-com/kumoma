@@ -507,8 +507,7 @@ a.corner-link {
   z-index: -1;
   inset: 0;
   pointer-events: none;
-  background: color-mix(in srgb, var(--bg-surface) 94%, transparent);
-  backdrop-filter: blur(16px);
+  background: color-mix(in srgb, var(--bg-surface) 97%, transparent);
 }
 .top-inner,
 .brand,
@@ -808,12 +807,14 @@ a.corner-link {
   width: 100%;
   height: 100%;
   display: block;
+  z-index: 1;
   pointer-events: none;
 }
 .leaf-relay {
   position: absolute;
   right: 8px;
   bottom: 9px;
+  z-index: 4;
   padding: 3px;
   width: 48px;
   height: 48px;
@@ -853,13 +854,11 @@ a.corner-link {
   border-radius: 50%;
   background: radial-gradient(ellipse, rgba(32, 16, 6, 0.42), transparent 72%);
   pointer-events: none;
-  will-change: transform, opacity;
 }
 .chibi-flip {
   width: 100%;
   height: 100%;
   transform-origin: center bottom;
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .kumo-walker[data-dir='-1'] .chibi-flip {
   transform: scaleX(-1);
@@ -869,23 +868,142 @@ a.corner-link {
   width: 100%;
   height: 100%;
   transform-origin: 50% 95%;
-  will-change: transform;
 }
 .chibi-sprite-mask {
   position: relative;
   width: 100%;
   height: 100%;
   overflow: hidden;
-  filter: drop-shadow(0 3px 6px rgba(32, 16, 6, 0.26));
 }
 .chibi-sprite-mask .chibi-strip {
   width: 800%;
   height: 100%;
   max-width: none;
   display: block;
-  will-change: transform;
   transform: translate3d(-25%, 0, 0);
-  transition: none;
+}
+.chibi-sprite-mask .chibi-hug {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+  pointer-events: none;
+}
+.kumo-walker[data-hugging='true'] .chibi-strip {
+  opacity: 0;
+}
+.kumo-walker[data-hugging='true'] .chibi-hug {
+  opacity: 1;
+}
+/* 跟随在 Q 版云隙身后的小松鼠「小胡桃」（支持蹦跳跟随与五组小剧场互动） */
+.squirrel-pal {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 50px;
+  z-index: 3;
+  will-change: transform;
+}
+.squirrel-pal[data-hidden='true'] {
+  opacity: 0;
+  pointer-events: none;
+}
+.squirrel-pal[data-diving='true'] {
+  z-index: 0;
+}
+.squirrel-pal[data-diving='true'] .sq-btn {
+  clip-path: inset(-48px -18px 4px -18px);
+}
+.sq-btn {
+  position: relative;
+  display: block;
+  width: 50px;
+  height: 50px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.sq-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: 1px;
+  width: 26px;
+  height: 6px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(32, 16, 6, 0.36), transparent 72%);
+  pointer-events: none;
+}
+.sq-flip {
+  width: 100%;
+  height: 100%;
+  transform-origin: center bottom;
+}
+.squirrel-pal[data-dir='-1'] .sq-flip {
+  transform: scaleX(-1);
+}
+.sq-rig {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 92%;
+}
+.sq-mask {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.sq-mask .sq-strip {
+  width: 400%;
+  height: 100%;
+  max-width: none;
+  display: block;
+  transform: translate3d(0, 0, 0);
+}
+.sq-bubble {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 2px);
+  transform: translate(-50%, 5px);
+  white-space: nowrap;
+  padding: 3px 9px;
+  border-radius: 99px;
+  font: 600 10.5px/1.3 var(--serif);
+  color: var(--tea);
+  background: color-mix(in srgb, var(--bg-surface) 94%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent-gold) 48%, var(--border-line));
+  box-shadow: 0 4px 12px -5px var(--shade);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.squirrel-pal[data-talking='true'] .sq-bubble {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.squirrel-pal[data-edge='left'] .sq-bubble {
+  left: 0;
+  transform: translate(0, 5px);
+}
+.squirrel-pal[data-edge='left'][data-talking='true'] .sq-bubble {
+  transform: translate(0, 0);
+}
+.squirrel-pal[data-edge='right'] .sq-bubble {
+  left: auto;
+  right: 0;
+  transform: translate(0, 5px);
+}
+.squirrel-pal[data-edge='right'][data-talking='true'] .sq-bubble {
+  transform: translate(0, 0);
+}
+.kumo-walker {
+  z-index: 2;
 }
 /* 暖茶半透明小气泡（位于翻转层之外，字永远端正可读） */
 .chibi-bubble {
@@ -939,6 +1057,11 @@ a.corner-link {
   .chibi-btn {
     width: 64px;
     height: 80px;
+  }
+  .squirrel-pal,
+  .sq-btn {
+    width: 42px;
+    height: 42px;
   }
 }
 html:has(dialog[open]) {

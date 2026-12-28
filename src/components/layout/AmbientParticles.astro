@@ -157,7 +157,6 @@ const veilStars = Array.from({ length: 8 }, (_, i) => ({
         transparent 75%
       );
     opacity: 0.65;
-    will-change: opacity;
     animation: ray-breathe 18s ease-in-out infinite alternate;
   }
   :global([data-theme='dark']) .komorebi-rays {
@@ -187,7 +186,6 @@ const veilStars = Array.from({ length: 8 }, (_, i) => ({
   .ginkgo-leaf {
     position: absolute;
     top: -36px;
-    will-change: transform;
     animation: ginkgo-flutter linear infinite;
   }
   .depth-mid {
@@ -208,22 +206,22 @@ const veilStars = Array.from({ length: 8 }, (_, i) => ({
   :global([data-theme='dark']) .veil-leaf {
     opacity: 0.36;
   }
-  /* 物理风感弧线飘落 + 3D 轻柔翻转，告别生硬直线与平面旋转 */
+  /* 物理风感弧线飘落 + 轻量 2D 翻叶缩放，避免 11 路 3D perspective 合成层挤占核显显存 */
   @keyframes ginkgo-flutter {
     0% {
-      transform: perspective(520px) translate3d(0, 0, 0) rotateX(12deg) rotateY(0deg) rotateZ(-14deg);
+      transform: translate3d(0, 0, 0) rotate(-14deg) scaleX(1);
     }
     24% {
-      transform: perspective(520px) translate3d(-34px, 27vh, 0) rotateX(46deg) rotateY(68deg) rotateZ(22deg);
+      transform: translate3d(-34px, 27vh, 0) rotate(22deg) scaleX(0.45);
     }
     52% {
-      transform: perspective(520px) translate3d(26px, 56vh, 0) rotateX(-28deg) rotateY(155deg) rotateZ(-18deg);
+      transform: translate3d(26px, 56vh, 0) rotate(-18deg) scaleX(-0.92);
     }
     78% {
-      transform: perspective(520px) translate3d(-22px, 84vh, 0) rotateX(34deg) rotateY(250deg) rotateZ(28deg);
+      transform: translate3d(-22px, 84vh, 0) rotate(28deg) scaleX(-0.42);
     }
     100% {
-      transform: perspective(520px) translate3d(14px, 112vh, 0) rotateX(12deg) rotateY(360deg) rotateZ(-14deg);
+      transform: translate3d(14px, 112vh, 0) rotate(-14deg) scaleX(1);
     }
   }
   /* 晨光悬浮金尘：轻盈斜上浮游 + 呼吸微闪 */
@@ -237,7 +235,6 @@ const veilStars = Array.from({ length: 8 }, (_, i) => ({
       transparent 76%
     );
     opacity: 0.2;
-    will-change: transform, opacity;
     animation: mote-rise ease-in-out infinite alternate;
   }
   .veil-star {

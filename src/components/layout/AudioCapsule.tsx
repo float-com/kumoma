@@ -51,8 +51,12 @@ function useSafePosition(compact: boolean) {
     const panel = capsule.current
     if (!panel || compact) return
     let frame = 0
+    let throttle = 0
+    let lastRun = 0
     const measure = () => {
       frame = 0
+      throttle = 0
+      lastRun = performance.now()
       const { left, height } = panel.getBoundingClientRect()
       const bottom = window.innerHeight - height - 32
       const controls = document.querySelectorAll(
@@ -66,7 +70,13 @@ function useSafePosition(compact: boolean) {
       if (panel.hasAttribute('data-raised') !== raised) panel.toggleAttribute('data-raised', raised)
     }
     function schedule() {
-      if (!frame) frame = requestAnimationFrame(measure)
+      if (frame || throttle) return
+      const elapsed = performance.now() - lastRun
+      if (elapsed >= 120) frame = requestAnimationFrame(measure)
+      else throttle = window.setTimeout(() => {
+        throttle = 0
+        if (!frame) frame = requestAnimationFrame(measure)
+      }, 120 - elapsed)
     }
     const resize = new ResizeObserver(schedule)
     resize.observe(panel)
@@ -77,6 +87,7 @@ function useSafePosition(compact: boolean) {
     return () => {
       resize.disconnect()
       cancelAnimationFrame(frame)
+      clearTimeout(throttle)
       window.removeEventListener('scroll', schedule)
       document.removeEventListener('astro:page-load', schedule)
       document.removeEventListener('focusin', schedule)
@@ -454,23 +465,30 @@ export default function AudioCapsule({
     if (compact || dock || !playing || muted || !meter || !bars.current) return
     const sticks = [...bars.current.querySelectorAll('i')]
     const data = new Uint8Array(meter.frequencyBinCount)
+    const lastLevels = sticks.map(() => '')
     let frame = 0,
       last = 0
     function tick(time: number) {
       frame = requestAnimationFrame(tick)
-      if (time - last < 48) return
+      if (time - last < 72) return
       last = time
       meter!.getByteFrequencyData(data)
       sticks.forEach((stick, i) => {
         const start = 3 + i * 3
         const peak = Math.max(data[start], data[start + 1], data[start + 2])
-        const level = String(Math.max(0.14, peak / 255))
-        if (stick.style.getPropertyValue('--level') !== level) stick.style.setProperty('--level', level)
+        const level = Math.max(0.14, peak / 255).toFixed(2)
+        if (lastLevels[i] !== level) {
+          lastLevels[i] = level
+          stick.style.transform = `scaleY(${level})`
+        }
       })
     }
     function stopMeter() {
       cancelAnimationFrame(frame)
-      sticks.forEach((stick) => stick.style.removeProperty('--level'))
+      sticks.forEach((stick, i) => {
+        lastLevels[i] = ''
+        stick.style.removeProperty('transform')
+      })
     }
     function syncMeter() {
       stopMeter()

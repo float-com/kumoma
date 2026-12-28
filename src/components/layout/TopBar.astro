@@ -166,7 +166,8 @@ const aboutActive = ['about', 'notes', 'assets', 'guestbook'].includes(current)
       'click',
       (e) => {
         if (more && e.target instanceof Node && !caret.contains(e.target)) setMore(null)
-        if (e.target instanceof Node && !toggle.contains(e.target)) setOpen(false)
+        if (header.classList.contains('menu-open') && e.target instanceof Node && !toggle.contains(e.target))
+          setOpen(false)
       },
       { signal },
     )
@@ -174,7 +175,8 @@ const aboutActive = ['about', 'notes', 'assets', 'guestbook'].includes(current)
       'focusin',
       (e) => {
         if (more && e.target instanceof Node && !group.contains(e.target)) setMore(null)
-        if (e.target instanceof Node && !header.contains(e.target)) setOpen(false)
+        if (header.classList.contains('menu-open') && e.target instanceof Node && !header.contains(e.target))
+          setOpen(false)
       },
       { signal },
     )

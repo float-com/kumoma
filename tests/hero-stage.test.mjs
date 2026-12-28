@@ -266,3 +266,19 @@ test('只预约下一整点，回到前台及页面交换重新校时，不覆�
   assert.deepEqual(root.dataset, { daylight: 'dusk', season: 'winter', theme: 'light' })
   assert.deepEqual([...timers.values()], [1800000])
 })
+
+test('首帧未提交合成器前保持海报可见，首帧就绪后单轨稳定露出', (t) => {
+  const { layers, night, root, sync } = fixture(t, { theme: 'light' })
+  let pendingFrame
+  night.requestVideoFrameCallback = (cb) => {
+    pendingFrame = cb
+    return 1
+  }
+  root.theme = 'dark'
+  sync()
+  assert.equal(night.plays, 1)
+  assert.ok(!layers[1].hasAttribute('data-playing'))
+  assert.equal(typeof pendingFrame, 'function')
+  pendingFrame()
+  assert.ok(layers[1].hasAttribute('data-playing'))
+})

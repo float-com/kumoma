@@ -1,6 +1,23 @@
 type Network = EventTarget & { saveData?: boolean }
 
-// 两个镜头共用一个播放许可。每个镜头始终有独立底图，解码出第一帧后才露出视频。
+function waitVideoFrame(video: HTMLVideoElement, cb: () => void) {
+  const rvfc = (video as HTMLVideoElement & { requestVideoFrameCallback?: (fn: () => void) => number })
+    .requestVideoFrameCallback
+  if (typeof rvfc === 'function') {
+    let called = false
+    const once = () => {
+      if (called) return
+      called = true
+      cb()
+    }
+    rvfc.call(video, once)
+    setTimeout(once, 140)
+    return
+  }
+  cb()
+}
+
+// 两个镜头共用一个播放许可。单轨原生循环配合离线烘焙无缝视频，避免双解码与硬件 MPO 叠加层切换引发黑屏闪烁。
 export function mountStage(hero: HTMLElement, signal: AbortSignal) {
   const root = document.documentElement
   const connection = (navigator as Navigator & { connection?: Network }).connection
@@ -49,9 +66,14 @@ export function mountStage(hero: HTMLElement, signal: AbortSignal) {
     video.addEventListener(
       'playing',
       () => {
-        if (!playing || video.paused) return
-        layer.setAttribute('data-playing', '')
-        present()
+        if (!playing || video.paused || layer.hasAttribute('data-playing')) return
+        const id = request
+        // 等首帧真正上屏后再露出视频，避免首帧未解码瞬间的黑闪。
+        waitVideoFrame(video, () => {
+          if (id !== request || !playing || video.paused || signal.aborted) return
+          layer.setAttribute('data-playing', '')
+          present()
+        })
       },
       { signal },
     )

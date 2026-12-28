@@ -58,6 +58,8 @@
 }
 .scene[data-playing] video {
   opacity: 1;
+  /* 走标准 Skia GPU 着色器合成，规避 Windows Intel Iris Xe / 远程虚拟显卡的 MPO 硬件叠加层黑屏闪烁。 */
+  filter: contrast(1.001);
 }
 .stage::after {
   content: '';
@@ -301,8 +303,7 @@
   padding: 12px 20px 12px var(--dialogue-inset);
   border: 1px solid color-mix(in srgb, var(--accent-gold) 65%, var(--border-line));
   border-radius: 9px;
-  background: color-mix(in srgb, var(--bg-surface) 92%, transparent);
-  backdrop-filter: blur(9px);
+  background: color-mix(in srgb, var(--bg-surface) 96%, transparent);
   box-shadow: 0 4px 14px var(--shade);
 }
 .dialogue::before {

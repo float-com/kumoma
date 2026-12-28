@@ -9,8 +9,7 @@
   align-items: center;
   gap: 0;
   padding: 9px 12px 9px 10px;
-  background: linear-gradient(115deg, var(--tint), color-mix(in srgb, var(--bg-surface) 97%, transparent));
-  backdrop-filter: blur(12px);
+  background: linear-gradient(115deg, var(--tint), color-mix(in srgb, var(--bg-surface) 98%, transparent));
   border: 1px solid var(--rule);
   border-radius: 38px 14px 14px 38px;
   box-shadow:
@@ -96,12 +95,7 @@
   transform: none;
 }
 .audio-capsule[data-playing='true'] .record-button {
-  animation: record-glow 3.5s ease-in-out infinite alternate;
-}
-@keyframes record-glow {
-  to {
-    box-shadow: 0 0 17px color-mix(in srgb, var(--accent-gold) 55%, transparent);
-  }
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent-gold) 42%, transparent);
 }
 .supply-track {
   border-top: 1px dashed var(--border-line);
@@ -211,8 +205,7 @@ body:has(.audio-capsule[data-playing='true']) .supply-track i {
   width: 2px;
   height: 100%;
   border-radius: 2px;
-  transform: scaleY(var(--level, 0.14));
-  transition: transform 0.09s ease-out;
+  transform: scaleY(0.14);
   background: currentColor;
 }
 .audio-capsule[data-playing='false'] .waveform {

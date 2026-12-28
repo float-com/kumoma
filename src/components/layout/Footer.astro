@@ -50,8 +50,45 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
                 alt=""
                 width="1280"
                 height="200"
-                loading="lazy"
-                decoding="async"
+                decoding="sync"
+                draggable="false"
+              />
+              <img
+                class="chibi-hug"
+                data-chibi-hug
+                src="/images/avatar/kumo-hug-squirrel.webp"
+                alt=""
+                width="160"
+                height="200"
+                decoding="sync"
+                draggable="false"
+              />
+            </div>
+          </div>
+        </div>
+      </button>
+    </div>
+    <div class="squirrel-pal" data-squirrel-pal data-dir="1">
+      <span class="sq-bubble" aria-hidden="true" data-sq-say>吱吱~</span>
+      <button
+        type="button"
+        class="sq-btn"
+        aria-label="逗一逗小松鼠小胡桃"
+        title="点我看看和小云隙的互动小剧场"
+        data-sq-btn
+      >
+        <span class="sq-shadow" data-sq-shadow aria-hidden="true"></span>
+        <div class="sq-flip">
+          <div class="sq-rig" data-sq-rig>
+            <div class="sq-mask">
+              <img
+                class="sq-strip"
+                data-sq-strip
+                src="/images/avatar/xiaohutao-chibi.webp"
+                alt=""
+                width="560"
+                height="140"
+                decoding="sync"
                 draggable="false"
               />
             </div>
@@ -192,10 +229,33 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
     const walkerEl = document.querySelector<HTMLElement>('[data-kumo-walker]')
     const rigEl = document.querySelector<HTMLElement>('[data-chibi-rig]')
     const stripEl = document.querySelector<HTMLImageElement>('[data-chibi-strip]')
+    const hugEl = document.querySelector<HTMLImageElement>('[data-chibi-hug]')
     const shadowEl = document.querySelector<HTMLElement>('[data-chibi-shadow]')
     const btnEl = document.querySelector<HTMLButtonElement>('[data-chibi-btn]')
     const bubbleEl = document.querySelector<HTMLElement>('[data-chibi-say]')
-    if (!stageEl || !canvasEl || !walkerEl || !rigEl || !stripEl || !shadowEl || !btnEl || !bubbleEl) return
+    const sqPalEl = document.querySelector<HTMLElement>('[data-squirrel-pal]')
+    const sqRigEl = document.querySelector<HTMLElement>('[data-sq-rig]')
+    const sqStripEl = document.querySelector<HTMLImageElement>('[data-sq-strip]')
+    const sqShadowEl = document.querySelector<HTMLElement>('[data-sq-shadow]')
+    const sqBtnEl = document.querySelector<HTMLButtonElement>('[data-sq-btn]')
+    const sqBubbleEl = document.querySelector<HTMLElement>('[data-sq-say]')
+    if (
+      !stageEl ||
+      !canvasEl ||
+      !walkerEl ||
+      !rigEl ||
+      !stripEl ||
+      !shadowEl ||
+      !btnEl ||
+      !bubbleEl ||
+      !sqPalEl ||
+      !sqRigEl ||
+      !sqStripEl ||
+      !sqShadowEl ||
+      !sqBtnEl ||
+      !sqBubbleEl
+    )
+      return
 
     const stage = stageEl
     const canvas = canvasEl
@@ -205,23 +265,41 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
     const kumo = walkerEl
     const rig = rigEl
     const strip = stripEl
+    const hugImg = hugEl
     const shadow = shadowEl
     const btn = btnEl
     const say = bubbleEl
+    const sqPal = sqPalEl
+    const sqRig = sqRigEl
+    const sqStrip = sqStripEl
+    const sqShadow = sqShadowEl
+    const sqBtn = sqBtnEl
+    const sqSay = sqBubbleEl
+    // 提前触发解码，保证首次抱起小胡桃立绘零白帧瞬切。
+    strip.decode?.().catch(() => {})
+    hugImg?.decode?.().catch(() => {})
+    sqStrip.decode?.().catch(() => {})
 
     const TOTAL_FRAMES = 8
+    const SQ_FRAMES = 4
+    type SkitKind = 'hug' | 'twirl' | 'gift' | 'peek' | 'syncHop'
+    const ALL_SKITS: SkitKind[] = ['hug', 'twirl', 'gift', 'peek', 'syncHop']
     let cw = 0
     let ch = 124
     let dpr = 1
-    let x = 44
+    let x = 96
     let vx = 0
     let dir = 1
     let pendingDir = 0
     let targetX: number | null = null
+    let strollTarget: number | null = null
     let dashing = false
     let hovered = false
     let visible = false
     let pauseUntil = 0
+    let idleHopUntil = 0
+    let idleGlanced = false
+    let smoothGroundH = 10
     let lastTime = 0
     let frameFloat = 2
     let appliedFrame = -1
@@ -235,12 +313,54 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
     let raf = 0
     let talkTimer = 0
     let hideBubbleTimer = 0
+    let hideSqBubbleTimer = 0
     let returnTimer = 0
     let lastBrushAt = 0
+
+    // 小松鼠「小胡桃」跟随与五组互动小剧场状态
+    let sqX = 24
+    let sqVx = 0
+    let sqDir = 1
+    let sqFollowing = false
+    let sqHopPhase = 0
+    let sqFrame = -1
+    let sqSmoothGroundH = 10
+    let sqSquash = 0
+    let appliedKumoDir = 1
+    let appliedSqDir = 1
+    let skitDeck: SkitKind[] = []
+    let activeSkit: {
+      kind: SkitKind
+      startedAt: number
+      duration: number
+      phaseMark: number
+      homeX: number
+      anchorDir: number
+    } | null = null
 
     // 脚下压痕扰动（踩过时落叶堆微微凹陷又温柔回弹）
     let dentX = -999
     let dentDepth = 0
+
+    const STEP = 8
+    let moundPts0 = new Float32Array(0)
+    let moundPts1 = new Float32Array(0)
+    let cachedGradTheme: boolean | null = null
+    let cachedGradCh = 0
+    let gradBack: CanvasGradient | null = null
+    let gradFront: CanvasGradient | null = null
+    let moundCache: HTMLCanvasElement | null = null
+    let moundCacheTheme: boolean | null = null
+    let lastKumoPos = ''
+    let lastSqPos = ''
+    let lastShadowT = ''
+    let lastShadowO = ''
+    let lastSqShadowT = ''
+    let lastSqShadowO = ''
+
+    function setData(el: HTMLElement, key: string, value: string) {
+      if (el.dataset[key] !== value) el.dataset[key] = value
+    }
 
     const leaves: LeafParticle[] = []
     const motes: DustMote[] = []
@@ -254,12 +374,104 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
       const f = ((idx % TOTAL_FRAMES) + TOTAL_FRAMES) % TOTAL_FRAMES
       if (f === appliedFrame) return
       appliedFrame = f
-      kumo.dataset.frame = String(f)
       strip.style.transform = `translate3d(${(-f * 12.5).toFixed(3)}%, 0, 0)`
+    }
+
+    function setSqFrame(idx: number) {
+      const f = ((idx % SQ_FRAMES) + SQ_FRAMES) % SQ_FRAMES
+      if (f === sqFrame) return
+      sqFrame = f
+      sqStrip.style.transform = `translate3d(${(-f * 25).toFixed(2)}%, 0, 0)`
     }
 
     function walkerWidth() {
       return window.innerWidth <= 700 ? 64 : 76
+    }
+
+    function sqWidth() {
+      return window.innerWidth <= 700 ? 42 : 50
+    }
+
+    function nextSkitKind(): SkitKind {
+      if (!skitDeck.length) {
+        skitDeck = [...ALL_SKITS]
+        for (let i = skitDeck.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1))
+          ;[skitDeck[i], skitDeck[j]] = [skitDeck[j], skitDeck[i]]
+        }
+      }
+      return skitDeck.pop()!
+    }
+
+    function showSqBubble(text: string, holdMs = 2400) {
+      if (sqSay.textContent !== text) sqSay.textContent = text
+      setData(sqPal, 'talking', 'true')
+      clearTimeout(hideSqBubbleTimer)
+      hideSqBubbleTimer = window.setTimeout(() => {
+        setData(sqPal, 'talking', 'false')
+      }, holdMs)
+    }
+
+    function clearSkit() {
+      activeSkit = null
+      setData(kumo, 'hugging', 'false')
+      setData(sqPal, 'hidden', 'false')
+      setData(sqPal, 'diving', 'false')
+    }
+
+    function startSkit(now: number, kind?: SkitKind) {
+      if (!particlesOn()) return
+      let chosen = kind ?? nextSkitKind()
+      if (chosen === 'hug' && !(hugImg && hugImg.complete && hugImg.naturalWidth > 0)) {
+        chosen = 'syncHop'
+      }
+      dashing = false
+      targetX = null
+      strollTarget = null
+      vx = 0
+      sqVx = 0
+      sqFollowing = false
+      const durations: Record<SkitKind, number> = {
+        hug: 3350,
+        twirl: 2550,
+        gift: 2650,
+        peek: 2900,
+        syncHop: 2450,
+      }
+      // 让小云隙面向有足够舞台空间的一侧，小剧场互动舒展不挤在一起
+      const kumoCenter = x + walkerWidth() * 0.5
+      const sqCenter = sqX + sqWidth() * 0.5
+      const roomRight = cw - 68 - kumoCenter
+      const roomLeft = kumoCenter - 12
+      let faceDir = sqCenter >= kumoCenter ? 1 : -1
+      if (faceDir === 1 && roomRight < walkerWidth() * 1.15 && roomLeft > roomRight) faceDir = -1
+      else if (faceDir === -1 && roomLeft < walkerWidth() * 1.15 && roomRight > roomLeft) faceDir = 1
+      dir = faceDir
+      sqDir = -faceDir
+      activeSkit = {
+        kind: chosen,
+        startedAt: now,
+        duration: durations[chosen],
+        phaseMark: 0,
+        homeX: sqX,
+        anchorDir: faceDir,
+      }
+      pauseUntil = now + durations[chosen] + 950
+      if (chosen === 'hug') {
+        showSqBubble('要抱抱~', 900)
+      } else if (chosen === 'twirl') {
+        showSqBubble('转圈圈~', 1800)
+        showBubble('小胡桃转圈圈好厉害！', 2500)
+      } else if (chosen === 'gift') {
+        showSqBubble('送给你大胡桃！', 2000)
+        showBubble('哇，谢谢小胡桃，收进兜里啦~', 2600)
+      } else if (chosen === 'peek') {
+        showSqBubble('咻——藏起来！', 1100)
+        showBubble('咦，小胡桃钻进银杏堆里啦？', 1700)
+      } else if (chosen === 'syncHop') {
+        showSqBubble('吱吱！一二三！', 2100)
+        showBubble('一起踩银杏叶哒哒哒~', 2500)
+      }
     }
 
     function bounds() {
@@ -268,19 +480,38 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
       return { min: 16, max: Math.max(16, w - walkerWidth() - 68) }
     }
 
+    function sqBounds() {
+      const w = cw || stage.clientWidth || 600
+      return { min: 8, max: Math.max(8, w - sqWidth() - 64) }
+    }
+
     function resize() {
       const rect = stage.getBoundingClientRect()
       const width = Math.max(240, Math.round(rect.width))
       const height = Math.max(100, Math.round(rect.height))
-      const ratio = Math.min(2, window.devicePixelRatio || 1)
+      const ratio = Math.min(1.5, window.devicePixelRatio || 1)
       if (cw === width && ch === height && dpr === ratio) return
       cw = width
       ch = height
       dpr = ratio
+      const count = Math.ceil(cw / STEP) + 1
+      moundPts0 = new Float32Array(count)
+      moundPts1 = new Float32Array(count)
+      for (let i = 0; i < count; i++) {
+        const px = Math.min(cw, i * STEP)
+        moundPts0[i] = driftHeight(px, cw, 0)
+        moundPts1[i] = driftHeight(px, cw, 1)
+      }
+      cachedGradTheme = null
+      moundCacheTheme = null
       const { min, max } = bounds()
+      const sb = sqBounds()
       x = Math.max(min, Math.min(max, x))
+      sqX = Math.max(sb.min, Math.min(sb.max, sqX))
       if (targetX !== null) targetX = Math.max(min, Math.min(max, targetX))
-      renderWalkerPos()
+      if (strollTarget !== null) strollTarget = Math.max(min, Math.min(max, strollTarget))
+      renderWalkerPos(true)
+      renderSqPos(true)
       canvas.width = Math.round(cw * dpr)
       canvas.height = Math.round(ch * dpr)
       ambientStars = Array.from({ length: Math.min(26, Math.max(12, Math.floor(cw / 56))) }, (_, i) => ({
@@ -294,11 +525,11 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
     }
 
     function showBubble(text: string, holdMs = 3400) {
-      say.textContent = text
-      kumo.dataset.talking = 'true'
+      if (say.textContent !== text) say.textContent = text
+      setData(kumo, 'talking', 'true')
       clearTimeout(hideBubbleTimer)
       hideBubbleTimer = window.setTimeout(() => {
-        if (!hovered) kumo.dataset.talking = 'false'
+        if (!hovered) setData(kumo, 'talking', 'false')
       }, holdMs)
     }
 
@@ -345,70 +576,114 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
       }
     }
 
+    function ensureGradients(dark: boolean) {
+      if (cachedGradTheme === dark && cachedGradCh === ch && gradBack && gradFront) return
+      cachedGradTheme = dark
+      cachedGradCh = ch
+      const g0 = context.createLinearGradient(0, ch - 24, 0, ch)
+      if (dark) {
+        g0.addColorStop(0, 'rgba(214, 134, 58, 0.56)')
+        g0.addColorStop(0.55, 'rgba(154, 86, 34, 0.74)')
+        g0.addColorStop(1, 'rgba(66, 38, 22, 0.92)')
+      } else {
+        g0.addColorStop(0, 'rgba(229, 174, 88, 0.62)')
+        g0.addColorStop(0.55, 'rgba(212, 138, 56, 0.72)')
+        g0.addColorStop(1, 'rgba(196, 128, 56, 0.45)')
+      }
+      const g1 = context.createLinearGradient(0, ch - 24, 0, ch)
+      if (dark) {
+        g1.addColorStop(0, 'rgba(248, 220, 152, 0.94)')
+        g1.addColorStop(0.32, 'rgba(232, 166, 78, 0.92)')
+        g1.addColorStop(0.78, 'rgba(176, 102, 42, 0.94)')
+        g1.addColorStop(1, 'rgba(98, 56, 28, 0.96)')
+      } else {
+        g1.addColorStop(0, 'rgba(253, 236, 186, 0.96)')
+        g1.addColorStop(0.36, 'rgba(238, 179, 88, 0.92)')
+        g1.addColorStop(0.8, 'rgba(212, 132, 54, 0.88)')
+        g1.addColorStop(1, 'rgba(186, 112, 46, 0.75)')
+      }
+      gradBack = g0
+      gradFront = g1
+    }
+
     function drawDriftLayer(layer: 0 | 1, dark: boolean) {
-      const step = 6
+      ensureGradients(dark)
+      const pts = layer === 0 ? moundPts0 : moundPts1
+      const hasDent = dentDepth > 0.05
+      const dentScale = layer === 1 ? 1 : 0.45
       context.beginPath()
       context.moveTo(0, ch)
-      for (let px = 0; px <= cw; px += step) {
-        let h = driftHeight(px, cw, layer)
-        // 脚印轻压回弹形变
-        if (dentDepth > 0.05) {
+      for (let i = 0; i < pts.length; i++) {
+        const px = Math.min(cw, i * STEP)
+        let h = pts[i]
+        if (hasDent) {
           const dist = Math.abs(px - dentX)
           if (dist < 38) {
             const k = Math.cos(((dist / 38) * Math.PI) / 2)
-            h = Math.max(2, h - dentDepth * k * k * (layer === 1 ? 1 : 0.45))
+            h = Math.max(2, h - dentDepth * k * k * dentScale)
           }
         }
         context.lineTo(px, ch - h)
       }
       context.lineTo(cw, ch)
       context.closePath()
-
-      const grad = context.createLinearGradient(0, ch - 24, 0, ch)
-      if (layer === 0) {
-        if (dark) {
-          grad.addColorStop(0, 'rgba(214, 134, 58, 0.56)')
-          grad.addColorStop(0.55, 'rgba(154, 86, 34, 0.74)')
-          grad.addColorStop(1, 'rgba(66, 38, 22, 0.92)')
-        } else {
-          grad.addColorStop(0, 'rgba(229, 174, 88, 0.62)')
-          grad.addColorStop(0.55, 'rgba(212, 138, 56, 0.72)')
-          grad.addColorStop(1, 'rgba(196, 128, 56, 0.45)')
-        }
-      } else {
-        if (dark) {
-          grad.addColorStop(0, 'rgba(248, 220, 152, 0.94)')
-          grad.addColorStop(0.32, 'rgba(232, 166, 78, 0.92)')
-          grad.addColorStop(0.78, 'rgba(176, 102, 42, 0.94)')
-          grad.addColorStop(1, 'rgba(98, 56, 28, 0.96)')
-        } else {
-          grad.addColorStop(0, 'rgba(253, 236, 186, 0.96)')
-          grad.addColorStop(0.36, 'rgba(238, 179, 88, 0.92)')
-          grad.addColorStop(0.8, 'rgba(212, 132, 54, 0.88)')
-          grad.addColorStop(1, 'rgba(186, 112, 46, 0.75)')
-        }
-      }
-      context.fillStyle = grad
+      context.fillStyle = (layer === 0 ? gradBack : gradFront)!
       context.fill()
 
-      // 表层顶端一条柔和的日光金边高光（仿雪堆顶沿的柔亮质感）
       if (layer === 1) {
         context.beginPath()
-        for (let px = 0; px <= cw; px += step) {
-          let h = driftHeight(px, cw, 1)
-          if (dentDepth > 0.05) {
+        for (let i = 0; i < pts.length; i++) {
+          const px = Math.min(cw, i * STEP)
+          let h = pts[i]
+          if (hasDent) {
             const dist = Math.abs(px - dentX)
             if (dist < 38) {
               const k = Math.cos(((dist / 38) * Math.PI) / 2)
               h = Math.max(2, h - dentDepth * k * k)
             }
           }
-          if (px === 0) context.moveTo(px, ch - h + 0.6)
+          if (i === 0) context.moveTo(px, ch - h + 0.6)
           else context.lineTo(px, ch - h + 0.6)
         }
         context.strokeStyle = dark ? 'rgba(255, 240, 198, 0.72)' : 'rgba(255, 250, 232, 0.88)'
         context.lineWidth = 1.4
         context.stroke()
+      }
+    }
+
+    function ensureMoundCache(dark: boolean) {
+      if (!moundCache) moundCache = document.createElement('canvas')
+      const pw = Math.round(cw * dpr)
+      const ph = Math.round(ch * dpr)
+      if (moundCacheTheme === dark && moundCache.width === pw && moundCache.height === ph) return
+      moundCache.width = pw
+      moundCache.height = ph
+      moundCacheTheme = dark
+      const mctx = moundCache.getContext('2d')
+      if (!mctx) return
+      mctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      mctx.clearRect(0, 0, cw, ch)
+      ensureGradients(dark)
+      for (const layer of [0, 1] as const) {
+        const pts = layer === 0 ? moundPts0 : moundPts1
+        mctx.beginPath()
+        mctx.moveTo(0, ch)
+        for (let i = 0; i < pts.length; i++) mctx.lineTo(Math.min(cw, i * STEP), ch - pts[i])
+        mctx.lineTo(cw, ch)
+        mctx.closePath()
+        mctx.fillStyle = (layer === 0 ? gradBack : gradFront)!
+        mctx.fill()
+        if (layer === 1) {
+          mctx.beginPath()
+          for (let i = 0; i < pts.length; i++) {
+            const px = Math.min(cw, i * STEP)
+            if (i === 0) mctx.moveTo(px, ch - pts[i] + 0.6)
+            else mctx.lineTo(px, ch - pts[i] + 0.6)
+          }
+          mctx.strokeStyle = dark ? 'rgba(255, 240, 198, 0.72)' : 'rgba(255, 250, 232, 0.88)'
+          mctx.lineWidth = 1.4
+          mctx.stroke()
+        }
       }
     }
 
@@ -423,7 +698,7 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
       if (particlesOn()) {
         for (const s of ambientStars) {
           const sx = s.u * cw
-          const sy = (s.yFrac * (ch - 26) + Math.sin(tSec * s.speed + s.phase) * 5 + ch - 26) % (ch - 24)
+          const sy = Math.max(8, Math.min(ch - 26, s.yFrac * (ch - 32) + 8 + Math.sin(tSec * s.speed + s.phase) * 4.5))
           const tw = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(tSec * 1.8 * s.speed + s.phase))
           context.fillStyle = dark
             ? `rgba(255, 236, 186, ${(tw * 0.75).toFixed(3)})`
@@ -434,9 +709,19 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
         }
       }
 
-      // 2. 双层绵延起伏的金秋银杏落叶堆（有机连贯，无生硬等距贴图）
-      drawDriftLayer(0, dark)
-      drawDriftLayer(1, dark)
+      // 2. 无脚印凹陷时直接贴离屏缓存的金色落叶堆，零重复建路径；踩踏瞬间再走实时微压形变
+      if (dentDepth > 0.05) {
+        drawDriftLayer(0, dark)
+        drawDriftLayer(1, dark)
+      } else {
+        ensureMoundCache(dark)
+        if (moundCache) {
+          context.save()
+          context.setTransform(1, 0, 0, 1, 0, 0)
+          context.drawImage(moundCache, 0, 0)
+          context.restore()
+        }
+      }
 
       // 3. 脚下踩起 / 鼠标拂起的真实物理银杏叶与暖金微尘
       const palette = dark
@@ -474,19 +759,67 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
       context.restore()
     }
 
-    function renderWalkerPos() {
+    function pickStrollTarget() {
+      const { min, max } = bounds()
+      const span = max - min
+      if (span < 40) return null
+      // 像明日方舟基建小人一样走走停停：每次挑选 110~300px 左右的短途落点，不再机械撞墙折返
+      const dist = Math.min(span * 0.72, 110 + Math.random() * 190)
+      let nextDir = dir
+      if (x + nextDir * dist > max - 8) nextDir = -1
+      else if (x + nextDir * dist < min + 8) nextDir = 1
+      else if (Math.random() < 0.28) nextDir = -nextDir
+      const candidate = Math.max(min, Math.min(max, x + nextDir * dist))
+      if (Math.abs(candidate - x) < 36) return Math.max(min, Math.min(max, x - nextDir * Math.min(span * 0.5, 140)))
+      return candidate
+    }
+
+    function renderWalkerPos(instant = false) {
       const centerX = x + walkerWidth() * 0.5
-      const groundH = driftHeight(centerX, cw, 1)
-      // 让小鞋自然轻踩在起伏的金色落叶堆表面上
-      const liftY = -(groundH - 4)
-      kumo.style.transform = `translate3d(${x.toFixed(1)}px, ${liftY.toFixed(1)}px, 0)`
-      kumo.dataset.dir = dir >= 0 ? '1' : '-1'
-      kumo.dataset.edge = centerX < 96 ? 'left' : cw - centerX < 110 ? 'right' : 'mid'
+      const rawGroundH = driftHeight(centerX, cw, 1)
+      smoothGroundH = instant ? rawGroundH : smoothGroundH + (rawGroundH - smoothGroundH) * 0.28
+      const liftY = -(smoothGroundH - 4)
+      const pos = `translate3d(${x.toFixed(1)}px, ${liftY.toFixed(1)}px, 0)`
+      if (pos !== lastKumoPos) {
+        lastKumoPos = pos
+        kumo.style.transform = pos
+      }
+      const nextDir = dir >= 0 ? 1 : -1
+      if (nextDir !== appliedKumoDir) {
+        appliedKumoDir = nextDir
+        if (!instant) landingSquash = Math.max(landingSquash, 0.24)
+      }
+      setData(kumo, 'dir', String(nextDir))
+      setData(kumo, 'edge', centerX < 96 ? 'left' : cw - centerX < 110 ? 'right' : 'mid')
+    }
+
+    function renderSqPos(instant = false) {
+      const centerX = sqX + sqWidth() * 0.5
+      const rawH = driftHeight(centerX, cw, 1)
+      sqSmoothGroundH = instant ? rawH : sqSmoothGroundH + (rawH - sqSmoothGroundH) * 0.3
+      const liftY = -(sqSmoothGroundH - 3)
+      const pos = `translate3d(${sqX.toFixed(1)}px, ${liftY.toFixed(1)}px, 0)`
+      if (pos !== lastSqPos) {
+        lastSqPos = pos
+        sqPal.style.transform = pos
+      }
+      const nextDir = sqDir >= 0 ? 1 : -1
+      if (nextDir !== appliedSqDir) {
+        appliedSqDir = nextDir
+        if (!instant) sqSquash = Math.max(sqSquash, 0.26)
+      }
+      setData(sqPal, 'dir', String(nextDir))
+      setData(sqPal, 'edge', centerX < 84 ? 'left' : cw - centerX < 100 ? 'right' : 'mid')
     }
 
     function tick(now: number) {
       raf = 0
       if (!visible || signal.aborted || !particlesOn()) return
+      // 在 120Hz/144Hz 高刷屏上稳态限帧到 60fps，避免翻倍空耗核显与主线程
+      if (lastTime && now - lastTime < 15.5) {
+        raf = requestAnimationFrame(tick)
+        return
+      }
       const dt = lastTime ? Math.min(0.05, (now - lastTime) / 1000) : 0.016
       lastTime = now
 
@@ -530,77 +863,115 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
         m.y += m.vy * dt
       }
 
-      // 更新 Q 版云隙 8 帧连续漫步 / 交互 2 蹦跳奔赴（步幅锁定、柔和起停、贴坡微倾、无双跳僵硬感）
+      // 更新 Q 版云隙弹性漫步 / 自由闲逛 / 蹦跳奔赴 + 小胡桃跟随与五组互动小剧场
       const { min, max } = bounds()
+      const sb = sqBounds()
       if (x > max) x = max
-      breathPhase += dt * 2.1
-      landingSquash *= Math.exp(-13 * dt)
+      breathPhase += dt * 2.35
+      landingSquash *= Math.exp(-11.5 * dt)
+      sqSquash *= Math.exp(-11.5 * dt)
+
+      if (activeSkit && now - activeSkit.startedAt >= activeSkit.duration) {
+        clearSkit()
+        idleGlanced = true
+      }
 
       let targetVx = 0
-      if (dashing && targetX !== null) {
+      if (activeSkit) {
+        targetVx = 0
+        setData(kumo, 'walking', 'false')
+        setData(kumo, 'hopping', 'false')
+      } else if (dashing && targetX !== null) {
         pendingDir = 0
+        strollTarget = null
         const diff = targetX - x
         if (Math.abs(diff) <= 4) {
           x = targetX
           vx = 0
           dashing = false
           targetX = null
-          landingSquash = 0.85
-          kumo.dataset.hopping = 'false'
-          kumo.dataset.walking = 'false'
-          pauseUntil = now + 1850
+          landingSquash = 0.92
+          setData(kumo, 'hopping', 'false')
+          setData(kumo, 'walking', 'false')
+          pauseUntil = now + 1800 + Math.random() * 900
+          idleGlanced = false
           stirLeaves(x + walkerWidth() * 0.5, 7, 1.12, 0)
         } else {
           dir = diff > 0 ? 1 : -1
           // 临近目标柔和收速，避免突然急刹
-          const desiredSpeed = Math.min(205, Math.max(72, Math.abs(diff) * 3.4))
+          const desiredSpeed = Math.min(200, Math.max(66, Math.abs(diff) * 3.1))
           targetVx = dir * desiredSpeed
-          kumo.dataset.walking = 'true'
-          kumo.dataset.hopping = 'true'
+          setData(kumo, 'walking', 'true')
+          setData(kumo, 'hopping', 'true')
         }
       } else if (hovered || now < pauseUntil) {
         targetVx = 0
-        kumo.dataset.walking = 'false'
-        kumo.dataset.hopping = 'false'
-        // 停顿末尾自然先转身再迈步，避免撞墙反弹感
+        setData(kumo, 'walking', 'false')
+        setData(kumo, 'hopping', 'false')
+        // 停下休息时优先触发小胡桃双人互动小剧场（约 68% 概率），其余时候发呆张望或轻跳
+        if (!hovered && !idleGlanced && pauseUntil - now < 1350 && pauseUntil - now > 420) {
+          idleGlanced = true
+          const nearEnough = Math.abs(sqX + sqWidth() * 0.5 - (x + walkerWidth() * 0.5)) < 135
+          if (nearEnough && Math.random() < 0.68) {
+            startSkit(now)
+          } else if (Math.random() < 0.36) {
+            idleHopUntil = now + 320
+            stirLeaves(x + walkerWidth() * 0.5, 2, 0.55, 0)
+          } else if (pendingDir === 0 && Math.random() < 0.42) {
+            dir = -dir
+          }
+        }
         if (pendingDir !== 0 && !hovered && now >= pauseUntil - 360) {
           dir = pendingDir
           pendingDir = 0
         }
       } else {
-        targetVx = dir * 56
-        kumo.dataset.walking = 'true'
-        kumo.dataset.hopping = 'false'
-        if (x >= max && dir > 0) {
-          x = max
+        if (strollTarget === null) strollTarget = pickStrollTarget()
+        if (strollTarget === null) {
           targetVx = 0
-          pendingDir = -1
-          pauseUntil = now + 1650
-        } else if (x <= min && dir < 0) {
-          x = min
-          targetVx = 0
-          pendingDir = 1
-          pauseUntil = now + 1650
+          setData(kumo, 'walking', 'false')
+          setData(kumo, 'hopping', 'false')
+        } else {
+          const diff = strollTarget - x
+          if (Math.abs(diff) <= 5) {
+            x = strollTarget
+            strollTarget = null
+            targetVx = 0
+            landingSquash = 0.5
+            setData(kumo, 'walking', 'false')
+            setData(kumo, 'hopping', 'false')
+            pauseUntil = now + 1700 + Math.random() * 1450
+            idleGlanced = false
+          } else {
+            dir = diff > 0 ? 1 : -1
+            // 柔和起止 + 随步态节拍轻微推蹬提速（告别机械匀速传送带滑行感）
+            const halfPhase = (frameFloat % 4) / 4
+            const stridePulse = 0.84 + 0.32 * Math.sin(halfPhase * Math.PI)
+            const slowNear = Math.min(1, Math.max(0.45, Math.abs(diff) / 48))
+            targetVx = dir * 48 * stridePulse * slowNear
+            setData(kumo, 'walking', 'true')
+            setData(kumo, 'hopping', 'false')
+          }
         }
       }
 
       // 柔和加减速惯性阻尼
-      const accel = targetVx === 0 ? 10.5 : dashing ? 13 : 6.8
+      const accel = targetVx === 0 ? 9.2 : dashing ? 12.5 : 7.4
       vx += (targetVx - vx) * Math.min(1, accel * dt)
-      if (Math.abs(vx) < 1.0 && targetVx === 0) vx = 0
+      if (Math.abs(vx) < 0.8 && targetVx === 0) vx = 0
       const step = vx * dt
       x = Math.max(min, Math.min(max, x + step))
 
       const speed = Math.abs(vx)
-      const moving = speed > 5
+      const moving = speed > 4.5
       const footX = x + walkerWidth() * 0.5
 
-      // 跟随金秋叶堆局部坡度微倾，脚掌更贴地自然
-      const hL = driftHeight(footX - 10, cw, 1)
-      const hR = driftHeight(footX + 10, cw, 1)
+      // 跟随金秋叶堆局部坡度微倾（降低高频摆幅，更稳重自然）
+      const hL = driftHeight(footX - 14, cw, 1)
+      const hR = driftHeight(footX + 14, cw, 1)
       const slopeDeg = Math.max(
-        -3.2,
-        Math.min(3.2, Math.atan2((hL - hR) * dir, 20) * (180 / Math.PI) * 0.42),
+        -2.4,
+        Math.min(2.4, Math.atan2((hL - hR) * dir, 28) * (180 / Math.PI) * 0.32),
       )
 
       let liftPx = 0
@@ -610,38 +981,45 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
       let currentFrame = 2
 
       if (moving) {
-        // 8 帧完整双步周期严格绑定水平位移：慢步 46px/周期 (~10 FPS)，小跑 82px/周期 (~19 FPS)
-        const cyclePx = dashing ? 82 : 46
+        // 放宽单周期步幅（漫步 66px / 奔跑 94px），帧率落回柔和舒展的手绘节拍（约 5.8~16 FPS）
+        const cyclePx = dashing ? 94 : 66
         frameFloat = (frameFloat + (Math.abs(step) / cyclePx) * TOTAL_FRAMES) % TOTAL_FRAMES
         currentFrame = Math.floor(frameFloat) % TOTAL_FRAMES
 
-        // 真正踩到落脚触地帧（第 0 帧右脚 / 第 4 帧左脚）时精准压叶并扬起金叶
+        // 真正踩到落脚触地帧（第 0 帧右脚 / 第 4 帧左脚）时触发弹力缓震与扬叶
         if (currentFrame !== prevWalkFrame) {
           if (currentFrame === 0 || currentFrame === 4) {
-            landingSquash = dashing ? 0.8 : 0.42
-            stirLeaves(footX - dir * 5, dashing ? 3 : 2, dashing ? 0.98 : 0.66, -dir)
+            landingSquash = dashing ? 0.92 : 0.58
+            stirLeaves(footX - dir * 5, dashing ? 3 : 2, dashing ? 0.98 : 0.64, -dir)
           } else if (dashing && (currentFrame === 3 || currentFrame === 7)) {
             stirLeaves(footX - dir * 8, 1, 0.7, -dir)
           }
           prevWalkFrame = currentFrame
         }
 
-        // 8 帧原画自带自然上下步态起伏，漫步仅叠极克制的落脚微缓震；小跑加轻盈腾跃弧线
+        // 60fps 丝滑弹跳弧线 + 左右步交替微摇摆（真正做出一左一右的 Q 版轻快步伐！）
         const halfFrac = (frameFloat % 4) / 4
+        const fullAngle = (frameFloat / TOTAL_FRAMES) * Math.PI * 2
+        const hopWave = Math.sin(halfFrac * Math.PI)
+        const hopArc = Math.pow(Math.max(0, hopWave), 1.25)
+        const speedRatio = Math.min(1, speed / 48)
+        const waddleDeg = Math.sin(fullAngle) * (dashing ? 3.8 : 2.9 * speedRatio)
+
         if (dashing) {
-          const hopArc = Math.sin(halfFrac * Math.PI)
-          liftPx = hopArc * 6.8
-          const stretch = (hopArc - 0.35) * 0.036
-          const sq = landingSquash * 0.048
+          liftPx = hopArc * 8.8
+          const stretch = (hopArc - 0.32) * 0.045
+          const sq = landingSquash * 0.056
           sy = 1 + stretch - sq
-          sx = 1 - (stretch - sq) * 0.65
+          sx = 1 - (stretch - sq) * 0.68
+          targetLean = slopeDeg + 4.8 + waddleDeg
         } else {
-          const sq = landingSquash * 0.022
-          sy = 1 - sq
-          sx = 1 + sq * 0.68
+          liftPx = hopArc * 3.6 * speedRatio
+          const stretch = (hopArc - 0.28) * 0.026 * speedRatio
+          const sq = landingSquash * 0.042
+          sy = 1 + stretch - sq
+          sx = 1 - (stretch - sq) * 0.72
+          targetLean = slopeDeg + 1.5 * speedRatio + waddleDeg
         }
-        const speedRatio = Math.min(1, speed / 56)
-        targetLean = slopeDeg + (dashing ? 5.2 : 1.9 * speedRatio)
       } else {
         // 停下时丝滑收步到最近的立正过步帧（第 2 或 第 6 帧，双脚自然并拢），绝不僵在劈叉半步！
         const targetStand = frameFloat < 4 ? 2 : 6
@@ -649,7 +1027,7 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
         if (delta < -4) delta += TOTAL_FRAMES
         if (delta > 4) delta -= TOTAL_FRAMES
         if (Math.abs(delta) > 0.12) {
-          const settle = Math.sign(delta) * Math.min(Math.abs(delta), dt * 14)
+          const settle = Math.sign(delta) * Math.min(Math.abs(delta), dt * 13)
           frameFloat = (frameFloat + settle + TOTAL_FRAMES) % TOTAL_FRAMES
         } else {
           frameFloat = targetStand
@@ -658,13 +1036,259 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
         prevWalkFrame = currentFrame
 
         const b = Math.sin(breathPhase)
-        sy = 1 + b * 0.013 - landingSquash * 0.036
-        sx = 1 - b * 0.007 + landingSquash * 0.026
-        targetLean = slopeDeg + b * 0.45
+        const idleSway = Math.sin(breathPhase * 0.55) * 1.45
+        sy = 1 + b * 0.017 - landingSquash * 0.044
+        sx = 1 - b * 0.01 + landingSquash * 0.032
+        targetLean = slopeDeg + idleSway
+
+        // 发呆时的开心小蹦跳
+        if (now < idleHopUntil) {
+          const hp = 1 - (idleHopUntil - now) / 320
+          const hArc = Math.sin(Math.max(0, Math.min(1, hp)) * Math.PI)
+          liftPx = hArc * 7.2
+          sy += hArc * 0.045
+          sx -= hArc * 0.03
+        }
+      }
+
+      // 小松鼠「小胡桃」跟随物理 + 五组双人小剧场动作模组编排
+      let sqLift = 0
+      let sqSx = 1
+      let sqSy = 1
+      let sqRot = 0
+      let sqSpinX = 1
+      let sqCurFrame = 0
+
+      if (activeSkit) {
+        const elapsed = (now - activeSkit.startedAt) / 1000
+        const durSec = activeSkit.duration / 1000
+        const kumoCenter = x + walkerWidth() * 0.5
+        const desiredSide = activeSkit.anchorDir
+        const frontSpot = Math.max(sb.min, Math.min(sb.max, kumoCenter + desiredSide * (walkerWidth() * 1.04) - sqWidth() * 0.5))
+
+        if (activeSkit.kind === 'hug') {
+          // 模组 1：抱起来贴贴（扑进怀里 -> 切换专属拥抱立绘温柔摇晃 -> 轻轻放回落叶堆）
+          const hugTargetX = Math.max(sb.min, Math.min(sb.max, kumoCenter - sqWidth() * 0.5))
+          if (elapsed < 0.52) {
+            const u = elapsed / 0.52
+            sqX = activeSkit.homeX + (hugTargetX - activeSkit.homeX) * (1 - Math.pow(1 - u, 2))
+            sqDir = hugTargetX >= activeSkit.homeX ? 1 : -1
+            sqLift = Math.sin(u * Math.PI * 0.65) * 34
+            sqCurFrame = 2
+            sqRot = -6 * (1 - u)
+            if (activeSkit.phaseMark < 1) {
+              activeSkit.phaseMark = 1
+              stirLeaves(activeSkit.homeX + sqWidth() * 0.5, 4, 0.85, -sqDir)
+            }
+          } else if (elapsed < durSec - 0.55) {
+            sqX = hugTargetX
+            setData(sqPal, 'hidden', 'true')
+            setData(kumo, 'hugging', 'true')
+            const hugT = elapsed - 0.52
+            // 云隙抱着小胡桃轻轻左右摇晃贴贴，并洒下柔和暖金微尘
+            targetLean = Math.sin(hugT * 3.6) * 3.8
+            liftPx = Math.max(liftPx, (0.5 + 0.5 * Math.sin(hugT * 3.6)) * 2.4)
+            sy = 1 + Math.sin(hugT * 4.2) * 0.024
+            sx = 1 - Math.sin(hugT * 4.2) * 0.016
+            if (activeSkit.phaseMark < 2) {
+              activeSkit.phaseMark = 2
+              landingSquash = 0.65
+              showBubble('抓到一只暖呼呼的小胡桃啦~', 2600)
+              stirLeaves(kumoCenter, 5, 0.78, 0)
+            }
+          } else {
+            const u = Math.min(1, (elapsed - (durSec - 0.55)) / 0.55)
+            setData(kumo, 'hugging', 'false')
+            setData(sqPal, 'hidden', 'false')
+            sqX = hugTargetX + (frontSpot - hugTargetX) * u
+            sqDir = -desiredSide
+            sqLift = Math.sin((1 - u) * Math.PI * 0.55) * 26
+            sqCurFrame = u > 0.78 ? 3 : 2
+            if (activeSkit.phaseMark < 3) {
+              activeSkit.phaseMark = 3
+              showSqBubble('吱吱~好暖和！', 1600)
+              stirLeaves(frontSpot + sqWidth() * 0.5, 4, 0.8, desiredSide)
+            }
+          }
+        } else if (activeSkit.kind === 'twirl') {
+          // 模组 2：小松鼠原地转圈圈（腾空两圈丝滑自转 + 漫天银杏花雨 + 云隙拍手轻跳）
+          sqX += (frontSpot - sqX) * Math.min(1, 6 * dt)
+          sqDir = -desiredSide
+          if (elapsed > 0.25 && elapsed < 2.15) {
+            const u = (elapsed - 0.25) / 1.9
+            sqLift = Math.sin(u * Math.PI) * 20
+            const rawSpin = Math.cos(u * Math.PI * 4)
+            sqSpinX = (rawSpin >= 0 ? 1 : -1) * (0.28 + 0.72 * Math.abs(rawSpin))
+            sqCurFrame = u > 0.18 && u < 0.86 ? 3 : 2
+            sqSy = 1 + Math.sin(u * Math.PI) * 0.06
+            sqSx = 1 - Math.sin(u * Math.PI) * 0.04
+            if (activeSkit.phaseMark < 1 && u > 0.25) {
+              activeSkit.phaseMark = 1
+              stirLeaves(sqX + sqWidth() * 0.5, 6, 1.05, 0)
+            }
+            if (activeSkit.phaseMark < 2 && u > 0.75) {
+              activeSkit.phaseMark = 2
+              stirLeaves(sqX + sqWidth() * 0.5, 4, 0.85, 0)
+            }
+          } else {
+            sqCurFrame = 3
+          }
+          const kHop = elapsed < 2.25 ? Math.max(0, Math.sin(elapsed * Math.PI * 2.2)) : 0
+          liftPx = Math.max(liftPx, kHop * 5.2)
+          targetLean = Math.sin(elapsed * 4.5) * 2.8
+        } else if (activeSkit.kind === 'gift') {
+          // 模组 3：小胡桃献上金秋大胡桃（开心举果整三连蹦，落地收稳零跳变）
+          sqX += (frontSpot - sqX) * Math.min(1, 7 * dt)
+          sqDir = -desiredSide
+          sqCurFrame = elapsed > 0.35 ? 3 : 0
+          const p = Math.min(1, elapsed / (durSec * 0.82))
+          const bounce = p < 1 ? Math.abs(Math.sin(p * Math.PI * 3)) : 0
+          sqLift = bounce * 9.5
+          sqSy = 1 + (bounce - 0.35) * 0.055 * (p < 1 ? 1 : 0)
+          sqSx = 1 - (bounce - 0.35) * 0.04 * (p < 1 ? 1 : 0)
+          targetLean = p < 1 ? 5.2 : 1.5
+          const kNod = p < 1 && elapsed > 0.55 ? Math.max(0, Math.sin(((elapsed - 0.55) / 1.6) * Math.PI * 2)) : 0
+          liftPx = Math.max(liftPx, kNod * 4.2)
+          if (activeSkit.phaseMark < 1 && elapsed > 0.7) {
+            activeSkit.phaseMark = 1
+            stirLeaves(sqX + sqWidth() * 0.5, 5, 0.82, -desiredSide)
+          }
+        } else if (activeSkit.kind === 'peek') {
+          // 模组 4：钻叶堆藏猫猫（连续曲线潜入叶脊之下沙沙晃动 -> 平滑探头高跳而出，零穿帮零瞬移）
+          sqX += (frontSpot - sqX) * Math.min(1, 5 * dt)
+          sqDir = -desiredSide
+          if (elapsed < 0.65) {
+            const u = elapsed / 0.65
+            if (u < 0.55) {
+              const up = u / 0.55
+              sqLift = Math.sin(up * Math.PI) * 11
+              sqRot = up * 14
+            } else {
+              const dn = (u - 0.55) / 0.45
+              sqLift = -15 * Math.sin((dn * Math.PI) / 2)
+              sqRot = 14 * (1 - dn * 0.5)
+            }
+            sqCurFrame = 2
+            if (activeSkit.phaseMark < 1 && sqLift < -2) {
+              activeSkit.phaseMark = 1
+              stirLeaves(sqX + sqWidth() * 0.5, 7, 1.05, 0)
+            }
+          } else if (elapsed < 1.55) {
+            sqLift = -15 + Math.sin((elapsed - 0.65) * 16) * 1.5
+            sqRot = Math.sin((elapsed - 0.65) * 12) * 7
+            sqCurFrame = 0
+            targetLean = 5.6 + Math.sin(elapsed * 4) * 1.8
+            if (activeSkit.phaseMark < 2 && elapsed > 1.05) {
+              activeSkit.phaseMark = 2
+              showSqBubble('沙沙沙…', 700)
+              stirLeaves(sqX + sqWidth() * 0.5, 2, 0.55, 0)
+            }
+          } else {
+            const u = Math.min(1, (elapsed - 1.55) / 1.0)
+            if (u < 0.22) {
+              // 连续从 -15px 钻出到 0px，绝不瞬间跳变
+              const rise = u / 0.22
+              sqLift = -15 * (1 - rise)
+              sqRot = 4 * (1 - rise)
+            } else {
+              const pop = (u - 0.22) / 0.78
+              sqLift = Math.sin(pop * Math.PI) * 23
+              sqSy = 1 + Math.sin(pop * Math.PI) * 0.08
+              sqSx = 1 - Math.sin(pop * Math.PI) * 0.05
+            }
+            sqCurFrame = 3
+            if (activeSkit.phaseMark < 3 && u >= 0.2) {
+              activeSkit.phaseMark = 3
+              showSqBubble('咻——找到我啦！', 1600)
+              showBubble('吓我一跳哈哈，满头都是银杏叶！', 2200)
+              stirLeaves(sqX + sqWidth() * 0.5, 8, 1.15, 0)
+            }
+            if (elapsed > 1.72 && elapsed < 2.22) {
+              const ku = (elapsed - 1.72) / 0.5
+              liftPx = Math.max(liftPx, Math.sin(ku * Math.PI) * 10.5)
+            }
+          }
+          // 严格按叶脊高度切换裁切与层级，绝不在半空突兀切 z-index
+          setData(sqPal, 'diving', sqLift < -0.5 ? 'true' : 'false')
+        } else if (activeSkit.kind === 'syncHop') {
+          // 模组 5：云隙与小胡桃默契同步三连跳
+          sqX += (frontSpot - sqX) * Math.min(1, 6 * dt)
+          sqDir = -desiredSide
+          const beats = 3
+          const p = Math.min(1, elapsed / (durSec * 0.85))
+          const beatIdx = Math.min(beats - 1, Math.floor(p * beats))
+          const local = (p * beats) % 1
+          const arc = p < 1 ? Math.sin(local * Math.PI) : 0
+          liftPx = Math.max(liftPx, arc * 10.5)
+          sqLift = arc * 13.5
+          sqCurFrame = arc > 0.28 ? 3 : 0
+          sqSy = 1 + (arc - 0.25) * 0.07
+          sqSx = 1 - (arc - 0.25) * 0.05
+          if (activeSkit.phaseMark <= beatIdx && local > 0.82) {
+            activeSkit.phaseMark = beatIdx + 1
+            landingSquash = 0.65
+            sqSquash = 0.75
+            stirLeaves(kumoCenter, 3, 0.78, 0)
+            stirLeaves(sqX + sqWidth() * 0.5, 3, 0.78, 0)
+          }
+        }
+      } else {
+        // 日常跟随模式：带滞回防抖，云隙停下发呆时小胡桃安稳守在当前一侧不反复横穿抖动
+        const kumoCenter = x + walkerWidth() * 0.5
+        const sqCenter = sqX + sqWidth() * 0.5
+        const followSide = moving || dashing ? -dir : sqCenter >= kumoCenter ? 1 : -1
+        const behindCenter = kumoCenter + followSide * (walkerWidth() * 0.94)
+        const followCenter =
+          behindCenter < sb.min + sqWidth() * 0.5
+            ? Math.min(sb.max + sqWidth() * 0.5, kumoCenter + walkerWidth() * 0.94)
+            : behindCenter > sb.max + sqWidth() * 0.5
+              ? Math.max(sb.min + sqWidth() * 0.5, kumoCenter - walkerWidth() * 0.94)
+              : behindCenter
+        const desiredSqX = followCenter - sqWidth() * 0.5
+        const diffSq = desiredSqX - sqX
+        const distSq = Math.abs(diffSq)
+
+        if (!sqFollowing && distSq > 18) sqFollowing = true
+        else if (sqFollowing && distSq < 6) sqFollowing = false
+
+        if (sqFollowing) {
+          const chasing = dashing || distSq > 95
+          sqDir = diffSq > 0 ? 1 : -1
+          const hopRate = chasing ? 3.2 : 2.25
+          const prevPhase = sqHopPhase
+          sqHopPhase = (sqHopPhase + dt * hopRate) % 1
+          // 只有腾空段推蹬前进，落地段自然收缓，做出超有灵气的松鼠跳行节奏！
+          const hopBurst = 0.55 + 0.9 * Math.sin(sqHopPhase * Math.PI)
+          const sqSpeed = Math.min(chasing ? 195 : 74, Math.max(36, distSq * 2.3)) * hopBurst
+          sqVx += (sqDir * sqSpeed - sqVx) * Math.min(1, 11 * dt)
+          sqX = Math.max(sb.min, Math.min(sb.max, sqX + sqVx * dt))
+
+          const hopArc = Math.pow(Math.max(0, Math.sin(sqHopPhase * Math.PI)), 1.15)
+          sqLift = hopArc * (chasing ? 13.5 : 8.5)
+          sqCurFrame = sqHopPhase < 0.22 ? 1 : sqHopPhase < 0.76 ? 2 : 1
+          sqRot = sqHopPhase < 0.5 ? 5.5 : -4.2
+          sqSy = 1 + (hopArc - 0.3) * 0.065 - sqSquash * 0.055
+          sqSx = 1 - (hopArc - 0.3) * 0.048 + sqSquash * 0.042
+
+          if (sqHopPhase < prevPhase) {
+            sqSquash = 0.72
+            stirLeaves(sqX + sqWidth() * 0.5, 1, chasing ? 0.72 : 0.46, -sqDir)
+          }
+        } else {
+          sqVx *= Math.exp(-12 * dt)
+          sqX = Math.max(sb.min, Math.min(sb.max, sqX + sqVx * dt))
+          sqHopPhase = 0
+          sqCurFrame = 0
+          const sb2 = Math.sin(breathPhase * 1.15 + 0.9)
+          sqSy = 1 + sb2 * 0.022 - sqSquash * 0.04
+          sqSx = 1 - sb2 * 0.014 + sqSquash * 0.03
+          sqRot = Math.sin(breathPhase * 0.6 + 1.2) * 1.6
+        }
       }
 
       // 庆祝回顶跳跃覆盖曲线（切换到轻盈抬升帧）
       if (now < celebrateUntil) {
+        clearSkit()
         const p = 1 - (celebrateUntil - now) / 340
         const jumpArc = Math.sin(Math.max(0, Math.min(1, p)) * Math.PI)
         liftPx = Math.max(liftPx, jumpArc * 24)
@@ -680,10 +1304,34 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
       // 阴影跟随跳跃高度与原画步态腾空帧（3 / 7）细腻缩放
       const spriteBobLift = currentFrame === 3 || currentFrame === 7 ? 5 : currentFrame === 1 || currentFrame === 5 ? -1.5 : 0
       const shadowScale = Math.max(0.62, Math.min(1.06, 1 - (liftPx + spriteBobLift) / 52))
-      shadow.style.transform = `translateX(-50%) scale(${shadowScale.toFixed(3)})`
-      shadow.style.opacity = String(Math.max(0.42, Math.min(0.95, shadowScale)).toFixed(2))
+      const shT = `translateX(-50%) scale(${shadowScale.toFixed(2)})`
+      const shO = Math.max(0.42, Math.min(0.95, shadowScale)).toFixed(2)
+      if (shT !== lastShadowT) {
+        lastShadowT = shT
+        shadow.style.transform = shT
+      }
+      if (shO !== lastShadowO) {
+        lastShadowO = shO
+        shadow.style.opacity = shO
+      }
+
+      // 更新小胡桃姿态与阴影
+      setSqFrame(sqCurFrame)
+      sqRig.style.transform = `translate3d(0, ${(-sqLift).toFixed(2)}px, 0) rotate(${sqRot.toFixed(2)}deg) scale(${(sqSx * sqSpinX).toFixed(3)}, ${sqSy.toFixed(3)})`
+      const sqShadowScale = Math.max(0.48, Math.min(1.06, 1 - Math.max(0, sqLift) / 38))
+      const sqShT = `translateX(-50%) scale(${sqShadowScale.toFixed(2)})`
+      const sqShO = sqLift < -6 ? '0.2' : Math.max(0.32, Math.min(0.9, sqShadowScale)).toFixed(2)
+      if (sqShT !== lastSqShadowT) {
+        lastSqShadowT = sqShT
+        sqShadow.style.transform = sqShT
+      }
+      if (sqShO !== lastSqShadowO) {
+        lastSqShadowO = sqShO
+        sqShadow.style.opacity = sqShO
+      }
 
       renderWalkerPos()
+      renderSqPos()
       drawScene(now * 0.001)
       raf = requestAnimationFrame(tick)
     }
@@ -700,8 +1348,10 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
       clearInterval(talkTimer)
       talkTimer = 0
       clearTimeout(hideBubbleTimer)
+      clearTimeout(hideSqBubbleTimer)
       hovered = false
-      kumo.dataset.talking = 'false'
+      setData(kumo, 'talking', 'false')
+      setData(sqPal, 'talking', 'false')
     }
 
     function syncLoop() {
@@ -713,28 +1363,43 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
       if (!talkTimer) {
         showBubble(strollLines[lineIdx++ % strollLines.length], 3600)
         talkTimer = window.setInterval(() => {
-          if (!hovered && !dashing) showBubble(strollLines[lineIdx++ % strollLines.length], 3400)
+          if (!hovered && !dashing && !activeSkit) showBubble(strollLines[lineIdx++ % strollLines.length], 3400)
         }, 6800)
       }
     }
 
     function restWalker() {
+      clearSkit()
       dashing = false
       targetX = null
-      vx = pendingDir = pauseUntil = celebrateUntil = landingSquash = dentDepth = leanDeg = 0
+      strollTarget = null
+      vx = sqVx = pendingDir = pauseUntil = idleHopUntil = celebrateUntil = landingSquash = sqSquash = dentDepth = leanDeg = 0
+      idleGlanced = false
       frameFloat = prevWalkFrame = 2
+      sqFollowing = false
+      sqHopPhase = 0
       leaves.length = motes.length = 0
-      kumo.dataset.walking = kumo.dataset.hopping = 'false'
+      setData(kumo, 'walking', 'false')
+      setData(kumo, 'hopping', 'false')
+      lastKumoPos = lastSqPos = lastShadowT = lastShadowO = lastSqShadowT = lastSqShadowO = ''
       rig.style.removeProperty('transform')
       shadow.style.removeProperty('transform')
       shadow.style.removeProperty('opacity')
+      sqRig.style.removeProperty('transform')
+      sqShadow.style.removeProperty('transform')
+      sqShadow.style.removeProperty('opacity')
       setSpriteFrame(2)
-      renderWalkerPos()
+      setSqFrame(0)
+      sqX = Math.max(sqBounds().min, Math.min(sqBounds().max, x + (x > 110 ? -walkerWidth() * 0.92 : walkerWidth() * 0.92)))
+      sqDir = dir
+      renderWalkerPos(true)
+      renderSqPos(true)
     }
 
     const ro = new ResizeObserver(resize)
     ro.observe(stage)
     setSpriteFrame(2)
+    setSqFrame(0)
     resize()
 
     const themeObs = new MutationObserver((mutations) => {
@@ -771,11 +1436,16 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
       { passive: true, signal },
     )
 
-    // 交互 2：点击落叶小径任意处，Q 版云隙转身蹦跳着跑过去，一路扬起金秋银杏叶！
+    // 交互 2：点击落叶小径任意处，Q 版云隙转身蹦跳着跑过去，小胡桃急呼呼蹦跳跟上！
     stage.addEventListener(
       'click',
       (e) => {
-        if (!particlesOn() || (e.target instanceof Element && e.target.closest('[data-chibi-btn]'))) return
+        if (
+          !particlesOn() ||
+          (e.target instanceof Element && e.target.closest('[data-chibi-btn], [data-sq-btn], [data-leaf-relay]'))
+        )
+          return
+        clearSkit()
         const rect = stage.getBoundingClientRect()
         const localX = e.clientX - rect.left
         const { min, max } = bounds()
@@ -788,6 +1458,20 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
         stirLeaves(localX, 5, 1.0, 0)
         stirLeaves(x + walkerWidth() * 0.5, 3, 0.85, -dir)
         showBubble(dashLines[dashIdx++ % dashLines.length], 2600)
+        showSqBubble('等等我呀~', 1500)
+        startLoop()
+      },
+      { signal },
+    )
+
+    // 交互 3：点击小松鼠「小胡桃」，立刻随机上演一组双人可爱小剧场（抱抱/转圈/献胡桃/钻叶堆/双人跳）
+    sqBtn.addEventListener(
+      'click',
+      (e) => {
+        e.stopPropagation()
+        if (!particlesOn()) return
+        clearSkit()
+        startSkit(performance.now())
         startLoop()
       },
       { signal },
@@ -807,7 +1491,7 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
       (e) => {
         if (e.pointerType !== 'mouse') return
         hovered = false
-        kumo.dataset.talking = 'false'
+        setData(kumo, 'talking', 'false')
       },
       { signal },
     )
