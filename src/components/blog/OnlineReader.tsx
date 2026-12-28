@@ -32,10 +32,11 @@ export default function OnlineReader({ posts }: { posts: Listing[] }) {
   }, [])
   const valid = !!slug && validSlug(slug)
   const {
-    data: post,
+    data,
     error,
     reload,
   } = useRemote<PublishedPost>(valid ? '/api/posts/' + encodeURIComponent(slug) : '')
+  const post = data?.status === 'published' && data.slug === slug ? data : undefined
   const local = posts.find((p) => p.slug === slug)
   useEffect(() => {
     if (!post || post.is_static) return
@@ -110,7 +111,7 @@ export default function OnlineReader({ posts }: { posts: Listing[] }) {
           </div>
         )}
         <div className="reading-tools">
-          <Contents items={headings} online />
+          <Contents items={headings} online article={{ slug: post.slug, title: post.title }} />
           {post.series && <span data-series-position="" />}
         </div>
         {(post.summary || post.cover) && <ArticleIntro post={post} />}

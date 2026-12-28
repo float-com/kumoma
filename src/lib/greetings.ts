@@ -1,3 +1,57 @@
+import { site } from '../config/site.ts'
+
+export const expressions = {
+  default: site.avatar,
+  happy: '/images/avatar/kumo-icon-happy.webp',
+  surprised: '/images/avatar/kumo-icon-surprised.webp',
+  wink: '/images/avatar/kumo-icon-wink.webp',
+  reading: '/images/avatar/kumo-icon-reading.webp',
+  cozy: '/images/avatar/kumo-icon-cozy.webp',
+  pout: '/images/avatar/kumo-icon-pout.webp',
+} as const
+export type Expression = keyof typeof expressions
+
+export const answers = {
+  play: { text: '篮子放在茶屋前啦。接住十二颗胡桃，就够装一篮。', face: 'wink' },
+  recent: { text: '我给这篇手记夹了一片叶子。要看看吗？', face: 'reading' },
+  resume: { text: '我把这片银杏夹在上次那页了。要接着读，还是去玩一局？', face: 'happy' },
+} as const
+
+export const touches = [
+  '诶，被你点到啦！这片银杏书签借你夹在代码里吧。',
+  '风刚好吹过发梢——今天的代码写得顺手吗？',
+  '茶杯还热着呢，写累了就来云隙歇一会儿吧。',
+  '愿你平安喜乐，万事胜意呀。',
+]
+
+export const poutLine = '喂喂，戳得太快啦！银杏叶都要被你晃掉咯。'
+export const relayLine = '原来是你捡到了它！这片秋光我替你收好啦。'
+
+export function visitGreeting(now: Date) {
+  const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+    .map((n) => String(n).padStart(2, '0'))
+    .join('-')
+  let returning = false
+  try {
+    const previous = localStorage.getItem('kumoma-last-visit')
+    if (previous !== day) localStorage.setItem('kumoma-last-visit', day)
+    returning = !!previous && /^\d{4}-\d\d-\d\d$/.test(previous) && previous < day
+  } catch {
+    // 无法保存跨天记录时仍按当前时段问候。
+  }
+  return returning ? '又来窗边坐啦，茶还是热的。' : greeting(now.getHours())
+}
+
+// 访客主动展开话题后才取表情图，深夜和节日首帧也只用原头像。
+export function askGreeting(now: Date) {
+  const hour = now.getHours()
+  if (hour >= 23 || hour < 5)
+    return { text: '这么晚还醒着呀，窗边有一盏小灯陪着你。', face: 'cozy' } as const
+  if (now.getMonth() === 0 && now.getDate() === 1)
+    return { text: '新年快乐！愿你今年写下的故事，都有温暖的开头。', face: 'happy' } as const
+  return { text: '想玩一会儿，还是翻翻窗边的手记？', face: 'default' } as const
+}
+
 export function greeting(hour: number) {
   if (hour < 5) return '嘘，云朵都睡着了。要不要也歇一会儿？'
   if (hour < 9) return '早呀！第一束光，刚好落在你的茶杯里。'

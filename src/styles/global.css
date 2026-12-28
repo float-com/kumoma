@@ -63,6 +63,17 @@
   --tint: color-mix(in srgb, var(--accent-amber) 11%, var(--bg-surface));
   --rule: color-mix(in srgb, var(--border-line), var(--text-muted) 24%);
 }
+/* 时段仅作用于纸面外的天光和网格，不替换手选主题或文字色。 */
+html[data-daylight='dawn'] {
+  --skylight: color-mix(in srgb, var(--ivory) 12%, transparent);
+}
+html[data-daylight='dusk'] {
+  --skylight: color-mix(in srgb, #dd8a28 19%, transparent);
+}
+html[data-daylight='night'] {
+  --skylight: color-mix(in srgb, var(--accent-amber) 6%, transparent);
+  --grid-opacity: 34%;
+}
 html {
   scroll-padding-top: 110px;
   background: var(--bg-canvas);
@@ -87,8 +98,8 @@ body {
   color: var(--text-body);
   min-height: 100dvh;
   background-image:
-    linear-gradient(to right, color-mix(in srgb, var(--grid) 60%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in srgb, var(--grid) 60%, transparent) 1px, transparent 1px);
+    linear-gradient(to right, color-mix(in srgb, var(--grid) var(--grid-opacity, 60%), transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--grid) var(--grid-opacity, 60%), transparent) 1px, transparent 1px);
   background-size: 24px 24px;
   display: flex;
   flex-direction: column;
@@ -799,6 +810,22 @@ a.corner-link {
   display: block;
   pointer-events: none;
 }
+.leaf-relay {
+  position: absolute;
+  right: 8px;
+  bottom: 9px;
+  padding: 3px;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  filter: drop-shadow(0 3px 2px var(--shade));
+}
+.leaf-relay:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--accent-gold) 16%, transparent);
+}
+:root:not([data-particles='off']) .leaf-relay:is(:hover, :focus-visible) {
+  transform: translateY(-4px) rotate(-12deg);
+}
 .kumo-walker {
   position: absolute;
   left: 0;
@@ -1325,11 +1352,9 @@ html:has(dialog[open]) {
 }
 /* 由站内顶栏 ✨ 按钮主动关闭氛围动效，避免被操作系统设置强行锁死；切到后台标签页时也暂停常驻动画省电。 */
 [data-particles='off'] .star-field svg,
-[data-particles='off'] .character,
 [data-tab-hidden='true'] .particles svg,
 [data-tab-hidden='true'] .particles i,
 [data-tab-hidden='true'] .star-field svg,
-[data-tab-hidden='true'] .character,
 [data-tab-hidden='true'] .status.online i {
   animation-play-state: paused !important;
 }

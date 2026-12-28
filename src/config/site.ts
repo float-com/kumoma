@@ -1,3 +1,12 @@
+// 构建时可设置 PUBLIC_HERO_MEDIA_BASE=https://cdn.example.com，默认随静态站发布。
+const mediaBase = (import.meta.env?.PUBLIC_HERO_MEDIA_BASE ?? '').trim().replace(/\/+$/, '')
+export const heroStage = {
+  dayVideo: mediaBase + '/videos/kumo-hero-day.mp4',
+  nightVideo: mediaBase + '/videos/kumo-hero-night.mp4',
+  dayPoster: mediaBase + '/images/hero/kumo-hero-day-poster.webp',
+  nightPoster: mediaBase + '/images/hero/kumo-hero-night-poster.webp',
+}
+
 // 个人资料为示例。发布前把 url 改为实际站点根地址，RSS 和站点地图将自动使用它。
 export const site = {
   name: '云隙',

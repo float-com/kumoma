@@ -36,7 +36,6 @@
 /* play-state 不继承，直接暂停两层中真正执行动画的叶片、微尘和光束。 */
 [data-arrival] :is(.particles, .particles-veil) > :is(.ginkgo-leaf, .sun-mote, .komorebi-rays),
 [data-arrival] .star-field svg,
-[data-arrival] .character,
 [data-arrival-paused] #arrival-veil,
 [data-arrival-paused] #arrival-veil *,
 [data-arrival-paused] #arrival-veil *::before,

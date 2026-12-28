@@ -1,124 +1,205 @@
 ---
 import { ArrowUpRight, BookOpen, Boxes, CodeXml, FileUser, Gamepad2, Layers3 } from 'lucide-react'
-import { site, character } from '../../config/site'
+import { site, character, heroStage } from '../../config/site'
 import AvgDialogueBox from './AvgDialogueBox'
 import CodeLabel from '../layout/CodeLabel.astro'
+interface Props {
+  latestPost?: { title: string; href: string }
+}
+const { latestPost } = Astro.props
 const icons = [Gamepad2, Boxes, CodeXml]
+const scenes = [
+  { theme: 'light', poster: heroStage.dayPoster, src: heroStage.dayVideo },
+  { theme: 'dark', poster: heroStage.nightPoster, src: heroStage.nightVideo },
+]
+const seasons = [
+  [
+    'spring',
+    '青芽',
+    '新叶刚刚展开，今天适合写第一行。',
+    'M12 21Q12 12 8 9M11 14Q2 14 3 5Q12 5 11 14ZM12 17L17 9M14 13Q11 4 22 3Q23 13 14 13Z',
+  ],
+  [
+    'summer',
+    '萤火',
+    '风铃刚响过，你听见了吗？',
+    'M10 3Q9 6 5 12C-1 23 21 25 15 12L10 3ZM7 14Q6 17 10 18M19 3V9M16 6H22',
+  ],
+  [
+    'autumn',
+    '扇叶',
+    '翻到这一页，秋天也跟着进来了。',
+    'M14 22Q11 18 11 14L2 10Q3 4 10 3L12 8L13 3Q20 3 22 10L11 15M7 6L11 14L17 6',
+  ],
+  [
+    'winter',
+    '暖茶',
+    '茶是热的，手也慢慢暖起来了。',
+    'M3 10H17Q18 19 10 19Q3 19 3 10ZM17 11C23 9 23 16 16 16M2 21H18M8 7Q6 5 8 3M12 7Q10 5 12 3M19 2V7M16.5 4.5H21.5',
+  ],
+]
 ---
 
-<section class="panel hero">
-  <div class="stage" aria-hidden="true">
-    <img class="scenery" src={site.stage} alt="" fetchpriority="high" />
-    <svg class="bough-canopy" viewBox="0 0 360 150" fill="none">
-      <path
-        d="M364 12Q282 26 218 48T118 76M288 28Q254 56 232 76M224 46Q194 34 168 38"
-        stroke="var(--copper)"
-        stroke-width="2.2"
-        stroke-linecap="round"
-        opacity=".34"></path>
-      <g class="canopy-leaves">
-        <use href="#ginkgo-fan" x="292" y="18" width="44" height="44" opacity=".48" transform="rotate(-18 314 40)" />
-        <use href="#ginkgo-cleft" x="236" y="34" width="38" height="38" opacity=".42" transform="rotate(24 255 53)" />
-        <use href="#ginkgo-fan" x="178" y="32" width="34" height="34" opacity=".36" transform="rotate(-32 195 49)" />
-        <use href="#ginkgo-cleft" x="210" y="64" width="30" height="30" opacity=".34" transform="rotate(14 225 79)" />
-        <use href="#ginkgo-fan" x="122" y="56" width="28" height="28" opacity=".28" transform="rotate(-24 136 70)" />
-      </g>
-    </svg>
-    <div class="character-rig" data-kumo-rig>
-      <img class="character" src={character} alt="" width="768" height="960" fetchpriority="high" />
+<section class="panel hero" data-fallback={character}>
+  <div class="hero-window">
+    <div class="hero-copy">
+      <CodeLabel code={`ACT.01 // ${site.brand} PROFILE`} />
+      <h1>
+        你好，我是<em>{site.nickname}</em><img
+          src="/images/placeholders/seal.svg"
+          width="35"
+          height="35"
+          alt={site.name + '印章'}
+        />
+      </h1>
+      <p class="slogan">{site.slogan}</p>
+      <div class="tags">
+        {
+          site.tags.map((t, i) => {
+            const Icon = icons[i % icons.length]
+            return (
+              <span class="chip foil">
+                <Icon size={15} />
+                {t}
+              </span>
+            )
+          })
+        }
+      </div>
+      <p class="intro">{site.bio}</p>
+      <div class="actions">
+        <a href="/works/" class="btn primary cut"><Layers3 size={17} />进入作品库<ArrowUpRight size={16} /></a
+        >
+        <a href="/blog/" class="btn outline"><BookOpen size={17} />阅读博客</a>
+        <a href="/resume/" class="btn cut hero-resume"><FileUser size={17} />在线简历</a>
+      </div>
     </div>
-    <div class="kumo-foreground">
-      <svg class="fg-leaf" viewBox="0 0 32 32">
-        <use href="#ginkgo-fan" />
-      </svg>
-      <span class="fg-mote m1"></span>
-      <span class="fg-mote m2"></span>
-      <span class="fg-mote m3"></span>
-    </div>
-  </div>
-  <button
-    type="button"
-    class="kumo-touch"
-    aria-label="轻触和云隙打招呼"
-    title="点一点云隙"
-    data-kumo-touch
-  ></button>
-  <span class="kumo-mood" aria-hidden="true" data-kumo-mood><i></i><span>沐浴晨光</span></span>
-  <span class="jp" aria-hidden="true" lang="ja">{site.subtitle}</span>
-  <div class="hero-copy">
-    <CodeLabel code={`ACT.01 // ${site.brand} PROFILE`} />
-    <h1>
-      你好，我是<em>{site.nickname}</em><img
-        src="/images/placeholders/seal.svg"
-        width="35"
-        height="35"
-        alt={site.name + '印章'}
-      />
-    </h1>
-    <p class="slogan">{site.slogan}</p>
-    <div class="tags">
+    <div class="stage">
       {
-        site.tags.map((t, i) => {
-          const Icon = icons[i % icons.length]
-          return (
-            <span class="chip foil">
-              <Icon size={15} />
-              {t}
-            </span>
-          )
-        })
+        scenes.map(({ theme, poster, src }) => (
+          <div class="scene" data-scene={theme} aria-hidden="true">
+            <img alt="" width="1280" height="720" fetchpriority="high" />
+            <video muted loop playsinline preload="metadata" data-poster={poster} data-src={src} />
+          </div>
+        ))
       }
-    </div>
-    <p class="intro">{site.bio}</p>
-    <div class="actions">
-      <a href="/works/" class="btn primary cut"><Layers3 size={17} />进入作品库<ArrowUpRight size={16} /></a
+      <script is:inline data-astro-rerun>
+        // 首帧按已选主题取一张海报，不等模块加载，也不让预扫描器请求另一张。
+        ;(() => {
+          const stage = document.currentScript.parentElement
+          const theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
+          const layer = stage.querySelector('[data-scene="' + theme + '"]')
+          layer.setAttribute('data-current', '')
+          layer.querySelector('img').src = layer.querySelector('video').dataset.poster
+        })()
+      </script>
+      <noscript><img src={heroStage.dayPoster} alt="窗边的 Kumo" /></noscript>
+      <button
+        type="button"
+        class="kumo-touch"
+        aria-label="轻触和云隙打招呼"
+        title="点一点云隙"
+        data-kumo-touch></button>
+      <button
+        type="button"
+        class="kumo-mood"
+        data-kumo-mood
+        aria-expanded="false"
+        aria-controls="sill-note"
+        aria-describedby="sill-note"
       >
-      <a href="/blog/" class="btn outline"><BookOpen size={17} />阅读博客</a>
-      <a href="/resume/" class="btn cut hero-resume"><FileUser size={17} />在线简历</a>
+        {
+          seasons.map(([key, name, , d]) => (
+            <svg
+              data-season-icon={key}
+              viewBox="0 0 24 24"
+              aria-label={name}
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d={d} />
+            </svg>
+          ))
+        }
+        <span>沐浴晨光</span>
+      </button>
+      <span id="sill-note" role="tooltip">
+        {seasons.map(([key, , note]) => <span data-season-icon={key}>{note}</span>)}
+      </span>
     </div>
+    <span class="jp" aria-hidden="true" lang="ja">{site.subtitle}</span>
   </div>
-  <AvgDialogueBox client:idle />
+  <AvgDialogueBox client:load latestPost={latestPost} />
 </section>
 <script>
   import { onPage } from '../../lib/page'
+  import { mountStage } from '../../lib/heroStage'
 
   const dayMoods = ['沐浴晨光', '泡好了焙茶', '银杏飘窗', '云隙微风']
   const nightMoods = ['窗边小灯', '夜茶微暖', '听风看星', '静夜码字']
 
   onPage((signal) => {
-    const touch = document.querySelector<HTMLButtonElement>('[data-kumo-touch]')
-    const rig = document.querySelector<HTMLElement>('[data-kumo-rig]')
-    const moodEl = document.querySelector<HTMLElement>('[data-kumo-mood] span')
-    if (!touch || !rig) return
+    const hero = document.querySelector<HTMLElement>('.hero[data-fallback]')
+    if (!hero) return
+    mountStage(hero, signal)
+    const touch = hero.querySelector<HTMLButtonElement>('[data-kumo-touch]')!
+    const mood = hero.querySelector<HTMLButtonElement>('[data-kumo-mood]')!
+    const moodEl = mood.querySelector('span')!
     let idx = 0
-    let reactTimer = 0
-    const syncMood = () => {
-      if (!moodEl) return
-      const pool = document.documentElement.dataset.theme === 'dark' ? nightMoods : dayMoods
-      moodEl.textContent = pool[idx % pool.length]
+    function syncMood() {
+      const { theme, daylight } = document.documentElement.dataset
+      const pool = theme === 'dark' ? nightMoods : dayMoods
+      const light = daylight === 'dusk' ? '沐浴夕照' : daylight === 'night' ? '星光煮茶' : '沐浴晨光'
+      moodEl.textContent = theme !== 'dark' && idx === 0 ? light : pool[idx % pool.length]
     }
     syncMood()
     const observer = new MutationObserver(() => {
       idx = 0
       syncMood()
     })
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
-    signal.addEventListener('abort', () => {
-      observer.disconnect()
-      clearTimeout(reactTimer)
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme', 'data-daylight'],
     })
+    signal.addEventListener('abort', () => observer.disconnect())
 
+    const close = () => {
+      delete mood.dataset.hover
+      mood.setAttribute('aria-expanded', 'false')
+    }
+    mood.addEventListener(
+      'pointerenter',
+      (event) => {
+        if (event.pointerType === 'mouse') mood.dataset.hover = ''
+      },
+      { signal },
+    )
+    mood.addEventListener('pointerleave', () => delete mood.dataset.hover, { signal })
+    mood.addEventListener(
+      'click',
+      () => {
+        if (mood.getAttribute('aria-expanded') === 'true') close()
+        else mood.setAttribute('aria-expanded', 'true')
+      },
+      { signal },
+    )
+    mood.addEventListener('blur', close, { signal })
+    mood.addEventListener(
+      'keydown',
+      (event) => {
+        if (event.key === 'Escape') close()
+      },
+      { signal },
+    )
     touch.addEventListener(
       'click',
       (e) => {
         idx++
         syncMood()
-        delete rig.dataset.react
-        void rig.offsetWidth
-        rig.dataset.react = 'greet'
-        clearTimeout(reactTimer)
-        reactTimer = window.setTimeout(() => delete rig.dataset.react, 680)
-        // 轻触时在指尖绽开 3 颗极柔晨光星屑
+        // 触摸反馈与视频机位分开，保持窗框静止。
         if (document.documentElement.dataset.particles !== 'off') {
           const rect = touch.getBoundingClientRect()
           const cx = e.clientX || rect.left + rect.width * 0.5

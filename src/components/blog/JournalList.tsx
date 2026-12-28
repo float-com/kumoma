@@ -1,11 +1,19 @@
+import { useEffect } from 'react'
 import { useRemote } from '../../lib/remote'
 import type { PostSummary } from '../../lib/api'
-import { mergePosts, type Listing } from '../../lib/articles'
+import type { Listing } from '../../lib/articles'
+import { publicJournal, shareLatestPost } from '../../lib/latestPost'
 import PostList from './PostList'
 
 export default function JournalList({ posts, project }: { posts: Listing[]; project?: string }) {
   const { data } = useRemote<PostSummary[]>('/api/posts')
-  const all = mergePosts(posts, data)
+  const all = publicJournal(posts, data)
+  const latest = all[0]
+  useEffect(() => {
+    if (project || !latest || !data) return
+    return shareLatestPost({ title: latest.title, href: latest.href })
+  }, [project, data, latest?.title, latest?.href])
+
   if (!project) return <PostList posts={all.slice(0, 3)} />
   const related = all.filter((p) => p.relatedProjects.includes(project))
   if (!related.length) return null

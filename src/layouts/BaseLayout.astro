@@ -122,7 +122,6 @@ const track = !['/studio/', '/blog/read/'].includes(viewPath)
     <meta property="og:image" content={new URL(image, Astro.site)} />
     <meta property="og:image:alt" content={image === character ? site.speaker : fullTitle} />
     <link rel="canonical" href={canonical} />
-    {viewPath === '/' && <link rel="preload" as="image" href={character} fetchpriority="high" />}
     <link rel="icon" type="image/svg+xml" href="/images/placeholders/seal.svg" />
     <link rel="alternate" type="application/rss+xml" title={site.rss.title} href="/rss.xml" />
   </head>
@@ -153,6 +152,9 @@ const track = !['/studio/', '/blog/read/'].includes(viewPath)
       import '../lib/motion'
       import { onPage } from '../lib/page'
       import { recordView } from '../lib/metrics'
+      import { startAtmosphere } from '../lib/atmosphere'
+
+      startAtmosphere()
 
       onPage(() => {
         const main = document.querySelector<HTMLElement>('#main[data-view-path]')

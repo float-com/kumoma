@@ -24,3 +24,13 @@ export const achievements = [
 
 export type AchievementId = (typeof achievements)[number]['id']
 export const achievementKey = 'kumoma-achievements'
+
+// 纪念笺跟随原来的成就 ID 解锁，无需为旧访客迁移或另存一份进度。
+export const keepsakes = {
+  arrival: { name: '窗框小印', quote: '风把你送到这一页。' },
+  wind: { name: '对话笺', quote: '这几句话，我替你收好了。' },
+  night: { name: '灯下剪影', quote: '给你留的那盏灯亮了。' },
+  signal: { name: '小信封', quote: '收到。隔着云也能听见。' },
+  light: { name: '卡带票根', quote: '把刚才的光收进口袋。' },
+  knock: { name: '星星罐', quote: '再小声一点，它们快醒了。' },
+} as const satisfies Record<AchievementId, { name: string; quote: string }>

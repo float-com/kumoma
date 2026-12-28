@@ -81,14 +81,6 @@
   .thumbs [data-lit]::after {
     opacity: 0.86;
   }
-  .hero .scenery {
-    transform: translate3d(calc(var(--px, 0px) * 0.45), calc(var(--py, 0px) * 0.45), 0) scale(1.025);
-    transition: transform 0.6s ease-out;
-  }
-  .hero .character-rig {
-    transform: translate3d(var(--px, 0px), var(--py, 0px), 0);
-    transition: transform 0.38s ease-out;
-  }
   .hero-copy {
     transform: translate3d(calc(var(--px, 0px) * -0.56), calc(var(--py, 0px) * -0.56), 0);
     transition: transform 0.3s ease-out;
@@ -106,15 +98,6 @@
     opacity: 1;
   }
 }
-@keyframes kumo-breeze {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) scaleY(1) rotate(-0.45deg);
-  }
-  50% {
-    transform: translate3d(0, -4px, 0) scaleY(1.012) rotate(0.55deg);
-  }
-}
 @keyframes paper-arrival {
   from {
     transform: translate3d(0, 0, 0) scale(1.028);
@@ -122,9 +105,6 @@
   to {
     transform: translate3d(0, 0, 0) scale(1);
   }
-}
-:root:not([data-particles='off']) .character {
-  animation: kumo-breeze 7.2s ease-in-out infinite;
 }
 /* 首页始终可见（绝不 opacity: 0），随双层云幕对开做一层富有景深感的舒展落位。 */
 [data-arrival='yes'] .bento {
@@ -442,134 +422,5 @@
   #feedback-hud {
     right: 16px;
     bottom: max(16px, env(safe-area-inset-bottom));
-  }
-}
-
-.badge-cabinet {
-  grid-column: 1/-1;
-}
-.badge-cabinet .section-head {
-  margin: 12px 0 20px;
-}
-.badge-count {
-  font: 600 15px var(--mono);
-  color: var(--step);
-  letter-spacing: 0.05em;
-}
-.badge-count b {
-  color: var(--tea);
-  font-size: 21px;
-}
-.badges {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 12px;
-}
-.badges li {
-  position: relative;
-  text-align: center;
-  border: 1px dashed var(--border-line);
-  padding: 18px 14px;
-  border-radius: 8px;
-  color: var(--step);
-  background: color-mix(in srgb, var(--bg-canvas) 66%, var(--bg-surface));
-}
-.badge-index {
-  display: block;
-  font: 600 10px var(--mono);
-  letter-spacing: 0.17em;
-}
-.medallion {
-  display: grid;
-  place-items: center;
-  position: relative;
-  width: 76px;
-  height: 76px;
-  margin: 12px auto 14px;
-  border: 1px solid var(--rule);
-  border-radius: 50%;
-  background: var(--bg-subtle);
-  box-shadow:
-    inset 0 0 0 4px var(--bg-surface),
-    inset 0 0 0 5px var(--border-line);
-}
-.medallion svg:first-child {
-  opacity: 0.28;
-  fill: currentColor;
-}
-.badge-lock {
-  position: absolute;
-  right: 0;
-  bottom: 2px;
-  background: var(--bg-surface);
-  padding: 4px;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  box-shadow: 0 0 0 1px var(--rule);
-}
-.badges strong {
-  display: block;
-  letter-spacing: 0.075em;
-  font-family: var(--serif);
-}
-.badges small {
-  display: block;
-  font-size: 12px;
-  line-height: 1.6;
-  margin-top: 6px;
-  text-wrap: balance;
-}
-.badges .earned {
-  background: linear-gradient(165deg, var(--tint), var(--bg-surface) 80%);
-  border: 1px solid color-mix(in srgb, var(--accent-gold) 70%, var(--border-line));
-}
-.earned .badge-lock {
-  display: none;
-}
-.earned .medallion {
-  background: linear-gradient(
-    138deg,
-    var(--accent-gold),
-    var(--ivory) 42%,
-    var(--accent-gold) 73%,
-    var(--copper)
-  );
-  border-color: var(--accent-amber);
-  color: var(--deep);
-  box-shadow:
-    inset 0 0 0 4px var(--accent-gold),
-    inset 0 0 0 5px var(--copper),
-    0 5px 12px var(--shade);
-}
-.earned .medallion svg {
-  fill: none;
-  opacity: 1;
-}
-.earned .badge-index {
-  color: var(--tea);
-}
-@media (max-width: 1020px) {
-  .badges {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-@media (max-width: 620px) {
-  .badges {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
-  .badges li {
-    padding: 14px 7px;
-  }
-  .badge-cabinet h2 {
-    font-size: 19px;
-  }
-  .medallion {
-    width: 62px;
-    height: 62px;
-  }
-  .badges li:last-child:nth-child(odd) {
-    grid-column: 1/-1;
   }
 }

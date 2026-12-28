@@ -1,70 +1,491 @@
 ---
-import { CloudSun, Wind, MoonStar, Radio, Aperture, DoorOpen, LockKeyhole } from 'lucide-react'
-import { achievements } from '../../config/achievements'
+import { ArrowUpRight, BookmarkMinus, LockKeyhole } from 'lucide-react'
+import { achievements, keepsakes } from '../../config/achievements'
 import CodeLabel from '../layout/CodeLabel.astro'
-const icons = {
-  arrival: CloudSun,
-  wind: Wind,
-  night: MoonStar,
-  signal: Radio,
-  light: Aperture,
-  knock: DoorOpen,
+
+// 三层印版共用轮廓。未收集时只印线稿，解锁后填上纸色与局部套色。
+const plates = {
+  arrival: {
+    paper: 'M17 54V25C17 2 61 2 61 25V54ZM12 54H66V59H12Z',
+    color: 'M21 32V25A18 14 0 0 1 57 25V32ZM42 48Q49 36 57 38V50H42Z',
+    lines: 'M21 49V25C21 7 57 7 57 25V49ZM39 12V50M21 30H57M25 43L30 38L35 43M44 25Q48 22 50 26Q52 23 55 24',
+  },
+  wind: {
+    paper: 'M14 18H53Q57 18 57 22V51Q57 54 53 54H30L22 61L23 54H14Q11 54 11 50V22Q11 18 14 18Z',
+    color: 'M36 8H64Q69 8 69 13V30Q69 35 64 35H59L61 42L51 35H36Q31 35 31 30V13Q31 8 36 8Z',
+    lines: 'M19 30H25M19 37H31M19 44H45M40 21h1m8 0h1m8 0h1',
+  },
+  night: {
+    paper: 'M21 47L34 19H44L58 47ZM36 19V14Q40 9 43 14V19ZM19 53H60L65 58H14Z',
+    color: 'M12 47Q38 40 66 47L55 52H24ZM28 25Q34 13 40 25L42 37H26Z',
+    lines: 'M34 38V45M42 19L54 26L43 42M53 30H63M56 24Q63 21 60 14A7 7 0 1 1 51 23ZM22 12V20M18 16H26',
+  },
+  signal: {
+    paper: 'M9 27L37 9Q39 8 41 9L69 27V55Q69 59 65 59H13Q9 59 9 55ZM17 32V16H60V33L39 45Z',
+    color: 'M9 28L35 44H43L69 28V55Q69 59 64 59H14Q9 59 9 55Z',
+    lines: 'M11 57L33 41M67 57L45 41M24 23H46M24 29H53M39 42C32 34 28 44 39 49C51 44 46 34 39 42Z',
+  },
+  light: {
+    paper: 'M9 16H69V29C60 29 60 41 69 41V54H9V41C18 41 18 29 9 29Z',
+    color: 'M21 23H44V47H21ZM57 23H62V28H57Z',
+    lines: 'M51 17V20M51 25V28M51 33V36M51 41V44M51 49V52M25 34H34M29 30V38M37 33h1M40 37h1M57 43H62M57 47H62',
+  },
+  knock: {
+    paper: 'M25 14H53V21C53 28 62 28 62 36V52Q62 61 53 61H25Q16 61 16 52V36C16 28 25 28 25 21Z',
+    color: 'M27 6H51L50 14H28ZM36 29L39 37L48 38L41 44L43 53L36 48L28 53L30 44L23 38L32 37Z',
+    lines: 'M25 19H53M24 23Q42 26 54 22M52 44V53M48 49H56M52 30V36M49 33H55M62 7V17M57 12H67',
+  },
 }
 ---
 
-<section class="panel badge-cabinet" id="badges" aria-labelledby="badges-title">
-  <CodeLabel code="LOG.05 // EXPLORATION" />
-  <div class="section-head">
-    <h2 id="badges-title">云隙探索徽章柜</h2>
-    <span class="badge-count" aria-live="polite"><b>0</b> / {achievements.length}</span>
+<section class="badge-cabinet" id="badges" aria-labelledby="badges-title">
+  <header class="album-title">
+    <div>
+      <CodeLabel code="LOG.05 // COLLECTION" />
+      <h2 id="badges-title">云隙银杏手账</h2>
+    </div>
+    <span class="badge-count" aria-live="polite" aria-atomic="true">
+      已收集 <b>0</b> / {achievements.length}
+    </span>
+  </header>
+  <div class="album">
+    <div class="paper-page souvenirs">
+      <h3>探索纪念笺 <span aria-hidden="true">01</span></h3>
+      <ol class="badges">
+        {
+          achievements.map((a, index) => {
+            const plate = plates[a.id]
+            const item = keepsakes[a.id]
+            return (
+              <li data-badge={a.id}>
+                <div class="badge-imprint" aria-hidden="true">
+                  <svg viewBox="0 0 78 68" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path class="ink-paper" d={plate.paper} />
+                    <path class="ink-color" d={plate.color} />
+                    <path d={plate.lines} stroke-width="1.9" />
+                  </svg>
+                  <LockKeyhole className="badge-lock" size={14} />
+                </div>
+                <div class="badge-text">
+                  <strong>{a.name}</strong>
+                  <span class="keepsake"><span class="sr-only">已收集</span>{item.name}</span>
+                  <span class="badge-index"><span class="sr-only">待收集</span>NO. 0{index + 1}</span>
+                  <small class="badge-hint">{a.hint}</small>
+                  <small class="badge-quote">「{item.quote}」</small>
+                </div>
+              </li>
+            )
+          })
+        }
+      </ol>
+    </div>
+    <div class="album-rings" aria-hidden="true">
+      {Array.from({ length: 6 }, () => <i />)}
+    </div>
+    <div class="paper-page reading-page">
+      <h3>银杏阅读书签 <span aria-hidden="true">02</span></h3>
+      <div class="leaf-note">
+        <svg viewBox="0 0 170 95" class="pressed-leaves" aria-hidden="true" fill="none" stroke-linejoin="round" stroke-linecap="round">
+          <path d="M36 50C58 65 74 68 91 87Q95 69 111 45" stroke="var(--tea)" stroke-width="2.2" />
+          <g transform="rotate(-36 46 44)" stroke="var(--accent-sage)" stroke-width="1.5">
+            <path fill="var(--accent-sage)" fill-opacity=".55" d="M46 55Q39 47 24 44Q13 37 18 31Q19 27 23 27Q27 19 32 22Q39 16 42 23L46 36L49 21Q56 18 60 22Q66 21 69 28Q80 31 74 39Q71 44 58 47Q50 50 46 55Z" />
+            <path d="M25 28Q39 38 46 55Q51 38 65 25M34 23Q44 37 46 55Q48 33 56 23M46 36V55" />
+          </g>
+          <g transform="rotate(21 111 43)" stroke="var(--tea)" stroke-width="1.5">
+            <path fill="var(--accent-gold)" fill-opacity=".84" d="M106 56C98 42 71 47 65 33Q62 27 68 23Q66 16 75 16Q78 7 87 10Q98 2 102 13L106 30L112 9Q119 3 126 10Q135 7 139 16Q146 16 146 23Q156 27 150 35C135 47 117 40 106 56Z" />
+            <path stroke="var(--ivory)" stroke-opacity=".86" d="M69 25Q90 33 106 54Q121 32 145 25M76 16Q98 34 106 54Q116 30 138 16M87 11Q99 27 106 54Q111 30 126 10M96 12L106 54L117 11M106 30V54" />
+          </g>
+          <path d="M47 8V18M42 13H52M134 58V70M128 64H140M148 49V55M145 52H151" stroke="var(--accent-gold)" stroke-width="2" />
+        </svg>
+        <div data-bookmark-empty>
+          <h4>给下一页留一片秋光</h4>
+          <p>读到喜欢的段落，点一下「夹住此页」。下次来，就从这里接着读。</p>
+          <a class="more" href="/blog/">去博客挑一篇 <ArrowUpRight size={16} /></a>
+        </div>
+        <div data-bookmark-card hidden>
+          <h4 data-bookmark-title></h4>
+          <p data-bookmark-heading></p>
+          <div class="bookmark-actions">
+            <a class="btn cut primary" data-bookmark-open>打开 <ArrowUpRight size={16} /></a>
+            <button type="button" class="more" data-bookmark-remove data-music-control="">
+              <BookmarkMinus size={16} />移除书签
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="album-colophon">仅保存在此浏览器</div>
+    </div>
   </div>
-  <ol class="badges">
-    {
-      achievements.map((a, index) => {
-        const Icon = icons[a.id]
-        return (
-          <li data-badge={a.id}>
-            <span class="badge-index">NO. {String(index + 1).padStart(2, '0')}</span>
-            <div class="medallion" aria-hidden="true">
-              <>
-                <Icon size={31} strokeWidth={1.65} />
-                <LockKeyhole size={14} className="badge-lock" />
-              </>
-            </div>
-            <strong>{a.name}</strong>
-            <small data-unlocked={a.detail}>{a.hint}</small>
-          </li>
-        )
-      })
-    }
-  </ol>
 </section>
 
 <script>
-  import { badges } from '../../lib/feedback'
+  import { badges, notify } from '../../lib/feedback'
   import { onPage } from '../../lib/page'
-  import { achievementKey } from '../../config/achievements'
+  import { achievementKey, type AchievementId } from '../../config/achievements'
+  import { removeBookmark, watchBookmark } from '../../lib/bookmark'
+
   onPage((signal) => {
     const cabinet = document.querySelector('.badge-cabinet')
     if (!cabinet) return
+    const count = cabinet.querySelector('.badge-count b')!
+    const items = cabinet.querySelectorAll<HTMLElement>('[data-badge]')
     function update() {
       const earned = badges()
-      cabinet!.querySelector('.badge-count b')!.textContent = String(earned.size)
-      for (const id of earned) {
-        const item = cabinet!.querySelector<HTMLElement>(`[data-badge="${id}"]`)!
-        item.classList.add('earned')
-        const text = item.querySelector('small')!
-        text.textContent = text.dataset.unlocked!
-      }
+      count.textContent = String(earned.size)
+      for (const item of items) item.classList.toggle('earned', earned.has(item.dataset.badge as AchievementId))
     }
     update()
     document.addEventListener('kumoma:achievement', update, { signal })
-    addEventListener(
-      'storage',
-      (event) => {
-        if (event.key === achievementKey) update()
-      },
-      { signal },
-    )
+    window.addEventListener('storage', (event) => {
+      if (event.key === achievementKey) update()
+    }, { signal })
+
+    const empty = cabinet.querySelector<HTMLElement>('[data-bookmark-empty]')!
+    const card = cabinet.querySelector<HTMLElement>('[data-bookmark-card]')!
+    const open = card.querySelector<HTMLAnchorElement>('[data-bookmark-open]')!
+    const remove = card.querySelector<HTMLButtonElement>('[data-bookmark-remove]')!
+    const stop = watchBookmark((mark) => {
+      empty.hidden = !!mark
+      card.hidden = !mark
+      card.querySelector('[data-bookmark-title]')!.textContent = mark?.title ?? ''
+      card.querySelector('[data-bookmark-heading]')!.textContent =
+        mark ? (mark.headingText ? '接着读「' + mark.headingText + '」' : '从文章开头接着读') : ''
+      if (mark) open.href = mark.href
+      else open.removeAttribute('href')
+    })
+    signal.addEventListener('abort', stop, { once: true })
+    remove.addEventListener('click', () => {
+      const removed = removeBookmark()
+      empty.querySelector('a')?.focus({ preventScroll: true })
+      if (removed) notify('银杏书签已移除', 'note')
+      else notify('仅在当前页面移除书签', 'warning', '浏览器限制了本地存储。')
+    }, { signal })
   })
 </script>
+
+<style>
+  .badge-cabinet {
+    --binding: color-mix(in srgb, var(--copper) 38%, var(--deep));
+    --crease: 55%;
+    --inset: clamp(22px, 2.5vw, 36px);
+    grid-column: 1 / -1;
+    min-width: 0;
+    padding-block: 12px 8px;
+  }
+  .album-title,
+  .paper-page h3 {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .album-title {
+    margin: 0 4px 16px;
+  }
+  .album-title h2 {
+    font: 700 clamp(22px, 2vw, 30px)/1.35 var(--serif);
+    margin-top: 7px;
+  }
+  .badge-count {
+    white-space: nowrap;
+    font: 600 13px var(--mono);
+    color: var(--step);
+  }
+  .badge-count b {
+    font: 700 27px var(--condensed);
+    color: var(--tea);
+  }
+  .album {
+    position: relative;
+    display: grid;
+    grid-template-columns: var(--crease) auto;
+    border: 6px solid var(--binding);
+    border-radius: 16px;
+    background: var(--binding);
+    box-shadow:
+      0 2px var(--deep),
+      0 12px 24px -5px var(--shade);
+  }
+  .paper-page {
+    min-width: 0;
+    padding: var(--inset);
+    background:
+      linear-gradient(to var(--outer), var(--shade), transparent 8%),
+      var(--paper-pattern),
+      var(--bg-surface);
+    border-radius: 10px;
+    box-shadow:
+      0 2px var(--border-line),
+      0 3px var(--bg-canvas),
+      0 4px var(--rule);
+  }
+  .souvenirs {
+    --outer: left;
+    --paper-pattern: radial-gradient(var(--grid) .7px, transparent .8px) 0 0 / 14px 14px;
+    border-right: 1px solid var(--rule);
+  }
+  .paper-page h3 {
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--rule);
+    font: 700 19px var(--serif);
+    letter-spacing: .07em;
+  }
+  .paper-page h3 span {
+    font: 700 20px var(--condensed);
+    color: var(--step);
+  }
+  .album-rings {
+    position: absolute;
+    inset: 8% auto 8% var(--crease);
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    pointer-events: none;
+    z-index: 1;
+  }
+  .album-rings i {
+    position: relative;
+    width: 30px;
+    height: 7px;
+    border-radius: 9px;
+    background: linear-gradient(var(--copper), var(--accent-gold) 24%, var(--ivory) 38%, var(--accent-gold) 55%, var(--binding));
+    box-shadow: 0 3px 3px var(--shade);
+  }
+  .album-rings i::before,
+  .album-rings i::after {
+    content: '';
+    position: absolute;
+    top: -2px;
+    left: -2px;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: var(--deep);
+    box-shadow: 0 0 0 2px var(--rule);
+    z-index: -1;
+  }
+  .album-rings i::after {
+    left: auto;
+    right: -2px;
+  }
+  .badges {
+    margin-top: 18px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .badges li {
+    --ink: var(--accent-gold);
+    padding: 13px 8px;
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--bg-canvas) 50%, var(--bg-surface));
+    text-align: center;
+    border: 1px dashed var(--rule);
+  }
+  .badges li:is(:nth-child(2), :nth-child(4), :nth-child(6)) {
+    --ink: var(--accent-sage);
+  }
+  .badges .earned {
+    border: 1px solid color-mix(in srgb, var(--ink) 55%, var(--rule));
+    background: linear-gradient(168deg, color-mix(in srgb, var(--ink) 15%, var(--bg-surface)), var(--bg-surface) 75%);
+    box-shadow: 0 4px 7px var(--shade);
+  }
+  .badge-imprint {
+    position: relative;
+    width: 70px;
+    margin: 0 auto 5px;
+    color: color-mix(in srgb, var(--step) 66%, transparent);
+  }
+  .badge-imprint svg {
+    width: 100%;
+    transform: rotate(-5deg);
+  }
+  li:nth-child(even) .badge-imprint svg {
+    transform: rotate(6deg);
+  }
+  .badge-imprint :global(.badge-lock) {
+    position: absolute;
+    right: 1px;
+    bottom: 2px;
+    padding: 3px;
+    width: 20px;
+    height: 20px;
+    color: var(--step);
+    background: var(--bg-surface);
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px var(--rule);
+  }
+  .earned .badge-imprint {
+    color: color-mix(in srgb, var(--ink) 40%, var(--text-primary));
+    filter: drop-shadow(0 3px 1px var(--shade));
+  }
+  .earned .ink-paper {
+    fill: color-mix(in srgb, var(--ink) 14%, var(--bg-surface));
+  }
+  .earned .ink-color {
+    fill: var(--ink);
+  }
+  .badges strong {
+    font: 700 16px var(--serif);
+    letter-spacing: .05em;
+  }
+  .badge-index,
+  .keepsake {
+    display: block;
+    font: 600 12px/1.5 var(--mono);
+    color: var(--step);
+  }
+  .keepsake {
+    color: var(--tea);
+  }
+  .badges small {
+    display: block;
+    margin-top: 5px;
+    font: 13px/1.55 var(--sans);
+    color: var(--text-body);
+    text-wrap: balance;
+  }
+  .earned :global(.badge-lock),
+  .earned :is(.badge-index, .badge-hint),
+  li:not(.earned) :is(.keepsake, .badge-quote) {
+    display: none;
+  }
+  .reading-page {
+    --outer: right;
+    --paper-pattern: repeating-linear-gradient(transparent 0 32px, color-mix(in srgb, var(--rule) 38%, transparent) 32px 33px) 0 calc(var(--inset) + 5px);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
+  }
+  .leaf-note {
+    position: relative;
+    align-self: center;
+    min-width: 0;
+    width: min(90%, 405px);
+    padding: 24px clamp(16px, 2.4vw, 34px);
+    margin: 30px auto 24px;
+    text-align: center;
+    overflow-wrap: anywhere;
+    border: 1px solid var(--border-line);
+    background:
+      linear-gradient(125deg, var(--bg-surface), var(--tint));
+    box-shadow: 2px 6px 14px var(--shade);
+    transform: rotate(1.3deg);
+  }
+  .leaf-note::before {
+    content: '';
+    position: absolute;
+    width: 85px;
+    height: 24px;
+    top: -12px;
+    left: calc(50% - 42px);
+    transform: rotate(-5deg);
+    background: repeating-linear-gradient(115deg, var(--accent-gold) 0 4px, color-mix(in srgb, var(--accent-gold), var(--ivory)) 4px 7px);
+    opacity: .58;
+  }
+  .pressed-leaves {
+    width: clamp(95px, 10vw, 145px);
+    margin: 0 auto 14px;
+  }
+  .leaf-note h4 {
+    color: var(--text-primary);
+    font: 700 clamp(18px, 1.6vw, 23px)/1.5 var(--serif);
+    text-wrap: balance;
+  }
+  .leaf-note p {
+    color: var(--text-body);
+    text-wrap: pretty;
+    line-height: 1.9;
+  }
+  .leaf-note .more {
+    min-height: 44px;
+  }
+  .bookmark-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    align-items: center;
+    justify-content: center;
+  }
+  .album-colophon {
+    font-size: 12px;
+    text-align: right;
+    color: var(--step);
+  }
+  @media (min-width: 851px) and (max-width: 1130px) {
+    .badges {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .badges li {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding-block: 9px;
+    }
+    .badge-imprint {
+      width: 50px;
+    }
+  }
+  @media (max-width: 850px) {
+    .album {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .album-rings {
+      position: relative;
+      inset: auto;
+      height: 0;
+      flex-direction: row;
+      align-items: center;
+      margin-inline: 10%;
+      transform: none;
+    }
+    .album-rings i {
+      transform: rotate(90deg);
+      width: 24px;
+    }
+    .souvenirs {
+      --outer: top;
+      border-right: 0;
+      border-bottom: 1px solid var(--rule);
+      padding-bottom: 30px;
+    }
+    .reading-page {
+      --outer: bottom;
+      padding-top: 26px;
+    }
+  }
+  @media (max-width: 570px) {
+    .badge-cabinet {
+      --inset: 14px;
+    }
+    .album {
+      border-width: 4px;
+    }
+    .badges {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .badges li {
+      padding: 8px 6px;
+    }
+    .badge-imprint {
+      width: 50px;
+      margin-bottom: 2px;
+    }
+    .badges small {
+      font-size: 12px;
+    }
+    .badge-count {
+      font-size: 12px;
+    }
+    .leaf-note {
+      width: 94%;
+      transform: none;
+    }
+    .bookmark-actions .btn {
+      padding-inline: 14px;
+    }
+  }
+</style>

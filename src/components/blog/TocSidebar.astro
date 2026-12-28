@@ -3,10 +3,13 @@ import type { MarkdownHeading } from 'astro'
 import Contents from './Contents'
 interface Props {
   headings: MarkdownHeading[]
+  slug: string
+  title: string
 }
-const items = Astro.props.headings
+const { headings, slug, title } = Astro.props
+const items = headings
   .filter((h) => h.depth === 2 || h.depth === 3)
   .map((h) => ({ id: h.slug, text: h.text, sub: h.depth === 3 }))
 ---
 
-{items.length > 0 && <Contents client:load items={items} />}
+<Contents client:load items={items} article={{ slug, title }} />

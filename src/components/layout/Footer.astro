@@ -6,6 +6,30 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
 <footer class="wrap footer">
   <div class="ginkgo-stage" data-ginkgo-stage title="点击金秋落叶小径，云隙会蹦蹦跳跳跑过去">
     <canvas class="drift-canvas" data-drift-canvas aria-hidden="true"></canvas>
+    <button
+      type="button"
+      class="leaf-relay"
+      data-leaf-relay
+      data-music-control=""
+      aria-label="拾起银杏叶签并回到顶部"
+      title="拾起银杏叶签并回到顶部"
+    >
+      <svg aria-hidden="true" viewBox="0 0 52 52" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <g transform="rotate(18 26 26)">
+          <path d="M27 33Q26 40 31 48" stroke="var(--tea)" stroke-width="2" />
+          <path
+            d="M27 34C23 27 9 28 6 20Q5 16 10 15Q10 9 16 10Q19 5 23 8L26 19L29 7Q34 4 38 10Q43 9 44 15Q49 16 46 22C41 29 32 27 27 34Z"
+            fill="var(--accent-gold)"
+            stroke="var(--tea)"
+            stroke-width="1.3"
+          />
+          <path d="M10 17Q22 22 27 33Q30 21 41 15M17 11Q24 20 27 33Q28 20 35 10M26 19L27 33"
+            stroke="var(--ivory)" stroke-opacity=".74" stroke-width="1.1" />
+        </g>
+        <path d="M9 3Q9 10 3 10Q9 10 9 17Q9 10 15 10Q9 10 9 3Z" fill="var(--accent-amber)" />
+        <path d="M39 30v8m-4-4h8" stroke="var(--tea)" stroke-width="1.5" />
+      </svg>
+    </button>
     <div class="kumo-walker" data-kumo-walker data-walking="false" data-dir="1">
       <span class="chibi-bubble" aria-hidden="true" data-chibi-say>踩到松软的银杏叶堆啦~</span>
       <button
@@ -45,6 +69,7 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
 </footer>
 <script>
   import { onPage } from '../../lib/page'
+  import { pickUpLeaf } from '../../lib/leafRelay'
 
   const strollLines = [
     '踩到松软的银杏叶堆啦~',
@@ -150,6 +175,18 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
   }
 
   onPage((signal) => {
+    document.querySelector('[data-leaf-relay]')?.addEventListener(
+      'click',
+      (event) => {
+        event.stopPropagation()
+        pickUpLeaf()
+        window.scrollTo({
+          top: 0,
+          behavior: document.documentElement.dataset.particles === 'off' ? 'instant' : 'smooth',
+        })
+      },
+      { signal },
+    )
     const stageEl = document.querySelector<HTMLElement>('[data-ginkgo-stage]')
     const canvasEl = document.querySelector<HTMLCanvasElement>('[data-drift-canvas]')
     const walkerEl = document.querySelector<HTMLElement>('[data-kumo-walker]')
@@ -227,8 +264,8 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
 
     function bounds() {
       const w = cw || stage.clientWidth || 600
-      const marginRight = w > 720 ? 118 : 82
-      return { min: 16, max: Math.max(90, w - marginRight) }
+      // 最右 68px 留给独立叶签，冲刺到尽头也不会盖住小 Kumo 的回顶按钮。
+      return { min: 16, max: Math.max(16, w - walkerWidth() - 68) }
     }
 
     function resize() {

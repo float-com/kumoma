@@ -2,6 +2,7 @@
 import { ArrowUpRight, Rss, TvMinimalPlay, FileText, GitBranch } from 'lucide-react'
 import BaseLayout from '../layouts/BaseLayout.astro'
 import '../styles/arrival.css'
+import '../styles/dialogue.css'
 import HeroStage from '../components/bento/HeroStage.astro'
 import ApiNodeCard from '../components/bento/ApiNodeCard.astro'
 import SupplyCard from '../components/bento/SupplyCard.astro'
@@ -15,6 +16,7 @@ import { site } from '../config/site'
 import { LatestNote } from '../components/journal/NoteFeed'
 import { posts, postInfo } from '../lib/blog'
 const list = (await posts()).slice(0, 3).map(postInfo)
+const latestPost = list[0] && { title: list[0].title, href: list[0].href }
 const portals = [
   { name: 'GitHub', url: site.links.github, icon: GitBranch },
   { name: '哔哩哔哩', url: site.links.bilibili, icon: TvMinimalPlay },
@@ -25,7 +27,7 @@ const portals = [
 
 <BaseLayout>
   <div class="bento grid grid-cols-12">
-    <HeroStage />
+    <HeroStage latestPost={latestPost} />
     <div class="side-stack">
       <ApiNodeCard />
       <SupplyCard />
@@ -85,7 +87,7 @@ const portals = [
         <LatestNote client:visible />
         <a class="more" href="/blog/">全部文章<ArrowUpRight size={16} /></a>
       </div>
-      <JournalList posts={list} client:visible />
+      <JournalList posts={list} client:load />
     </section>
   </div>
 </BaseLayout>

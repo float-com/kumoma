@@ -87,7 +87,7 @@ const { originalUrl, migratedFrom, cover, updatedDate } = post.data
         )
       }
       <div class="reading-tools">
-        <TocSidebar headings={headings} />
+        <TocSidebar headings={headings} slug={post.id} title={title} />
         {post.data.series && <span data-series-position></span>}
       </div>
       <div class="prose" data-zoom data-static-post={post.id}>

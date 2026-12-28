@@ -1,98 +1,185 @@
-import { useEffect, useRef, useState } from 'react'
-import { ChevronsRight, MessageCircleMore } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  ArrowUpRight,
+  Bookmark,
+  BookOpen,
+  ChevronsRight,
+  Gamepad2,
+  MessageCircleMore,
+} from 'lucide-react'
 import { site } from '../../config/site'
-import { dialogueDeck, dialogueUnits, greeting, secretLine } from '../../lib/greetings'
+import { flagship } from '../../config/projects'
+import {
+  answers,
+  askGreeting,
+  dialogueDeck,
+  dialogueUnits,
+  expressions,
+  poutLine,
+  relayLine,
+  secretLine,
+  touches,
+  visitGreeting,
+  type Expression,
+} from '../../lib/greetings'
+import { watchLatestPost, type LatestPost } from '../../lib/latestPost'
+import { watchBookmark, type Bookmark as ReadingBookmark } from '../../lib/bookmark'
+import { watchLeafRelay } from '../../lib/leafRelay'
 import { unlock } from '../../lib/feedback'
 
 const motionOn = () => document.documentElement.dataset.particles !== 'off'
-const kumoTouches = [
-  '诶，被你点到啦！这片银杏书签借你夹在代码里吧。',
-  '风刚好吹过发梢——今天的代码写得顺手吗？',
-  '茶杯还热着呢，写累了就来云隙歇一会儿吧。',
-  '愿你平安喜乐，万事胜意呀。',
-]
-
 const progressKey = 'kumoma-wind-lines'
 const ordinary = new Set<string>(site.dialogue)
-type Cue =
-  | { kind: 'greeting' }
+type Question = keyof typeof answers
+type Cue = { text: string; face: Expression } & (
+  | { kind: 'greeting' | 'live' | 'secret' | 'question' }
   | { kind: 'ordinary'; index: number }
-  | { kind: 'live'; text: string }
-  | { kind: 'secret' }
+  | { kind: 'reply'; question: Question }
+)
 
-export default function AvgDialogueBox() {
-  const [cue, setCue] = useState<Cue>({ kind: 'greeting' })
-  const [hello, setHello] = useState('欢迎来到云隙，风把银杏叶送到了窗前。')
+function useReading(latestPost?: LatestPost) {
+  const [latest, setLatest] = useState(latestPost)
+  const [bookmark, setBookmark] = useState<ReadingBookmark | null>(null)
+  const [happy, setHappy] = useState(false)
+  const resetSmile = useCallback(() => setHappy(false), [])
+
+  useEffect(() => watchLatestPost(setLatest), [])
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>
+    const smile = () => {
+      setHappy(true)
+      clearTimeout(timer)
+      timer = setTimeout(() => setHappy(false), 1200)
+    }
+    function reward(event: Event) {
+      // 首访还可能来自 6 秒自动解锁，昼夜与五连击有自己的专属表情。
+      if (['wind', 'light', 'signal'].includes((event as CustomEvent).detail.id)) smile()
+    }
+    let initial = true
+    const stop = watchBookmark((value) => {
+      setBookmark(value)
+      if (value && !initial) smile()
+      initial = false
+    })
+    document.addEventListener('kumoma:achievement', reward)
+    return () => {
+      clearTimeout(timer)
+      stop()
+      document.removeEventListener('kumoma:achievement', reward)
+    }
+  }, [])
+  return { latest, bookmark, happy, resetSmile }
+}
+
+export default function AvgDialogueBox({ latestPost }: { latestPost?: LatestPost } = {}) {
+  const { latest, bookmark, happy, resetSmile } = useReading(latestPost)
+  const [cue, setCue] = useState<Cue>({
+    kind: 'greeting',
+    text: '欢迎来到云隙，风把银杏叶送到了窗前。',
+    face: 'default',
+  })
+  const [asking, setAsking] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const previous = useRef(cue)
   const heard = useRef(new Set<string>())
   const last = useRef<number | null>(null)
   const [typing, setTyping] = useState(true)
   const lastLetter = useRef<HTMLSpanElement>(null)
-  const secret = cue.kind === 'secret'
   const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
   const taps = useRef({ time: 0, count: 0 })
   const touchIdx = useRef(0)
   const deck = useRef<number[]>([])
+  const [failed, setFailed] = useState<Expression[]>([])
+  const secret = cue.kind === 'secret'
+  const face = happy && cue.face === 'default' && !asking ? 'happy' : cue.face
+  const expression = failed.includes(face) ? 'default' : face
 
-  useEffect(() => {
-    setHello(greeting(new Date().getHours()))
-  }, [])
-
-  function advanceRandom() {
-    if (!deck.current.length) deck.current = dialogueDeck(site.dialogue.length, last.current)
-    const index = deck.current.pop()
-    if (index === undefined) return
-    last.current = index
-    setCue({ kind: 'ordinary', index })
-    setTyping(motionOn())
-  }
-
-  // 响应看板娘轻触与日夜主题切换，让 Kumo 像真正陪伴在旁的伙伴一样给出回应。
-  useEffect(() => {
-    const onTap = () => {
-      const now = performance.now()
-      const count = now - taps.current.time < 900 ? taps.current.count + 1 : 1
-      taps.current = { time: now, count }
-      if (count >= 5) {
-        taps.current.count = 0
-        setCue({ kind: 'secret' })
-        setTyping(motionOn())
-        unlock('knock')
-        return
-      }
-      setCue({ kind: 'live', text: kumoTouches[touchIdx.current++ % kumoTouches.length] })
+  const speak = useCallback(
+    (next: Cue) => {
+      resetSmile()
+      setCue(next)
       setTyping(motionOn())
-    }
-    document.addEventListener('kumoma:kumo-tap', onTap)
+    },
+    [resetSmile],
+  )
 
+  const advanceRandom = useCallback(
+    (face: Expression = 'default') => {
+      if (!deck.current.length) deck.current = dialogueDeck(site.dialogue.length, last.current)
+      const index = deck.current.pop()
+      if (index === undefined) return
+      last.current = index
+      setAsking(false)
+      speak({ kind: 'ordinary', index, text: site.dialogue[index], face })
+    },
+    [speak],
+  )
+
+  useEffect(() => {
+    const text = visitGreeting(new Date())
+    setCue({ kind: 'greeting', text, face: 'default' })
+    return watchLeafRelay(() => {
+      setAsking(false)
+      speak({ kind: 'live', text: relayLine, face: 'surprised' })
+    })
+  }, [speak])
+
+  // 两个热区共用连点计数。第三下吐槽，第四下保留原句，第五下才发放星星罐。
+  const tap = useCallback(
+    (portrait: boolean, skip = false) => {
+      const now = performance.now()
+      const count = now - taps.current.time <= 950 ? taps.current.count + 1 : 1
+      taps.current = { time: now, count: count === 5 ? 0 : count }
+      if (count === 5) {
+        setAsking(false)
+        speak({ kind: 'secret', text: secretLine, face: 'surprised' })
+        unlock('knock')
+      } else if (count === 3) {
+        setAsking(false)
+        speak({ kind: 'live', text: poutLine, face: 'pout' })
+      } else if (count < 3) {
+        if (portrait && skip) {
+          setTyping(false)
+          setCue((c) => (c.kind === 'reply' || c.kind === 'question' ? c : { ...c, face: 'wink' }))
+        } else if (portrait) {
+          advanceRandom('wink')
+        } else {
+          setAsking(false)
+          speak({ kind: 'live', text: touches[touchIdx.current++ % touches.length], face: 'wink' })
+        }
+      }
+    },
+    [advanceRandom, speak],
+  )
+
+  useEffect(() => {
+    const onTap = () => tap(false)
+    document.addEventListener('kumoma:kumo-tap', onTap)
     let lastTheme = document.documentElement.dataset.theme
     const observer = new MutationObserver(() => {
-      const nextTheme = document.documentElement.dataset.theme
-      if (!nextTheme || nextTheme === lastTheme) return
-      lastTheme = nextTheme
-      setCue({
-        kind: 'live',
-        text:
-          nextTheme === 'dark'
-            ? '夜色落下来啦，我把窗边的焙茶灯调暖一点。'
-            : '天亮啦！推开窗，看看云隙漏下的第一缕光。',
-      })
-      setTyping(motionOn())
+      const next = document.documentElement.dataset.theme
+      if (!next || next === lastTheme) return
+      lastTheme = next
+      speak(
+        next === 'dark'
+          ? { kind: 'live', text: '夜色落下来啦，我把窗边的焙茶灯调暖一点。', face: 'cozy' }
+          : { kind: 'live', text: '天亮啦！推开窗，看看云隙漏下的第一缕光。', face: 'default' },
+      )
     })
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
     return () => {
       document.removeEventListener('kumoma:kumo-tap', onTap)
       observer.disconnect()
     }
-  }, [])
+  }, [speak, tap])
 
-  const line =
-    cue.kind === 'ordinary'
-      ? site.dialogue[cue.index]
-      : cue.kind === 'live'
-        ? cue.text
-        : secret
-          ? secretLine
-          : hello
+  const reply = cue.kind === 'reply' ? cue.question : null
+  useEffect(() => {
+    if (reply === 'resume' && !bookmark) speak({ kind: 'question', ...askGreeting(new Date()) })
+  }, [bookmark, reply, speak])
+
+  const line = cue.text
   const letters = typing ? dialogueUnits(line) : null
 
   useEffect(() => {
@@ -131,98 +218,210 @@ export default function AvgDialogueBox() {
     }
   }, [line, typing])
 
-  // 每 15 秒静谧自动随机轮换一句诗意台词（悬停、打字、后台或关闭动效时自动暂停）。
   useEffect(() => {
-    if (typing || hovered || secret) return
+    if (asking || typing || hovered || focused || secret) return
     const timer = window.setInterval(() => {
-      if (document.hidden || !motionOn()) return
-      advanceRandom()
+      if (!document.hidden && motionOn()) advanceRandom()
     }, 15000)
     return () => clearInterval(timer)
-  }, [typing, hovered, secret])
+  }, [advanceRandom, asking, typing, hovered, focused, secret])
 
-  function advance() {
-    if (typing) {
-      setTyping(false)
-      return
+  function toggle() {
+    taps.current.count = 0
+    if (asking) {
+      if (cue.kind === 'reply' || cue.kind === 'question') {
+        resetSmile()
+        setCue(previous.current)
+        setTyping(false)
+      }
+      trigger.current?.focus()
+    } else {
+      previous.current = cue
+      speak({ kind: 'question', ...askGreeting(new Date()) })
     }
-    advanceRandom()
+    setAsking(!asking)
   }
 
-  function knock() {
-    const now = performance.now()
-    const count = now - taps.current.time < 720 ? taps.current.count + 1 : 1
-    taps.current = { time: now, count }
-    if (count === 5) {
-      taps.current.count = 0
-      setCue({ kind: 'secret' })
-      setTyping(motionOn())
-      unlock('knock')
-    } else {
-      advance()
+  function choose(question: Question) {
+    taps.current.count = 0
+    if (question === 'recent' && !latest) {
+      advanceRandom()
+      trigger.current?.focus()
+      return
     }
+    speak({ kind: 'reply', question, ...answers[question] })
   }
 
   const badgeCode = secret
     ? 'EX'
-    : cue.kind === 'live'
-      ? 'LIVE'
+    : cue.kind === 'ordinary'
+      ? String(cue.index + 1).padStart(2, '0')
       : cue.kind === 'greeting'
         ? '00'
-        : String(cue.index + 1).padStart(2, '0')
+        : 'LIVE'
 
   return (
     <div
       className="dialogue"
       data-typing={typing}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
+      data-expression={expression}
+      onPointerEnter={(event) => setHovered(event.pointerType === 'mouse')}
+      onPointerLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false)
+      }}
+      onKeyDown={(event) => {
+        if (asking && event.key === 'Escape') {
+          event.preventDefault()
+          event.stopPropagation()
+          toggle()
+        }
+      }}
     >
-      <button
-        type="button"
-        onClick={knock}
-        className="portrait"
-        aria-label={typing ? '显示完整台词' : '随机切换角色台词'}
-      >
-        <img key={line} src={site.avatar} alt="" width="60" height="60" />
-      </button>
-      <div className="words">
-        <strong>
-          <MessageCircleMore size={15} />
-          {site.speaker}
-          <span>// {badgeCode}</span>
-        </strong>
-        <p aria-live="polite" aria-atomic="true">
-          <span className="sr-only">{line}</span>
-          <span className="type-line" key={line} aria-hidden="true">
-            {letters
-              ? letters.map((letter, i) => (
-                  <span
-                    key={i}
-                    ref={i === letters.length - 1 ? lastLetter : null}
-                    style={{ animationDelay: i * 38 + 'ms' }}
-                  >
-                    {letter}
-                  </span>
-                ))
-              : line}
+      <div className="dialogue-row">
+        <button
+          type="button"
+          onClick={() => tap(true, typing)}
+          className="portrait"
+          aria-label={typing ? '显示完整台词' : '随机切换角色台词'}
+        >
+          <img
+            key={expression}
+            src={expressions[expression]}
+            onError={() => {
+              if (expression !== 'default') setFailed((list) => [...list, expression])
+            }}
+            alt=""
+            width="60"
+            height="60"
+          />
+        </button>
+        <div className="words">
+          <div className="dialogue-caption">
+            <strong>
+              <MessageCircleMore size={15} />
+              {site.speaker}
+              <span>// {badgeCode}</span>
+            </strong>
+            <button
+              ref={trigger}
+              className="ask-kumo"
+              type="button"
+              aria-expanded={asking}
+              aria-controls="kumo-questions"
+              onClick={toggle}
+            >
+              {asking ? '收起' : '问问 Kumo'}
+            </button>
+          </div>
+          <p aria-live="polite" aria-atomic="true">
+            <span className="sr-only">{line}</span>
+            <span className="type-line" key={line} aria-hidden="true">
+              {letters
+                ? letters.map((letter, i) => (
+                    <span
+                      key={i}
+                      ref={i === letters.length - 1 ? lastLetter : null}
+                      style={{ animationDelay: i * 38 + 'ms' }}
+                    >
+                      {letter}
+                    </span>
+                  ))
+                : line}
+            </span>
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            taps.current.count = 0
+            if (typing) setTyping(false)
+            else advanceRandom()
+          }}
+          className="dialogue-step"
+          aria-label={typing ? '跳过打字' : '随机下一句'}
+        >
+          <span className="next">
+            <span>{typing ? '跳过' : '下一句'}</span>
+            <ChevronsRight size={20} />
           </span>
-        </p>
+        </button>
       </div>
-      <button
-        type="button"
-        onClick={() => {
-          taps.current.count = 0
-          advance()
-        }}
-        className="dialogue-step"
-        aria-label={typing ? '跳过打字' : '随机下一句'}
-      >
-        <span className="next">
-          <span>{typing ? '跳过' : '下一句'}</span>
-          <ChevronsRight size={20} />
-        </span>
-      </button>
+      <div id="kumo-questions" hidden={!asking}>
+        {asking && (
+          <>
+            <div className="kumo-topics" role="group" aria-label="选择话题">
+              <button type="button" aria-pressed={reply === 'play'} onClick={() => choose('play')}>
+                <Gamepad2 size={16} />
+                想玩一会
+              </button>
+              <button type="button" aria-pressed={reply === 'recent'} onClick={() => choose('recent')}>
+                <BookOpen size={16} />
+                最近写了什么
+              </button>
+              {bookmark && (
+                <button type="button" aria-pressed={reply === 'resume'} onClick={() => choose('resume')}>
+                  <Bookmark size={16} />
+                  接着上次读
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  taps.current.count = 0
+                  advanceRandom()
+                  trigger.current?.focus()
+                }}
+              >
+                <MessageCircleMore size={16} />
+                随便聊聊
+              </button>
+            </div>
+            {reply && (
+              <div className="kumo-reply">
+                {reply === 'play' && (
+                  <>
+                    <a
+                      className="btn primary cut"
+                      href={flagship.play}
+                      onClick={(event) => {
+                        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                        const play = document.querySelector<HTMLButtonElement>(
+                          '.game-info button.primary:enabled',
+                        )
+                        if (play) {
+                          event.preventDefault()
+                          play.click()
+                        }
+                      }}
+                    >
+                      立即试玩
+                    </a>
+                    <a href={`/works/${flagship.slug}/`}>
+                      看作品详情
+                      <ArrowUpRight size={15} />
+                    </a>
+                  </>
+                )}
+                {reply === 'recent' && latest && (
+                  <a href={latest.href}>
+                    {latest.title}
+                    <ArrowUpRight size={15} />
+                  </a>
+                )}
+                {reply === 'resume' && bookmark && (
+                  <a href={bookmark.href}>
+                    {bookmark.title}
+                    {bookmark.headingText && ` · ${bookmark.headingText}`}
+                    <ArrowUpRight size={15} />
+                  </a>
+                )}
+              </div>
+            )}
+          </>
+        )}
+      </div>
     </div>
   )
 }
