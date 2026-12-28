@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { scanDocument } from '../scripts/static-audit.mjs'
@@ -80,3 +80,24 @@ test('CodeMirror 的 gzip 预算以 160000 B 为界，超出 1 B 后进程必须
     if (size > 160000) assert.match(result.stderr, /CodeMirror 6.*160001 B.*预算/)
   }
 })
+
+test('部署模板避免缓存编辑器清单，备份超时与上传隔离规则保持一致', async () => {
+  const template = (name) => readFile(new URL('../deploy/' + name, import.meta.url), 'utf8')
+  const nginx = await template('nginx.conf.example')
+  const caddy = await template('Caddyfile.example')
+  assert.match(nginx, /location = \/studio\/editor-assets\.json\s*{[^}]*Cache-Control "no-store" always;/)
+  const backup = nginx.match(/location = \/api\/studio\/backup\.zip\s*{([^}]*)}/)?.[1] ?? ''
+  assert.match(backup, /proxy_pass http:\/\/127\.0\.0\.1:8000;/)
+  assert.match(backup, /proxy_read_timeout 180s;/)
+  assert.match(caddy, /header \/studio\/editor-assets\.json Cache-Control "no-store"/)
+  assert.match(caddy, /handle_path \/uploads\/\*\s*{[^}]*Content-Security-Policy "default-src 'none'"/)
+  assert.doesNotMatch(await template('kumoma-api.service.example'), /\r/)
+})
+
+if (process.platform === 'linux') {
+  test('在临时 Linux 目录执行发布、连续换版和失败回滚，服务与 pip 均为测试替身', () => {
+    execFileSync('python3', ['-B', resolve('tests/release-linux.py')], {
+      timeout: 60_000,
+    })
+  })
+}

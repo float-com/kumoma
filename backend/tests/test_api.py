@@ -23,7 +23,7 @@ import jwt
 import yaml
 from PIL import Image, features
 
-from app.auth import hash_password, verify_password
+from app.auth import ScryptBusy, hash_password, verify_password
 from app.config import Settings
 from app.db import SCHEMA, connect, initialize
 from app.static_posts import registry
@@ -70,7 +70,7 @@ class API(unittest.TestCase):
         return response.json()
 
     def test_post_reading_units_match_reader(self):
-        from app.routes.public import reading_words
+        from app.db import reading_words
 
         cases = json.loads((Path(__file__).with_name("reading.json")).read_text(encoding="utf-8"))
         for i, (source, repeat, count) in enumerate(cases):
@@ -82,6 +82,60 @@ class API(unittest.TestCase):
         self.assertEqual({p["slug"]: p["word_count"] for p in rows},
                          {f"words-{i}": n for i, (s, _, n) in enumerate(cases) if s})
         self.assertTrue(all("content_md" not in p for p in rows))
+
+    def test_word_count_migrates_once_preserving_versions_and_replies(self):
+        saved = self.publish(content_md="茶🍂 A_1 B23 云")
+        self.publish(slug="hidden", status="draft", content_md="草稿 123")
+        self.client.post("/api/posts/cloud/like")
+        self.client.post("/api/posts/cloud/comments", json=MESSAGE)
+        with closing(connect(self.settings.db)) as db, db:
+            if "word_count" in {col["name"] for col in db.execute("PRAGMA table_info(posts)")}:
+                db.execute("ALTER TABLE posts DROP COLUMN word_count")
+            db.execute("INSERT INTO posts(slug,title,summary,category,tags_json,style_preset,"
+                       "related_projects_json,status,created_at,updated_at) "
+                       "VALUES('legacy','旧文','','','[]','paper','[]','published','old','old')")
+        initialize(self.settings)
+        with closing(connect(self.settings.db)) as db, db:
+            cols = {c["name"]: c for c in db.execute("PRAGMA table_info(posts)")}
+            self.assertIn("word_count", cols)
+            self.assertEqual((cols["word_count"]["notnull"], cols["word_count"]["dflt_value"]), (1, "0"))
+            self.assertEqual(dict(db.execute("SELECT slug,word_count FROM posts")),
+                             {"cloud": 4, "hidden": 3, "legacy": 0})
+            db.execute("CREATE TRIGGER once_only BEFORE UPDATE OF word_count ON posts "
+                       "BEGIN SELECT RAISE(ABORT, 'repeated migration'); END")
+        initialize(self.settings)
+        current = self.client.get("/api/posts/cloud").json()
+        self.assertEqual(current["updated_at"], saved["updated_at"])
+        self.assertEqual(current["likes"], 1)
+        self.assertEqual(len(self.client.get("/api/posts/cloud/comments").json()), 1)
+        self.assertEqual(self.client.get("/api/posts").json()[0]["word_count"], 4)
+
+    def test_word_count_written_on_edit_and_list_does_not_invoke_python_udf(self):
+        from app.routes.public import posts
+
+        self.publish(content_md="风吹过 test_02")
+        self.publish(slug="minimal", content_md="🍃")
+        data = self.client.put("/api/studio/posts/cloud", headers=self.admin,
+                               json={**POST, "content_md": "山 cloud_12"}).json()
+        self.assertEqual(data["content_md"], "山 cloud_12")
+        with closing(connect(self.settings.db)) as db:
+            self.assertIn("word_count", [row["name"] for row in db.execute("PRAGMA table_info(posts)")])
+            self.assertEqual(dict(db.execute("SELECT slug,word_count FROM posts")), {"cloud": 2, "minimal": 0})
+            db.set_authorizer(lambda action, name, func, *_: sqlite3.SQLITE_DENY
+                              if action == sqlite3.SQLITE_FUNCTION and func == "reading_words" else sqlite3.SQLITE_OK)
+            self.assertEqual({p["slug"]: p["word_count"] for p in posts(db, "", "", "")},
+                             {"cloud": 2, "minimal": 0})
+        self.assertEqual(self.client.get("/api/posts", params={"q": "cloud_12"}).json()[0]["word_count"], 2)
+
+    def test_slug_han_matches_reader_for_extended_characters(self):
+        # Node 24 的 Unicode 17 Han 比旧版 Pydantic 正则多 4321 个字。含扩展 J 首尾及保留区边界。
+        slug = "\U000323b0\U00033479-abc"
+        self.publish(slug=slug, content_md=slug)
+        self.assertEqual(self.client.get("/api/posts/" + slug).status_code, 200)
+        self.assertEqual(self.client.get("/api/posts").json()[0]["word_count"], 3)
+        for invalid in ["\U0003347a", "-云", "a/茶", "💬", "a" * 97]:
+            result = self.client.post("/api/studio/posts", json={**POST, "slug": invalid}, headers=self.admin)
+            self.assertEqual(result.status_code, 422)
 
     def test_paper_comment_preserve_newlines_and_unicode_limits(self):
         self.publish()
@@ -132,6 +186,115 @@ class API(unittest.TestCase):
             result = self.client.get("/api/auth/me", headers={"Authorization": "Bearer " + bad})
             self.assertEqual(result.status_code, 401)
 
+    def test_studio_auth_rejects_before_asgi_receive_or_spooling(self):
+        origin = "https://app.test"
+        app = create_app(replace(self.settings, origins=(origin,)))
+        payload = b" " * (5 * 1024**2)
+        form = (b'--bound\r\nContent-Disposition: form-data; name="file"; filename="a.png"\r\n'
+                b'Content-Type: image/png\r\n\r\n' + payload + b"\r\n--bound--\r\n")
+
+        async def check(path, media, body, token):
+            headers = [(b"origin", origin.encode()), (b"content-type", media),
+                       (b"content-length", str(len(body)).encode())]
+            if token:
+                headers.append((b"authorization", token))
+            scope = {"type": "http", "method": "POST", "path": "/api/studio/" + path,
+                     "scheme": "https", "http_version": "1.1", "query_string": b"", "headers": headers}
+            receive = AsyncMock(return_value={"type": "http.request", "body": body, "more_body": False})
+            sent = []
+
+            async def send(message):
+                sent.append(message)
+
+            with patch("starlette.formparsers.SpooledTemporaryFile", wraps=tempfile.SpooledTemporaryFile) as spool, \
+                    patch("json.loads", wraps=json.loads) as loads:
+                await app(scope, receive, send)
+            self.assertEqual(sent[0]["status"], 401)
+            self.assertEqual((receive.await_count, spool.call_count, loads.call_count), (0, 0, 0))
+            result = dict(sent[0]["headers"])
+            self.assertEqual(result[b"www-authenticate"], b"Bearer")
+            self.assertEqual(result[b"cache-control"], b"no-store")
+            self.assertEqual(result[b"x-content-type-options"], b"nosniff")
+            self.assertEqual(result[b"access-control-allow-origin"], origin.encode())
+
+        for token in (None, b"Bearer invalid"):
+            for args in (("upload", b"multipart/form-data; boundary=bound", form),
+                         ("posts", b"application/json", b"{}" + payload)):
+                with self.subTest(path=args[0], token=token):
+                    asyncio.run(check(*args, token))
+        with TestClient(app) as client:
+            preflight = client.options("/api/studio/upload", headers={
+                "Origin": origin, "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "Authorization, Content-Type",
+            })
+            self.assertEqual(preflight.status_code, 200)
+            self.assertEqual(preflight.headers["access-control-allow-origin"], origin)
+            result = client.post("/api/studio/upload", headers=self.admin,
+                                 files={"file": ("ok.png", picture(), "image/png")})
+            self.assertEqual(result.status_code, 201, result.text)
+
+    def test_login_busy_refunds_only_its_own_attempt(self):
+        login = "/api/auth/login"
+        def attempt():
+            return self.client.post(login, json={"password": self.settings.password}).status_code
+
+        with patch("app.routes.auth.verify_password", side_effect=ScryptBusy):
+            with ThreadPoolExecutor(max_workers=5) as workers:
+                self.assertEqual(list(workers.map(lambda _: attempt(), range(5))), [503] * 5)
+        self.assertEqual(attempt(), 200)
+        for _ in range(4):
+            self.assertEqual(self.client.post(login, json={"password": "wrong"}).status_code, 401)
+        with patch("app.routes.auth.verify_password", side_effect=ScryptBusy):
+            self.assertEqual(attempt(), 503)
+        self.assertEqual(self.client.post(login, json={"password": "wrong"}).status_code, 401)
+        self.assertEqual(attempt(), 429)
+
+    def test_unconfigured_login_does_not_charge_failure_quota(self):
+        with TestClient(create_app(replace(self.settings, password=""))) as client:
+            for _ in range(6):
+                self.assertEqual(client.post("/api/auth/login", json={"password": "fixture"}).status_code, 503)
+            self.assertFalse(client.app.state.login_limiter.events)
+
+    def test_busy_login_slots_do_not_queue_extra_password_work(self):
+        barrier = Barrier(3, timeout=5)
+        release = Event()
+        def verify(*args):
+            barrier.wait()
+            release.wait(timeout=5)
+            return True
+
+        def login():
+            return self.client.post("/api/auth/login", json={"password": "fixture"})
+
+        with patch("app.routes.auth.verify_password", side_effect=verify) as check, \
+                ThreadPoolExecutor(max_workers=2) as workers:
+            active = [workers.submit(login) for _ in range(2)]
+            try:
+                barrier.wait()
+                check.side_effect = lambda *_: False
+                self.assertEqual(login().status_code, 503)
+                self.assertEqual(check.call_count, 2)
+                self.assertEqual(self.client.get("/api/health").status_code, 200)
+            finally:
+                release.set()
+            self.assertEqual([response.result().status_code for response in active], [200, 200])
+
+    def test_limiter_refund_same_time_uses_exact_reservation_and_throttles_full_sweeps(self):
+        limiter = RateLimiter(capacity=4)
+        key = ("login",)
+        with patch("app.security.monotonic", return_value=100):
+            limiter.take(key, 2)
+            busy = limiter.take(key, 2)
+            limiter.refund(key, busy)
+            limiter.refund(key, busy)
+            self.assertEqual(limiter.try_take(key, 2, 60), 0)
+            self.assertEqual(limiter.try_take(key, 2, 60), 60)
+            with patch.object(limiter.events, "items", wraps=limiter.events.items) as scans:
+                for i in range(30):
+                    limiter.take(("view", i), 1)
+                self.assertLessEqual(scans.call_count, 1)
+                self.assertEqual(len(limiter.events), 4)
+
     def test_bad_login_cooldown_and_secrets(self):
         url = "/api/auth/login"
         bad = self.client.post(url, json={"password": self.settings.password, "other": True})
@@ -168,6 +331,42 @@ class API(unittest.TestCase):
             self.assertEqual(client.get(path).json()["content_md"], "正文。")
             self.assertEqual(client.get("/api/posts/hidden").status_code, 404)
             self.assertEqual(len(client.get(path + "/comments").json()), 1)
+
+    def test_yaml_optional_fields_and_frontmatter_at_eof(self):
+        directory = self.settings.db.parent / "sources"
+        directory.mkdir()
+        (directory / "note.md").write_text(
+            "---   \ntitle: 茶\npubDate: 2026-12-01\nupdatedDate:\nrelatedProjects:\nstylePreset:\n"
+            "category: 随笔\nsummary: 句子\n---  \t\n正文 A_2\n---\n尾行", encoding="utf8")
+        (directory / "empty.md").write_text("---\ndraft: true\n---", encoding="utf8")
+        settings = replace(self.settings, sources=directory)
+        self.assertEqual([entry["slug"] for entry in registry(settings)], ["note"])
+        self.assertEqual(import_posts(settings, directory), (1, 0))
+        note = self.client.get("/api/posts/note").json()
+        self.assertEqual(note["style_preset"], "paper")
+        self.assertEqual(note["related_projects"], [])
+        self.assertEqual(note["updated_at"], note["created_at"])
+        self.assertEqual(note["content_md"], "正文 A_2\n---\n尾行")
+        self.assertEqual(self.client.get("/api/posts").json()[0]["word_count"], 5)
+
+    def test_retired_placeholder_can_be_reclaimed_without_touching_current_posts(self):
+        manifest = self.settings.db.with_name("static-posts.json")
+        manifest.write_text('[{"slug":"cloud","title":"旧文","date":"2026-10-01"}]', encoding="utf8")
+        settings = replace(self.settings, manifest=manifest)
+        with TestClient(create_app(settings)) as client:
+            self.assertEqual(client.post("/api/studio/posts", headers=self.admin, json=POST).status_code, 409)
+            client.post("/api/posts/cloud/comments", json=MESSAGE)
+            client.post("/api/posts/cloud/like")
+            previous = client.get("/api/posts/cloud").json()
+        manifest.write_text("[]", encoding="utf8")
+        with TestClient(create_app(settings)) as client:
+            claimed = client.post("/api/studio/posts", headers=self.admin, json={**POST, "content_md": "云"})
+            self.assertEqual(claimed.status_code, 201, claimed.text)
+            self.assertEqual((claimed.json()["id"], claimed.json()["likes"]), (previous["id"], 1))
+            self.assertEqual(len(client.get("/api/posts/cloud/comments").json()), 1)
+            self.assertEqual(client.get("/api/posts").json()[0]["word_count"], 1)
+            self.assertEqual(client.post("/api/studio/posts", headers=self.admin, json=POST).status_code, 409)
+            self.assertEqual(client.get("/api/posts/cloud").json()["content_md"], "云")
 
     def test_real_article_library_in_isolation(self):
         source = Path(__file__).resolve().parents[2] / "src/content/blog"
@@ -676,6 +875,7 @@ class API(unittest.TestCase):
             self.assertEqual(import_posts(settings, source), (1, 0))
             self.assertEqual(import_posts(settings, source), (0, 1))
             self.assertEqual(client.get("/api/posts").json()[0]["slug"], "tea")
+            self.assertEqual(client.get("/api/posts").json()[0]["word_count"], 1)
             self.assertEqual(client.get("/api/posts/tea").json()["likes"], 1)
             url = "/api/studio/posts/tea"
             old = client.get("/api/studio/posts", headers=self.admin).json()[0]
@@ -689,6 +889,8 @@ class API(unittest.TestCase):
                     self.assertEqual(client.get(url, headers=self.admin).json()["content_md"], "在线新版")
                     self.assertEqual(len(client.get("/api/posts/tea/comments").json()), 1)
             self.assertTrue(client.get("/api/posts/tea").json()["is_static"])
+            with closing(connect(self.settings.db)) as db:
+                self.assertEqual(db.execute("SELECT word_count FROM posts WHERE slug='tea'").fetchone()[0], 0)
             self.assertEqual(len(client.get("/api/posts/tea/comments").json()), 1)
             # 旧调用方未提供版本时仍能移除在线副本，并保留静态文章及评论。
             self.assertEqual(import_posts(settings, source), (1, 0))
@@ -844,7 +1046,7 @@ class API(unittest.TestCase):
             clock.return_value = 599.999
             same = self.client.post(url, json={**view, "path": "/blog/read/?slug=%e8%8c%b6"})
             self.assertFalse(same.json()["counted"])
-            self.assertTrue(self.client.post(url, json={**view, "path": "/blog/cloud/"}).json()["counted"])
+            self.assertTrue(self.client.post(url, json={**view, "path": "/blog/read/?slug=cloud"}).json()["counted"])
             clock.return_value = 600
             self.assertTrue(self.client.post(url, json=view).json()["counted"])
             with TestClient(self.client.app, client=("192.0.2.10", 50123)) as second:
@@ -886,7 +1088,7 @@ class API(unittest.TestCase):
                     conn.execute("INSERT INTO page_views VALUES(?,?,?,?,?)",
                                  (f"/{prefix}/{i}/", "2026-01-01", kind, f"文章{i}", i))
             conn.execute("INSERT INTO page_views VALUES('/blog/1/', '2025-12-27','blog','旧标题',9)")
-        view = {"path": "/works/1/", "title": "作品一", "kind": "work"}
+        view = {"path": "/", "title": "首页", "kind": "page"}
         self.client.post("/api/metrics/view", json=view)
         stats = self.client.get(url, headers=self.admin).json()
         self.assertEqual(stats["total_views"], 52)
@@ -1143,7 +1345,7 @@ class API(unittest.TestCase):
                 self.assertFalse(verify_password("fixture", dummy))
                 self.assertTrue(verify_password("fixture", dummy))
 
-    def test_views_use_published_and_fixed_titles_and_freeze_work_title(self):
+    def test_views_use_published_and_fixed_titles_and_reject_wrong_blog_paths(self):
         self.publish(title="正确标题")
         self.publish(slug="hidden", status="draft")
         url = "/api/metrics/view"
@@ -1155,19 +1357,53 @@ class API(unittest.TestCase):
 
         self.assertFalse(visit("blog", "/blog/unknown/"))
         self.assertFalse(visit("blog", "/blog/read/?slug=hidden"))
-        self.assertTrue(visit("blog", "/blog/cloud/"))
+        self.assertFalse(visit("blog", "/blog/cloud/"))
         self.assertTrue(visit("blog", "/blog/read/?slug=cloud"))
         self.assertTrue(visit("page", "/resume/"))
-        with patch("app.security.monotonic", return_value=10) as clock:
-            self.assertTrue(visit("work", "/works/xiaohutao/", "作品名"))
-            clock.return_value += 601
-            self.assertTrue(visit("work", "/works/xiaohutao/"))
-            clock.return_value += 601
-            with patch("app.metrics.today", return_value=metrics.today() + timedelta(days=1)):
-                self.assertTrue(visit("work", "/works/xiaohutao/"))
         with closing(connect(self.settings.db)) as conn:
             titles = [r[0] for r in conn.execute("SELECT title FROM page_views ORDER BY rowid")]
-            self.assertEqual(titles, ["正确标题", "正确标题", "在线简历", "作品名", "作品名"])
+            self.assertEqual(titles, ["正确标题", "在线简历"])
+
+    def test_metrics_require_static_source_or_actual_online_body(self):
+        root = self.settings.db.parent / "articles"
+        root.mkdir()
+        (root / "tea.md").write_text(
+            "---\ntitle: 静态茶记\npubDate: 2026-12-01\nsummary: 摘要\ncategory: 茶\n---\n正文", encoding="utf8")
+        settings = replace(self.settings, sources=root)
+        with TestClient(create_app(settings)) as client:
+            def counted(path):
+                return client.post("/api/metrics/view", json={
+                    "kind": "blog", "path": path, "title": "客户端自报",
+                }).json()["counted"]
+            self.assertFalse(counted("/blog/read/?slug=tea"))
+            self.assertTrue(counted("/blog/tea/"))
+            self.assertEqual(import_posts(settings, root), (1, 0))
+            self.assertTrue(counted("/blog/read/?slug=tea"))
+            self.assertEqual(client.delete("/api/studio/posts/tea", headers=self.admin).status_code, 204)
+            with patch("app.security.monotonic", return_value=10**12):
+                self.assertFalse(counted("/blog/read/?slug=tea"))
+                self.assertTrue(counted("/blog/tea/"))
+
+    def test_work_title_from_default_dist_does_not_trust_first_visitor(self):
+        root = self.settings.db.parent
+        page = root / "dist/works/tea/index.html"
+        page.parent.mkdir(parents=True)
+        page.write_text("<title>纸 &amp; 笔 · 云隙 · KUMOMA</title>", encoding="utf8")
+        with patch("app.static_posts.ROOT", root / "backend"), TestClient(create_app(self.settings)) as client:
+            def visit(slug, title):
+                return client.post("/api/metrics/view", json={
+                    "kind": "work", "path": f"/works/{slug}/", "title": title,
+                }).json()["counted"]
+            self.assertFalse(visit("made-up", "不存在"))
+            with patch("app.security.monotonic", return_value=10) as clock:
+                self.assertTrue(visit("tea", "首位访客伪造"))
+                clock.return_value += 601
+                self.assertTrue(visit("tea", "另一客户端"))
+                clock.return_value += 601
+                with patch("app.metrics.today", return_value=metrics.today() + timedelta(days=1)):
+                    self.assertTrue(visit("tea", "翌日"))
+            top = client.get("/api/studio/stats", headers=self.admin).json()["top_works"]
+            self.assertEqual(top, [{"path": "/works/tea/", "title": "纸 & 笔", "views": 3}])
 
     def test_work_metrics_validate_generated_paths_when_available(self):
         static = self.settings.db.parent / "dist"
@@ -1241,6 +1477,35 @@ class API(unittest.TestCase):
             operation.assert_called_once_with(asset["url"])
         self.assertEqual(self.client.get("/api/studio/media", headers=self.admin).json()[0]["url"], second["url"])
         self.assertEqual(self.client.get(second["url"]).status_code, 200)
+
+    def test_media_removed_during_or_before_delete_is_conflict_and_cos_503_preserved(self):
+        asset, _ = self.upload_file(picture(), "png")
+        storage = self.client.app.state.media_storage
+        path = "/api/studio/media/" + str(asset["id"])
+        params = {"expected_url": asset["url"]}
+        with patch.object(storage, "delete", side_effect=HTTPException(503, "COS 服务不可用")):
+            self.assertEqual(self.client.delete(path, headers=self.admin, params=params).status_code, 503)
+
+        def peer_removed(_url):
+            with closing(connect(self.settings.db)) as db, db:
+                db.execute("DELETE FROM media_assets WHERE id=?", (asset["id"],))
+
+        with patch.object(storage, "delete", side_effect=peer_removed) as operation:
+            for _ in range(2):
+                self.assertEqual(self.client.delete(path, headers=self.admin, params=params).status_code, 409)
+            operation.assert_called_once()
+        self.assertEqual(self.client.delete(path, headers=self.admin).status_code, 404)
+
+    def test_empty_ifd_webp_exif_metadata_removed(self):
+        output = BytesIO()
+        Image.new("RGB", (8, 8), "white").save(output, "WEBP", exif=Image.Exif().tobytes() + b"private-note")
+        with Image.open(BytesIO(output.getvalue())) as image:
+            self.assertFalse(image.getexif())
+            self.assertTrue(image.info.get("exif"))
+        _, stored = self.upload_file(output.getvalue(), "webp")
+        self.assertNotIn(b"private-note", stored)
+        with Image.open(BytesIO(stored)) as image:
+            self.assertNotIn("exif", image.info)
 
     def test_cos_client_created_once_with_explicit_timeout(self):
         module = MagicMock()

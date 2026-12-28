@@ -1,4 +1,4 @@
-import { Component, createElement, lazy, type ComponentType } from 'react'
+import { Component, createElement, lazy, Suspense, type ComponentType } from 'react'
 
 type Section = 'ArticleEditor' | 'MarkdownEditor'
 let retryId = 0
@@ -25,18 +25,38 @@ export function lazyStudio<P extends object>(
   name: Section,
   load: () => Promise<{ default: ComponentType<P> }>,
 ) {
-  let SectionView = lazy(load)
-  return class StudioBoundary extends Component<P & { exportDraft?: () => void }> {
-    state = { failed: false }
+  return class StudioBoundary extends Component<
+    P & { exportDraft?: () => void; onUnavailable?: () => void }
+  > {
+    // React.lazy 会记住被拒绝的 Promise。新画布必须从自己的首次加载开始。
+    state = { failed: false, retried: false, SectionView: lazy(load) }
     static getDerivedStateFromError() {
       return { failed: true }
     }
+    componentDidCatch() {
+      this.props.onUnavailable?.()
+    }
     retry = () => {
-      SectionView = lazy(() => reloadSection(name))
-      this.setState({ failed: false })
+      this.setState({ failed: false, retried: true, SectionView: lazy(() => reloadSection(name)) })
     }
     render() {
-      if (!this.state.failed) return createElement(SectionView as ComponentType<P>, this.props)
+      const { failed, retried, SectionView } = this.state
+      // Suspense 必须在实例内，否则首次挂起时 React 会丢弃尚未挂载的实例并重建 lazy。
+      if (!failed) {
+        const fallback =
+          name === 'MarkdownEditor' ? (
+            <div className="editor-loading" role="status">
+              正在载入编辑器…
+            </div>
+          ) : (
+            <p role="status">正在读取文章库…</p>
+          )
+        return (
+          <Suspense fallback={fallback}>
+            {createElement(SectionView as ComponentType<P>, this.props)}
+          </Suspense>
+        )
+      }
       return (
         <section className="studio-retry" role="alert">
           <p>
@@ -44,12 +64,18 @@ export function lazyStudio<P extends object>(
               ? '编辑器暂时无法加载。正文仍保留在画布中，可先导出 Markdown。'
               : '文章库暂时无法加载，其他管理功能仍可使用。'}
           </p>
+          {retried && <p>站点已更新，请先导出正文后刷新页面以载入最新版本。</p>}
           <button type="button" className="btn primary cut" onClick={this.retry}>
             {name === 'MarkdownEditor' ? '重试加载编辑器' : '重试加载文章库'}
           </button>
           {this.props.exportDraft && (
             <button className="btn outline" type="button" onClick={this.props.exportDraft}>
               导出 Markdown
+            </button>
+          )}
+          {retried && (
+            <button className="btn outline" type="button" onClick={() => location.reload()}>
+              刷新页面
             </button>
           )}
         </section>

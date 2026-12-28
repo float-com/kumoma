@@ -5,7 +5,7 @@ import { registerHooks } from 'node:module'
 import ts from 'typescript'
 import { setImmediate } from 'node:timers/promises'
 import { reset, render } from './helpers/draft-hooks.mjs'
-import { blankArticle } from '../src/lib/studioSnapshots.ts'
+import { blankArticle, writeSnapshot } from '../src/lib/studioSnapshots.ts'
 
 // Node 24 直接运行实际 TypeScript hook。仅替换 React 挂载与浏览器边界，不需要额外 DOM 依赖。
 const source = new URL('../src/', import.meta.url).href
@@ -295,6 +295,9 @@ test('401 后重登只恢复草稿 PUT，已发布的文章与未确认发布意
     props.token = 'refreshed'
     model()
     model()
+    assert.ok(![...timers.values()].includes(3000), '发布设置打开时禁止恢复自动提交')
+    props.settingsOpen = false
+    model()
     if (status === 'draft') {
       await tick(3000)
       assert.equal(writes().length, 2)
@@ -412,7 +415,9 @@ test('纸笺、评论、图床和微动态操作提交当前行的完整身份�
     for (const [i, path] of paths.entries()) {
       calls.length = 0
       tasks[i].onClick()
+      if (component === Moderation) tasks[i].onClick()
       await setImmediate()
+      assert.equal(calls.filter((c) => c.method !== 'GET').length, 1)
       const url = new URL(calls[0].path, 'https://test.invalid')
       assert.equal(url.pathname, '/api/studio/' + path)
       assert.equal(calls[0].method, path.endsWith('pin') ? 'PATCH' : 'DELETE')
@@ -423,7 +428,7 @@ test('纸笺、评论、图床和微动态操作提交当前行的完整身份�
   }
 })
 
-test('跨标签看到其他实例快照时只能跳过或复制，不能替对方丢弃', async (t) => {
+test('跨标签跳过不会删除，恢复后写入与离开都不能清除另一标签的更新版本', async (t) => {
   const mine = setup(t)
   await mine.model().edit('')
   mine.model().update({ title: '第一标签' })
@@ -438,12 +443,141 @@ test('跨标签看到其他实例快照时只能跳过或复制，不能替对�
   assert.deepEqual([...mine.records], initial)
   await second.model().edit('')
   second.model().restore(second.model().snapshot)
+  // 相同毫秒、相同写入槽，第一标签在第二标签保存前写入了更新的修订。
+  const [key, raw] = initial[0]
+  const newer = JSON.parse(raw)
+  newer.revision++
+  newer.draft.title = '第一标签新修订'
+  mine.records.set(key, JSON.stringify(newer))
   second.model().update({ title: '第二标签' })
   second.model()
   await second.tick(1500)
   assert.equal(mine.records.size, 2)
   assert.ok(second.model().leave())
-  assert.deepEqual([...mine.records], initial)
+  assert.deepEqual([...mine.records], [[key, JSON.stringify(newer)]])
+})
+
+async function stranded(t) {
+  const first = setup(t)
+  await first.model().edit('')
+  first.model().update({ title: '待恢复', content_md: '一行正文' })
+  first.model()
+  await first.tick(1500)
+  const fresh = setup(t, start, first.records)
+  await fresh.model().edit('')
+  assert.equal(fresh.model().canDiscardSnapshot, false)
+  return fresh
+}
+
+test('关闭后新标签恢复新稿，保存或发布成功后不再出现同一份快照', async (t) => {
+  for (const status of ['draft', 'published']) {
+    const { model, responses, records, writes } = await stranded(t)
+    model().restore(model().snapshot)
+    responses.push([201, { ...start, ...model().draft, slug: '待恢复', status }])
+    assert.equal(await model().save(status), true)
+    assert.equal(writes()[0].body.content_md, '一行正文')
+    assert.equal(records.size, 0)
+    assert.ok(model().leave())
+    await model().edit('')
+    assert.equal(model().snapshot, null)
+  }
+})
+
+test('新标签恢复后写入新快照替换旧副本，独立新稿仍保留自己的写入槽', async (t) => {
+  const fresh = await stranded(t)
+  fresh.model().restore(fresh.model().snapshot)
+  fresh.model().update({ title: '修改稿' })
+  fresh.model()
+  await fresh.tick(1500)
+  assert.equal(fresh.records.size, 1)
+  const next = setup(t, start, fresh.records)
+  await next.model().edit('')
+  next.model().discard()
+  next.model().update({ title: '独立新稿' })
+  next.model()
+  await next.tick(1500)
+  assert.deepEqual(
+    [...fresh.records.values()].map((raw) => JSON.parse(raw).draft.title),
+    ['修改稿', '独立新稿'],
+  )
+  assert.ok(next.model().leave())
+  assert.equal(fresh.records.size, 1)
+})
+
+test('历史快照可以取消或确认删除，确认期间他人写入的更新版本不受影响', async (t) => {
+  for (const changed of [false, true]) {
+    const { model, records } = await stranded(t)
+    const saved = model().snapshot
+    globalThis.confirm = () => false
+    model().deleteSnapshot()
+    assert.equal(model().snapshot, saved)
+    assert.equal(records.size, 1)
+    globalThis.confirm = () => {
+      if (changed) {
+        const [[key, raw]] = records
+        records.set(key, JSON.stringify({ ...JSON.parse(raw), revision: saved.revision + 1 }))
+      }
+      return true
+    }
+    model().deleteSnapshot()
+    assert.equal(records.size, changed ? 1 : 0)
+    await model().edit('')
+    assert.equal(model().snapshot?.revision, changed ? saved.revision + 1 : undefined)
+  }
+})
+
+test('恢复后未到 1.5 秒即刷新，连续两次仍保留快照归属', async (t) => {
+  const fresh = await stranded(t)
+  fresh.model().restore(fresh.model().snapshot)
+  for (let i = 0; i < 2; i++) {
+    window.dispatchEvent(new Event('pagehide'))
+    const reloaded = setup(t, start, fresh.records, fresh.session)
+    await reloaded.model().edit('')
+    assert.equal(reloaded.model().canDiscardSnapshot, true)
+  }
+})
+
+test('先打开新稿再收到远端列表，只为未编辑的新稿补查孤儿快照，不打断用户输入', async (t) => {
+  for (const editing of [false, true]) {
+    const { model, store } = setup(t)
+    const data = { version: 1, baseUpdatedAt: null, tags: '', savedAt: Date.now(), revision: 1 }
+    for (const [id, slug] of [
+      ['deleted', '旧文'],
+      ['current', start.slug],
+      ['new', ''],
+    ]) {
+      assert.ok(
+        writeSnapshot(slug, { ...data, draft: { ...blankArticle, title: id }, instanceId: id }, store),
+      )
+    }
+    await model().edit('')
+    assert.equal(model().snapshot.draft.title, 'new')
+    if (editing) model().update({ title: '正在写' })
+    await setImmediate()
+    model()
+    if (editing) {
+      assert.equal(model().snapshot, null)
+      assert.equal(model().draft.title, '正在写')
+    } else {
+      assert.equal(model().snapshot.draft.title, 'new')
+      assert.deepEqual(
+        model().choices.map((s) => s.draft.title),
+        ['new', 'deleted'],
+      )
+    }
+  }
+})
+
+test('同一文章列表换令牌重拉时，静态归档标记与草稿限制不闪断', async (t) => {
+  const { model, props, writes } = setup(t, { ...start, status: 'published', has_source: true })
+  await model().edit(start.slug)
+  await setImmediate()
+  assert.equal(model().archived, true)
+  props.token = 'another'
+  model()
+  assert.equal(model().archived, true)
+  await model().save('draft')
+  assert.equal(writes().length, 0)
 })
 
 test('刷新恢复后先写新实例再清旧修订，连续刷新不积累重复快照', async (t) => {

@@ -13,6 +13,7 @@ Environment=PYTHONDONTWRITEBYTECODE=1
 Environment=KUMOMA_DB_PATH=/var/lib/kumoma/kumoma.db
 Environment=KUMOMA_UPLOAD_DIR=/var/www/kumoma/uploads
 Environment=KUMOMA_STATIC_MANIFEST=/var/www/kumoma/dist/static-posts.json
+# 通过固定入口启动，release.sh 在依赖变更时原子切换 .venv。
 ExecStart=/opt/kumoma/backend/.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --proxy-headers --forwarded-allow-ips=127.0.0.1 --no-access-log
 Restart=on-failure
 RestartSec=4

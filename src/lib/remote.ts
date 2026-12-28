@@ -6,6 +6,7 @@ export function useRemote<T>(path: string, token?: string, poll = 0) {
   const [data, setData] = useState<T>()
   const [error, setError] = useState('')
   const latest = useRef<AbortController | null>(null)
+  const previous = useRef({ path, token })
   const reload = useCallback(async () => {
     if (!path) return
     latest.current?.abort()
@@ -21,7 +22,9 @@ export function useRemote<T>(path: string, token?: string, poll = 0) {
     }
   }, [path, token])
   useEffect(() => {
-    setData(undefined)
+    // 同一资源换令牌时延续已知权限。登出或换路径仍须清空上一份数据。
+    if (path !== previous.current.path || (previous.current.token && !token)) setData(undefined)
+    previous.current = { path, token }
     setError('')
     if (!path) return
     void reload()

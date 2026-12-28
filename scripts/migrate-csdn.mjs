@@ -257,7 +257,7 @@ async function convert({ input, name, file, slug, existing }) {
   const date = articleDate(data.pubDate ?? data.date ?? fallbackDate, 'pubDate')
   const tags = Array.isArray(data.tags) ? data.tags : String(data.tags || '').split(/[,，\s]+/)
   const meta = {
-    title: String(data.title || text(heading) || name).trim(),
+    title: String(data.title ?? '').trim() || text(heading).trim() || name,
     pubDate: date,
     ...(updated && { updatedDate: updated }),
     category: String(

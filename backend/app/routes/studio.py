@@ -38,9 +38,18 @@ def get_post(slug: Slug, conn: DB):
 @router.post("/posts", status_code=201)
 def create_post(body: Post, conn: DB):
     now = timestamp()
+    data = {**post_values(body), "created_at": now, "updated_at": now}
     try:
         with conn:
-            insert_post(conn, {**post_values(body), "created_at": now, "updated_at": now})
+            conn.execute("BEGIN IMMEDIATE")
+            # 仅认领已经下架的静态占位行，保留原主键、评论及点赞。
+            retired = conn.execute(
+                "SELECT 1 FROM posts WHERE slug=? AND status='draft' AND content_md IS NULL", (body.slug,)
+            ).fetchone()
+            if retired:
+                update_post(conn, body.slug, data, placeholder_only=True)
+            else:
+                insert_post(conn, data)
             return as_post(online(conn, body.slug))
     except sqlite3.IntegrityError:
         raise HTTPException(409, "该 Slug 已被静态或在线文章使用") from None
@@ -58,6 +67,7 @@ def check_version(existing: sqlite3.Row, expected: str | None) -> None:
 
 @router.put("/posts/{slug}")
 def edit_post(slug: Slug, body: PostUpdate, request: Request, conn: DB):
+    data = post_values(body)
     try:
         with conn:
             conn.execute("BEGIN IMMEDIATE")
@@ -72,7 +82,7 @@ def edit_post(slug: Slug, body: PostUpdate, request: Request, conn: DB):
                 next_ts = (datetime.fromisoformat(previous) + timedelta(milliseconds=1)).isoformat(
                     timespec="milliseconds"
                 )
-            update_post(conn, slug, {**post_values(body), "updated_at": next_ts})
+            update_post(conn, slug, {**data, "updated_at": next_ts})
             return as_post(online(conn, body.slug))
     except sqlite3.IntegrityError:
         raise HTTPException(409, "该 Slug 已被其他文章使用") from None
@@ -87,7 +97,7 @@ def delete_post(slug: Slug, request: Request, conn: DB, expected_updated_at: str
         if source:
             # 移除导入的在线副本，保留原静态页面的评论和赞。
             conn.execute("""
-                UPDATE posts SET content_md=NULL, title=:title, summary='', category='', tags_json='[]',
+                UPDATE posts SET content_md=NULL, word_count=0, title=:title, summary='', category='', tags_json='[]',
                     style_preset='paper', cover=NULL, series=NULL, series_order=NULL, related_projects_json='[]',
                     status='published', migrated_from=NULL, original_url=NULL, created_at=:date, updated_at=:date
                 WHERE slug=:slug
@@ -168,7 +178,7 @@ def media(conn: DB):
 
 @router.delete("/media/{id}", status_code=204)
 def remove_media(id: int, request: Request, conn: DB, expected_url: str | None = None):
-    row = require(conn.execute("SELECT url FROM media_assets WHERE id=?", (id,)).fetchone())
+    row = require_identity(conn.execute("SELECT url FROM media_assets WHERE id=?", (id,)).fetchone(), expected_url)
     url = row["url"]
     if expected_url is not None and url != expected_url:
         raise HTTPException(409, "图片列表已过期，请刷新后重新确认。")
@@ -176,7 +186,7 @@ def remove_media(id: int, request: Request, conn: DB, expected_url: str | None =
     try:
         request.app.state.media_storage.delete(url)
     except HTTPException as error:
-        if error.status_code == 400:
+        if error.status_code in (400, 503):
             raise
         raise HTTPException(502, "图片删除失败，已保留清单，请稍后重试") from None
     except Exception:
@@ -184,7 +194,9 @@ def remove_media(id: int, request: Request, conn: DB, expected_url: str | None =
     try:
         with conn:
             deleted = conn.execute("DELETE FROM media_assets WHERE id=? AND url=?", (id, url))
-            if not deleted.rowcount and conn.execute("SELECT 1 FROM media_assets WHERE id=?", (id,)).fetchone():
+            if not deleted.rowcount and (
+                expected_url is not None or conn.execute("SELECT 1 FROM media_assets WHERE id=?", (id,)).fetchone()
+            ):
                 raise HTTPException(409, "图片列表已过期，请刷新后重新确认。")
     except sqlite3.Error:
         raise HTTPException(503, "存储已清理，清单更新失败，请重试删除") from None

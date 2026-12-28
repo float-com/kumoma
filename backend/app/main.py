@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 import mimetypes
 from time import monotonic
@@ -10,11 +11,13 @@ from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from .auth import verify_bearer
 from .config import Settings
 from .db import initialize
 from .media import FORMATS, CosMediaStorage, LocalMediaStorage
 from .routes import auth, public, studio
 from .security import RateLimiter
+from .static_posts import work_titles
 
 
 MAX_BODY = 10 * 1024**2
@@ -50,7 +53,17 @@ class RequestLimits:
                     headers["Cache-Control"] = "no-store"
             await send(message)
 
-        for length in Headers(scope=scope).getlist("content-length"):
+        headers = Headers(scope=scope)
+        # 路由依赖执行时 FastAPI 已经解析 JSON 或创建上传临时文件，必须先在这里鉴权。
+        if scope["path"].startswith("/api/studio/") and scope["method"] != "OPTIONS":
+            try:
+                verify_bearer(headers.get("authorization"), scope["app"].state.settings.secret)
+            except HTTPException as error:
+                response = JSONResponse({"detail": error.detail}, status_code=error.status_code, headers=error.headers)
+                await response(scope, receive, respond)
+                return
+            scope.setdefault("state", {})["studio_verified"] = True
+        for length in headers.getlist("content-length"):
             if not length.isdecimal() or len(length) > 12 or int(length) > MAX_BODY:
                 await JSONResponse({"detail": "请求超过 10 MB"}, status_code=413)(scope, receive, respond)
                 return
@@ -63,6 +76,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.static_posts = initialize(settings)
+        app.state.work_titles = work_titles(settings)
         app.state.started = monotonic()
         yield
 
@@ -76,6 +90,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         CosMediaStorage(settings) if settings.media_storage == "cos" else LocalMediaStorage(settings.uploads)
     )
     api.state.login_limiter = RateLimiter()
+    api.state.login_slots = asyncio.Semaphore(2)
     api.state.limiter = RateLimiter()
     api.state.view_limits = RateLimiter(capacity=16384)
 

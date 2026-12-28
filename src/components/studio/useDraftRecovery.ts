@@ -23,13 +23,14 @@ function previousInstance() {
   }
 }
 
-export function useDraftRecovery(entries?: EditorEntry[]) {
+export function useDraftRecovery(entries: EditorEntry[] | undefined, dirty: boolean) {
   const [previous] = useState(previousInstance)
   const [choices, setChoices] = useState<Recovery[]>([])
   const [snapshot, select] = useState<Recovery | null>(null)
   const instance = useRef('')
   const owned = useRef<Recovery | null>(null)
   const restored = useRef<Recovery | null>(null)
+  const awaitingList = useRef<{ draft: Article; tags: string } | null>(null)
 
   function clearOwn() {
     for (const saved of [owned.current, restored.current]) {
@@ -40,9 +41,10 @@ export function useDraftRecovery(entries?: EditorEntry[]) {
 
   useEffect(() => {
     const transfer = (event: PageTransitionEvent) => {
-      if (event.persisted || !owned.current) return
+      const id = owned.current?.instanceId ?? restored.current?.instanceId ?? previous
+      if (event.persisted || !id) return
       try {
-        sessionStorage.setItem(handoff, owned.current.instanceId!)
+        sessionStorage.setItem(handoff, id)
       } catch {
         /* 没有会话存储时，仍可从列表中手动恢复。 */
       }
@@ -53,12 +55,29 @@ export function useDraftRecovery(entries?: EditorEntry[]) {
       window.removeEventListener('pagehide', transfer)
       document.removeEventListener('kumoma:discard-draft', clearOwn)
     }
-  }, [])
+  }, [previous])
+
+  // 只有先于文章库打开的空白画布需要补查。用户已跳过的新稿不再弹出。
+  useEffect(() => {
+    const pending = awaitingList.current
+    if (!pending || (!entries && !dirty)) return
+    awaitingList.current = null
+    if (dirty || !entries) return
+    const known = new Set(entries.map((entry) => entry.slug))
+    const missing = listSnapshots().filter(
+      (item) =>
+        item.original && !known.has(item.original) && snapshotDiffers(item, pending.draft, pending.tags),
+    )
+    if (!missing.length) return
+    setChoices([...choices, ...missing])
+    if (!snapshot) select(missing.find((item) => item.instanceId === previous) ?? missing[0])
+  }, [entries, dirty, choices, snapshot, previous])
 
   function open(original: string, draft: Article, tags: string, imported: boolean) {
     // 在切换成功之后才调用，网络失败和取消不会到这里。
     clearOwn()
     instance.current = newDraftId()
+    awaitingList.current = !original && !imported && !entries ? { draft, tags } : null
     const available = imported
       ? []
       : listSnapshots(original || undefined).filter((item) => {
@@ -85,17 +104,22 @@ export function useDraftRecovery(entries?: EditorEntry[]) {
 
   const isOwn = (saved: Recovery) => !saved.instanceId || saved.instanceId === previous
   function accept(saved: Recovery) {
-    // 恢复其他标签的内容只复制，不接管或清理对方的写入槽。
-    if (isOwn(saved)) restored.current = saved
+    // 只接管明确恢复的这份修订，另一标签在同一槽位写入的新版受精确比对保护。
+    restored.current = saved
     select(null)
   }
 
-  function discard() {
+  function dismiss(remove: boolean) {
     if (!snapshot) return
-    if (isOwn(snapshot)) removeSnapshot(snapshot.original, undefined, snapshot)
+    if (remove) removeSnapshot(snapshot.original, undefined, snapshot)
     const remaining = choices.filter((item) => item !== snapshot)
     setChoices(remaining)
     select(remaining[0] ?? null)
+  }
+
+  function deleteSnapshot() {
+    if (!snapshot || !confirm('确认删除这份本地快照？删除后无法恢复，不会删除服务器上的文章。')) return
+    dismiss(true)
   }
 
   return {
@@ -105,7 +129,8 @@ export function useDraftRecovery(entries?: EditorEntry[]) {
     snapshot,
     choices,
     select,
-    discard,
+    discard: () => dismiss(!!snapshot && isOwn(snapshot)),
+    deleteSnapshot,
     accept,
     canDiscard: !!snapshot && isOwn(snapshot),
   }

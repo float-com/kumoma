@@ -57,16 +57,14 @@ def token(secret: str) -> dict:
     }
 
 
-def require_admin(
-    request: Request,
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
-):
+def verify_bearer(auth_header: str | None, secret: str) -> None:
     error = HTTPException(401, "请重新验证工坊密钥", headers={"WWW-Authenticate": "Bearer"})
-    if not credentials:
+    scheme, _, credentials = (auth_header or "").partition(" ")
+    if scheme.lower() != "bearer" or not credentials:
         raise error
     try:
         claims = jwt.decode(
-            credentials.credentials, request.app.state.settings.secret,
+            credentials, secret,
             algorithms=["HS256"], audience="studio", issuer="kumoma",
             options={"require": ["exp", "iat", "sub", "aud", "iss"]},
         )
@@ -74,3 +72,12 @@ def require_admin(
         raise error from None
     if claims["sub"] != "admin":
         raise error
+
+
+def require_admin(
+    request: Request,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+) -> None:
+    # 写作台已在读取正文前通过验证。其他入口（如 /auth/me）使用同一套校验。
+    if not getattr(request.state, "studio_verified", False):
+        verify_bearer(request.headers.get("authorization"), request.app.state.settings.secret)

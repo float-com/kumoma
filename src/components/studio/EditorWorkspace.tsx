@@ -1,5 +1,5 @@
 import { siteDateTime } from '../../lib/siteDate.ts'
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { ArrowUpRight, ChevronLeft, CloudAlert, Crosshair, Save, Send } from 'lucide-react'
 import { ApiError, errorText, upload, uploadSummary, type UploadResult, type Preset } from '../../lib/api'
 import { words, readUrl } from '../../lib/articles'
@@ -320,6 +320,11 @@ export default function EditorWorkspace({
             <button type="button" disabled={pending} onClick={discard}>
               {model.canDiscardSnapshot ? '丢弃快照' : '暂不恢复'}
             </button>
+            {!model.canDiscardSnapshot && (
+              <button type="button" disabled={pending} onClick={model.deleteSnapshot}>
+                删除快照
+              </button>
+            )}
           </div>
         )}
         {missing && (
@@ -371,24 +376,16 @@ export default function EditorWorkspace({
             }}
             onDropCapture={drop}
           >
-            <Suspense
-              fallback={
-                <div className="editor-loading" role="status">
-                  正在载入编辑器…
-                </div>
-              }
-            >
-              <MarkdownEditor
-                key={epoch}
-                initial={text}
-                exportDraft={() => downloadMarkdown(draft)}
-                onReady={setEditor}
-                readOnly={readOnly}
-                onChange={(content_md) => update({ content_md })}
-                onCursor={setCursor}
-                onHistory={setHistory}
-              />
-            </Suspense>
+            <MarkdownEditor
+              key={epoch}
+              initial={text}
+              exportDraft={() => downloadMarkdown(draft)}
+              onReady={setEditor}
+              readOnly={readOnly}
+              onChange={(content_md) => update({ content_md })}
+              onCursor={setCursor}
+              onHistory={setHistory}
+            />
           </div>
           <div
             className="preview-page"

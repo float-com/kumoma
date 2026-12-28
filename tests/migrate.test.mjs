@@ -46,6 +46,20 @@ async function fixture(t, source) {
   return { cwd, run, read }
 }
 
+test('纯空格的标题优先回退到正文一级标题，没有标题时使用文件名', async (t) => {
+  for (const [prefix, expected] of [
+    ['# 旅途\n\n', '旅途'],
+    ['', 'Sample Post'],
+  ]) {
+    const { run, read } = await fixture(t, '---\ntitle: "   "\n---\n' + prefix + '正文')
+    const result = run()
+    assert.equal(result.status, 0, result.stderr)
+    const contents = await read()
+    assert.equal(parse(contents.split('---')[1]).title, expected)
+    assert.equal(contents.split('---')[2].trim(), '正文')
+  }
+})
+
 test('清洗元数据，迁移封面、Markdown、HTML 和引用式图片，保留代码示例', async (t) => {
   const img = 'https://img-blog.csdnimg.cn/pic.png?size=640'
   const example = '![代码示例](' + img + ')'

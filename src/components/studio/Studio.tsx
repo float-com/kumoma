@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState, type SubmitEvent } from 'react'
+import { useEffect, useState, type SubmitEvent } from 'react'
 import {
   ArrowRight,
   ChartNoAxesCombined,
@@ -205,14 +205,13 @@ export default function Studio() {
             </button>
           </header>
           <div hidden={tab !== 0}>
-            <Suspense fallback={<p role="status">正在读取文章库…</p>}>
-              <ArticleEditor
-                active={tab === 0 && !expired}
-                token={token}
-                dirty={dirty}
-                setDirty={setDirty}
-              />
-            </Suspense>
+            <ArticleEditor
+              active={tab === 0 && !expired}
+              token={token}
+              dirty={dirty}
+              setDirty={setDirty}
+              onUnavailable={() => setDirty(false)}
+            />
           </div>
           {(tab === 1 || noteDirty) && (
             <div hidden={tab !== 1}>

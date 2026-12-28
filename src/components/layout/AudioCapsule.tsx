@@ -65,6 +65,7 @@ export default function AudioCapsule({
   const playId = useRef(0)
   const pending = useRef<number | null>(null)
   const userOff = useRef(false)
+  const mediaFailed = useRef(false)
   const fade = useRef(0)
   const playingRef = useRef(false)
   const [playing, setPlaying] = useState(false)
@@ -76,6 +77,13 @@ export default function AudioCapsule({
   function setPlayingState(next: boolean) {
     playingRef.current = next
     setPlaying(next)
+  }
+
+  function stopAutomaticPlayback() {
+    mediaFailed.current = true
+    firstGesture.current?.abort()
+    setWaiting(false)
+    setPlayingState(false)
   }
 
   async function getContext() {
@@ -144,7 +152,10 @@ export default function AudioCapsule({
     const automatic = source === 'probe' || source === 'gesture'
     if (
       automatic &&
-      (quiet.current || isResumePath(location.pathname) || firstGesture.current?.signal.aborted)
+      (quiet.current ||
+        isResumePath(location.pathname) ||
+        firstGesture.current?.signal.aborted ||
+        (pending.current !== null && !el.paused))
     )
       return
     if (source === 'manual') {
@@ -155,7 +166,7 @@ export default function AudioCapsule({
     pending.current = id
     cancelAnimationFrame(fade.current)
     try {
-      if (el.error) el.load()
+      if (source === 'manual' && (el.error || mediaFailed.current)) el.load()
       if (!gain.current) el.volume = 0.01
       // 在手势内发起播放和恢复请求；媒体真正开始播放且音频上下文可用，才接管输出。
       const playback = source === 'native' ? undefined : el.play()
@@ -170,6 +181,7 @@ export default function AudioCapsule({
         throw Error('音频上下文尚未恢复')
       }
       fadeIn(el, id)
+      mediaFailed.current = false
       firstGesture.current?.abort()
       setWaiting(false)
       setMuted(el.muted)
@@ -180,14 +192,14 @@ export default function AudioCapsule({
       }
     } catch (error) {
       if (id !== playId.current) return
-      setPlayingState(false)
-      if (automatic) setWaiting(!quiet.current && !firstGesture.current?.signal.aborted)
-      if (
-        source === 'probe' ||
-        (error instanceof DOMException &&
-          (error.name === 'AbortError' || (automatic && error.name === 'NotAllowedError')))
-      )
+      // 只有浏览器策略拒播可以等待下一次手势。坏链或解码失败由用户手动重试。
+      if (automatic && !el.error && error instanceof DOMException && error.name === 'NotAllowedError') {
+        setPlayingState(false)
+        setWaiting(!quiet.current && !firstGesture.current?.signal.aborted)
         return
+      }
+      stopAutomaticPlayback()
+      if (source === 'probe' || (error instanceof DOMException && error.name === 'AbortError')) return
       notify('音频暂时不可用', 'warning', '请检查音源后再试。')
     } finally {
       if (pending.current === id) pending.current = null
@@ -197,7 +209,7 @@ export default function AudioCapsule({
   function nativePlay(el: HTMLAudioElement) {
     // play 事件一般先于 play() Promise 到达，不能抢先展示播放成功。
     if (el.paused || pending.current !== null || playingRef.current) return
-    if (userOff.current || quiet.current) {
+    if (userOff.current || quiet.current || mediaFailed.current) {
       pauseTrack()
       return
     }
@@ -311,7 +323,9 @@ export default function AudioCapsule({
       }
       if (
         event instanceof KeyboardEvent &&
-        (event.repeat ||
+        ((event.target instanceof Element &&
+          event.target.closest('input, textarea, select, [contenteditable], .cm-editor')) ||
+          event.repeat ||
           event.isComposing ||
           event.ctrlKey ||
           event.metaKey ||
@@ -488,7 +502,9 @@ export default function AudioCapsule({
         preload="none"
         loop
         onPlay={(e) => nativePlay(e.currentTarget)}
-        onError={() => setPlayingState(false)}
+        onError={(event) => {
+          if (event.currentTarget.error) stopAutomaticPlayback()
+        }}
         onPause={(e) => {
           if (e.currentTarget.paused) setPlayingState(false)
         }}

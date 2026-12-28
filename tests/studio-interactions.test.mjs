@@ -102,12 +102,27 @@ test('拒绝站内导航时在 Astro 路由前终止，只确认一次，保留�
   assert.equal(routed, 0)
   assert.equal(confirmed, 2)
   accept = true
+  // 目标返回非 HTML 时，Astro 的 loader 会取消本次准备，浏览器回退导航也可能被取消。
+  assert.equal(click().defaultPrevented, false)
+  const failed = new AbortController()
+  const preparation = fire(doc, 'astro:before-preparation', {
+    to: new URL('/about/', here),
+    signal: failed.signal,
+  })
+  preparation.preventDefault()
+  assert.equal(fire(win, 'beforeunload').defaultPrevented, true)
+  fire(doc, 'astro:before-swap', {
+    newDocument: doc,
+    to: new URL('/other/', here),
+    signal: new AbortController().signal,
+  })
+  assert.equal(discarded, 0)
   for (const interrupted of [true, false]) {
     assert.equal(click().defaultPrevented, false)
     const abort = new AbortController()
     fire(doc, 'astro:before-preparation', { to: new URL('/about/', here), signal: abort.signal })
     if (interrupted) abort.abort()
-    fire(doc, 'astro:before-swap', { newDocument: doc, to: new URL('/about/', here) })
+    fire(doc, 'astro:before-swap', { newDocument: doc, to: new URL('/about/', here), signal: abort.signal })
     assert.equal(discarded, interrupted ? 0 : 1)
   }
   stop()

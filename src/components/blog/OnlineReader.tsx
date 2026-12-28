@@ -137,7 +137,7 @@ export default function OnlineReader({ posts }: { posts: Listing[] }) {
           </div>
         )}
         {post.summary && <p className="lead-summary">{post.summary}</p>}
-        {post.cover && <img className="article-cover" src={post.cover} alt="" />}
+        {post.cover && <img className="article-cover" src={post.cover} alt="" referrerPolicy="no-referrer" />}
         {post.series && <SeriesLinks series={post.series} slug={post.slug} posts={posts} />}
         <MarkdownView text={post.content_md} preset={post.style_preset} headings={setHeadings} />
         {related.length > 0 && (
@@ -146,7 +146,14 @@ export default function OnlineReader({ posts }: { posts: Listing[] }) {
             <div>
               {related.map((p) => (
                 <a className="project-link" key={p.slug} href={'/works/' + p.slug + '/'}>
-                  <img src={p.cover} alt="" loading="lazy" width={76} height={57} />
+                  <img
+                    src={p.cover}
+                    alt=""
+                    loading="lazy"
+                    width={76}
+                    height={57}
+                    referrerPolicy="no-referrer"
+                  />
                   <div>
                     <small className="mono">{kinds[p.kind]}</small>
                     <strong>{p.kind === 'game' ? p.subtitle : p.name}</strong>

@@ -1,5 +1,5 @@
 import { siteDate, siteDateTime } from '../../lib/siteDate.ts'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Copy, ImagePlus, Pin, PinOff, RefreshCw, Trash2 } from 'lucide-react'
 import {
   api,
@@ -26,6 +26,7 @@ export default function Moderation({ token }: { token: string }) {
   const comments = useRemote<Reply[]>('/api/studio/comments', token)
   const photos = useRemote<Media[]>('/api/studio/media', token)
   const [busy, setBusy] = useState(false)
+  const locked = useRef(false)
   const [error, setError] = useState('')
   function reload() {
     void papers.reload()
@@ -33,7 +34,8 @@ export default function Moderation({ token }: { token: string }) {
     void photos.reload()
   }
   async function perform(task: () => Promise<unknown>, done: string, refresh: () => Promise<void>) {
-    if (busy) return
+    if (locked.current) return
+    locked.current = true
     setBusy(true)
     setError('')
     try {
@@ -45,10 +47,12 @@ export default function Moderation({ token }: { token: string }) {
       notify(errorText(e), 'warning')
       if (e instanceof ApiError && e.status === 409) await refresh()
     } finally {
+      locked.current = false
       setBusy(false)
     }
   }
   function remove(kind: 'guestbook' | 'comments' | 'media', row: GuestPaper | Reply | Media) {
+    if (locked.current) return
     const warning =
       kind === 'media'
         ? '删除这张图片后，引用它的文章和动态将无法加载图片。确认删除？'

@@ -28,7 +28,7 @@ def optimize(image: Image.Image, data: bytes, ext: str) -> tuple[bytes, str]:
     # 动画逐字节保留，不将首帧误当成静态图重编码。
     if getattr(image, "is_animated", False):
         return data, ext
-    if (ext in (".webp", ".gif") and max(image.size) <= 2048 and not image.getexif()
+    if (ext in (".webp", ".gif") and max(image.size) <= 2048 and not image.info.get("exif")
             and not image.info.get("xmp") and not image.info.get("comment")):
         return data, ext
 

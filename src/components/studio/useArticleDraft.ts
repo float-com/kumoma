@@ -85,12 +85,11 @@ export function useArticleDraft({
   const [message, setMessage] = useState('')
   const [failed, setFailed] = useState<'auth' | 'server' | 'local' | 'invalid' | null>(null)
   const [missing, setMissing] = useState(false)
-  const [resuming, setResuming] = useState(false)
   const paused = useRef(false)
   const [localError, setLocalError] = useState(false)
   const [conflict, setConflict] = useState<Conflict | null>(null)
   const [comparing, setComparing] = useState(false)
-  const recovery = useDraftRecovery(data)
+  const recovery = useDraftRecovery(data, dirty)
   const { snapshot, discard } = recovery
   const [stamp, setStamp] = useState<Stamp>({ label: '尚未保存' })
   const locked = useRef<Job | null>(null)
@@ -151,7 +150,6 @@ export function useArticleDraft({
     setDraft(fields)
     setMissing(false)
     setLocalError(false)
-    setResuming(false)
     setTags(text)
     setRecord(post)
     setVersion(post?.updated_at ?? null)
@@ -250,7 +248,6 @@ export function useArticleDraft({
     )
       return
     if (!begin(auto ? 'autosave' : 'save')) return
-    setResuming(false)
     const sent = revision.current
     const editing = !!original && !copy
     const expected = mode === 'overwrite' ? conflict?.server.updated_at : version
@@ -346,12 +343,12 @@ export function useArticleDraft({
     if (!paused.current) return
     paused.current = false
     setFailed(null)
-    setResuming(dirty && record?.status === 'draft' && !conflict && !missing)
-  }, [active, token, failed, dirty, record, conflict, missing])
+  }, [active, token, failed])
 
   useEffect(() => {
     if (!dirty || busy || failed === 'local' || snapshot) return
-    if (!localOnly && (failed || !active || !plan || (settingsOpen && !resuming))) return
+    // 重新登录也遵守发布设置锁。关闭弹窗后才重新计时，期间保留本机快照。
+    if (!localOnly && (failed || !active || !plan || settingsOpen)) return
     const timer = window.setTimeout(
       () => {
         if (locked.current) return
@@ -377,7 +374,6 @@ export function useArticleDraft({
     token,
     active,
     settingsOpen,
-    resuming,
   ])
 
   async function remove(p: EditorEntry) {
@@ -477,6 +473,7 @@ export function useArticleDraft({
     pull,
     snapshot,
     canDiscardSnapshot: recovery.canDiscard,
+    deleteSnapshot: recovery.deleteSnapshot,
     choices: recovery.choices,
     selectSnapshot: recovery.select,
     restore,

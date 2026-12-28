@@ -84,7 +84,7 @@ GitHub 主页与仓库地址已填好。其余个人资料、项目、履历、�
 
 - 静态媒体统一放在 `public/`，配置使用从 `/` 开始的路径。例如 `public/images/avatar/me.webp` 写成 `/images/avatar/me.webp`。
 - 站点看板少女「云隙 · Kumo」的立绘和头像分别为 `public/images/avatar/kumo.webp`、`public/images/avatar/kumo-icon.webp`。清空 `site.character` 会切换到 `public/images/placeholders/kumo.svg` 矢量纸偶。更换图片时同步修改素材的格式与尺寸。`site.stage` 指向云光与银杏背景，印章为 `public/images/placeholders/seal.svg`。
-- `site.now.audio` 指向一段 32 秒的本地 M4A 循环音频。普通页面先尝试播放，浏览器拒绝时会等下一次有效点击、轻触或按键。起播后约 800 毫秒淡入。触屏滑动、跳过开场、前往简历、使用搜索和开合导航或播放器都不会唤醒音乐。点击「关闭音乐」后，当前标签页的 `sessionStorage` 会记住选择，刷新和站内切页均保持关闭，直到手动开启。铃铛独立控制按键音效，默认关闭。
+- `site.now.audio` 指向一段 32 秒的本地 M4A 循环音频。普通页面先尝试播放，仅当浏览器策略拒播时等待下一次有效点击、轻触或按键。音源缺失、断网或解码失败后，需手动点击「开启音乐」重试。起播后约 800 毫秒淡入。输入框和编辑器里的按键、触屏滑动、跳过开场、前往简历、使用搜索和开合导航或播放器都不会唤醒音乐。点击「关闭音乐」后，当前标签页的 `sessionStorage` 会记住选择，刷新和站内切页均保持关闭，直到手动开启。铃铛独立控制按键音效，默认关闭。
 - 全站右下角的黑胶按钮能收起或展开播放器。宽度不超过 640px 时默认收起，主开关直接控制音乐，补给站同步显示播放状态。进入搜索、图片或试玩弹窗后也能快捷关闭。Kumo 说话时点击头像或台词按钮显示全句，再点切换。关闭顶栏 ✨ 后直接显示完整台词，页脚看板娘停在静止帧。
 - 目前首页取第一个 `game` 和 `fullstack` 项目，替换时保留两类各至少一个。给每个作品设置唯一的 `slug`。只有配置 `url` 的项目才会显示外部体验入口。演示账号属于公开页面内容，只填写可公开的体验凭据，勿填真实账号密码或密钥。
 - `site.healthCheckUrl` 默认为 `/api/health`。首页 SYS.01 与顶栏共享 FastAPI 探针，每次切页、重新联网或页面重新可见时探测，停留期间每分钟更新。在线状态只在得到正常响应后显示。延迟为浏览器往返耗时，内存为进程工作集，2C4G 是目标主机配置。Rust 作品保留为架构练习。
@@ -161,9 +161,9 @@ GitHub 主页与仓库地址已填好。其余个人资料、项目、履历、�
 
 - `Ctrl+B / I / K` 分别插入粗体、斜体与链接。按 `Tab` 或 `Shift+Tab` 调整缩进。工具栏和图片插入都能撤销和重做，撤销插图不会删除已上传的图床文件。
 - `Ctrl+S` 会立即保存草稿，若文章已发布则会直接更新线上版本。已保存的草稿在标题和 Slug 有效时，停笔 3 秒自动保存到服务器。
-- 新稿和已发布文章的未提交修改在停笔 1.5 秒后写入本机浏览器。每个编辑实例都有独立快照，保存成功或确认放弃并离开后只清理本稿。恢复其他标签页的内容会创建副本。**快照 7 天后过期，共享设备上可能有其他标签或会话的快照**。空间不足时请及时导出 Markdown。
+- 新稿和已发布文章的未提交修改在停笔 1.5 秒后写入本机浏览器。每个编辑实例有独立快照。恢复后保存成功或写入新修订时，清理本次恢复的旧版本，保留其他标签页此后写入的新版。对于其他会话留下的快照，可选「暂不恢复」，也可选「删除快照」并确认。**快照 7 天后过期，共享设备上可能有其他标签或会话的快照**。空间不足时请及时导出 Markdown。
 - 多处编辑发生冲突时，自动保存暂停。可查看两版原文、修改发布设置、切换草稿或发布，再按对照框中的目标状态确认覆盖。若对方再次修改，需重新核对。按 `Esc` 可暂时关闭弹窗。
-- 登录过期时重新验证即可继续填写发布设置，只有已入库且有修改的草稿会恢复自动保存。遇到断网或服务端错误，请确认本机快照提示，联网后手动保存核对版本。若远端已经改名或删除，可导出正文或另存为独立新草稿。
+- 登录过期时重新验证即可继续填写发布设置，关闭弹窗后才会为已入库且有修改的草稿恢复自动保存。遇到断网或服务端错误，请确认本机快照提示，联网后手动保存核对版本。若远端已经改名或删除，可导出正文或另存为独立新草稿。
 
 构建时会在 `.astro/studio-chunks.json` 记录客户端模块依赖。紧接着执行 `npm run verify`，可核对编辑器原始与 gzip 体积、懒加载边界，以及公开页面的静态和动态依赖。CodeMirror 分块逐个压缩后的合计上限为 160,000 B，公开页和未登录写作台的预算为 0 B。超过任一上限会使校验失败。
 
@@ -312,7 +312,7 @@ curl -fsS https://example.com/rss.xml
 
 [deploy/deploy.ps1](deploy/deploy.ps1) 适用于已按上文初始化的 Linux 主机。前端在 Windows 本地构建，2 核 4 GB 服务器无需安装 Node.js。第一次使用前请把占位域名和示例资料替换好，确认本地已执行 `npm ci` 并安装 Windows OpenSSH 客户端、`tar.exe`。
 
-- 服务器需要 Bash、GNU tar、coreutils、flock、curl、Nginx 和 systemd。`WebRoot`、`BackendRoot/app`、`BackendRoot/requirements.txt`、`BackendRoot/.venv` 和服务应已就绪。站点目录和虚拟环境使用真实目录，末级分别为 `dist`、`backend` 和 `.venv`。Nginx 与 systemd 模板中的目录、服务名和端口要与脚本一致。
+- 服务器需要 Bash、GNU tar、coreutils、flock、curl、Python 3（含 venv）、Nginx 和 systemd。Linux、libc 和目标文件系统需支持 `renameat2(RENAME_EXCHANGE)`，不支持时脚本会停止并尝试还原。`WebRoot`、`BackendRoot` 和 `BackendRoot/app` 使用真实目录，站点和后端的末级分别为 `dist` 和 `backend`。首次部署应已准备好 `BackendRoot/requirements.txt`、普通目录 `BackendRoot/.venv` 及服务。Nginx 与 systemd 模板中的目录、服务名和端口要与脚本一致。
 - SSH 发布账号须可在 `dist` 的父目录和 `backend` 下创建和替换文件，并能更新虚拟环境。请为这个账号单独配置必要的非交互式 `sudo -n` 权限，覆盖 `nginx -t`、`systemctl is-active --quiet nginx`、`systemctl restart kumoma-api` 和 `systemctl is-active --quiet kumoma-api`。应用的 `.env`、数据库和上传目录继续由服务账号管理。
 - 先手动用 SSH 核对服务器主机指纹并配置密钥或 ssh-agent。脚本要求已信任的主机和免交互认证。主机与用户名可用参数或本机环境变量传入，勿将真实密钥或密码写进仓库。
 
@@ -332,6 +332,8 @@ $env:KUMOMA_DEPLOY_USER = 'your-deploy-user'
 
 也可以直接传 `-ServerHost`、`-ServerUser`，或覆盖默认参数 `-WebRoot /var/www/kumoma/dist`、`-BackendRoot /opt/kumoma/backend`、`-ApiService kumoma-api`、`-ApiPort 8000`。Windows PowerShell 限制脚本执行时，可在检查脚本后使用 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy\deploy.ps1 -PackageOnly` 做本地演练。
 
-脚本执行 `npm run build` 与 `npm run verify`，只传输 `dist/`、`backend/app/` 的 Python 文件、`backend/requirements.txt` 与临时发布助手 [deploy/release.sh](deploy/release.sh)。服务器核对 SHA256 并加锁，先检查 Nginx，依赖变更时才备份虚拟环境并安装。切换版本后重启 API，检查 `/api/health` 的状态、服务活动状态并复查 Nginx。未改动 Nginx 配置时无需重载。
+脚本执行 `npm run build` 与 `npm run verify`，只传输 `dist/`、`backend/app/` 的 Python 文件、`backend/requirements.txt` 与临时发布助手 [deploy/release.sh](deploy/release.sh)。服务器核对 SHA256 并加锁，先检查 Nginx。依赖变更时，在 `backend/.venv-release.*` 单独创建环境，安装和 `pip check` 通过后才原子切换 `.venv` 入口。后续发布只接受脚本创建并标记的环境链接。依赖不变时仅执行 `pip check`。
+
+应用、依赖清单与站点目录各自原子交换。切换后重启 API，检查 `/api/health` 的状态、服务活动状态并复查 Nginx。成功后回收替换掉的环境。`dist/_astro/` 额外保留上一版的哈希资源一个发布周期，`app/.kumoma-astro-files.json` 记录本版文件，避免旧资源逐次累积。编辑器重试会重新读取禁止缓存的 `/studio/editor-assets.json`，仍无法加载时请先导出正文再刷新。可在 Linux 运行 `python3 -B tests/release-linux.py`，用临时目录和模拟服务离线演练换版及回滚。
 
 安装或检查失败会返回非零退出码，并尝试恢复已切换的应用、依赖清单、虚拟环境和静态文件。如果恢复未完成，按终端提示检查保留的临时目录及 `journalctl -u kumoma-api`。发布前为新旧文件和虚拟环境预留空间。文件回滚不撤销数据库写入，仍需单独备份 SQLite 和图床。

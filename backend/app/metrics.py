@@ -65,22 +65,24 @@ def record_view(request: Request, conn: sqlite3.Connection, view: PageView) -> b
     if limiter.try_take(("views", visitor), 120, 60):
         return False
     if view.kind == "blog":
-        slug = unquote(view.path.removeprefix("/blog/read/?slug=").removeprefix("/blog/").removesuffix("/"))
-        post = conn.execute("SELECT title FROM posts WHERE slug=? AND status='published'", (slug,)).fetchone()
+        if view.path.startswith("/blog/read/?slug="):
+            slug = unquote(view.path.removeprefix("/blog/read/?slug="))
+            post = conn.execute(
+                "SELECT title FROM posts WHERE slug=? AND status='published' AND content_md IS NOT NULL", (slug,)
+            ).fetchone()
+        else:
+            slug = unquote(view.path.removeprefix("/blog/").removesuffix("/"))
+            post = request.app.state.static_posts.get(slug)
         if not post:
             return False
         title = post["title"]
     elif view.kind == "page":
         title = PAGE_TITLES[view.path]
     else:
-        # 部署时只接收已有静态作品。独立 API 无静态目录时也沿用首次登记的非空标题。
-        manifest = request.app.state.settings.manifest
-        if manifest:
-            works = manifest.parent / "works"
-            slug = unquote(view.path.removeprefix("/works/").removesuffix("/"))
-            if works.is_dir() and not (works / slug / "index.html").is_file():
-                return False
-        title = view.title
+        slug = unquote(view.path.removeprefix("/works/").removesuffix("/"))
+        title = request.app.state.work_titles.get(slug)
+        if not title:
+            return False
     key = (visitor, view.path)
     if limiter.try_take(key, 1, 600):
         return False
@@ -88,10 +90,7 @@ def record_view(request: Request, conn: sqlite3.Connection, view: PageView) -> b
         with conn:
             conn.execute("""
                 INSERT INTO page_views(path,day,kind,title,views)
-                VALUES(:path, :day, :kind, COALESCE(
-                    (SELECT title FROM page_views WHERE :kind='work' AND kind='work'
-                     AND path=:path AND title<>'' ORDER BY day DESC LIMIT 1), :title
-                ), 1)
+                VALUES(:path, :day, :kind, :title, 1)
                 ON CONFLICT(path,day) DO UPDATE SET views=page_views.views+1, title=excluded.title
             """, {"path": view.path, "day": today().isoformat(), "kind": view.kind, "title": title})
     except sqlite3.Error:

@@ -130,6 +130,13 @@ function player(t, path = '/', responses = []) {
     route,
     press: () => view.find((n) => n.props.className === 'music-switch cut').onClick(),
     point: (...args) => page.dispatchEvent(new Pointer(...args)),
+    type: (selector) => {
+      const target = new Element()
+      target.closest = (query) => (query.split(/,\s*/).includes(selector) ? target : null)
+      const event = new KeyboardEvent('keydown')
+      Object.defineProperty(event, 'target', { value: target })
+      page.dispatchEvent(event)
+    },
     get audio() {
       return audio
     },
@@ -158,8 +165,8 @@ test('探测和首次交互两次被拒时不接管输出，下一次触摸轻�
   assert.equal(history.filter((v) => v === 'play').length, 3)
 })
 
-test('探测失败不发警告，媒体错误下一次启动前先调用 load', async (t) => {
-  const { media, history, point, view, warnings } = player(t, '/about/', [
+test('探测失败不发警告，后续仅手动重开才重载媒体', async (t) => {
+  const { media, history, point, view, warnings, press } = player(t, '/about/', [
     () => Promise.reject(new DOMException('502', 'NotSupportedError')),
   ])
   await view.flush()
@@ -167,7 +174,63 @@ test('探测失败不发警告，媒体错误下一次启动前先调用 load', 
   media.error = { code: 4 }
   point('pointerdown')
   await view.flush()
+  assert.deepEqual(history, ['play'])
+  press()
+  await view.flush()
   assert.deepEqual(history.slice(0, 4), ['play', 'load', 'play', ['graph', false, 'running']])
+})
+
+test('策略拒播后输入控件不唤醒，媒体失败只警告一次，普通交互不反复重载', async (t) => {
+  const denied = () => Promise.reject(new DOMException('blocked', 'NotAllowedError'))
+  const { media, history, point, type, view, warnings, press, route } = player(t, '/', [
+    denied,
+    () => {
+      media.error = { code: 4 }
+      throw new DOMException('404', 'NotSupportedError')
+    },
+  ])
+  await view.flush()
+  for (const selector of ['input', 'textarea', 'select', '[contenteditable]', '.cm-editor']) type(selector)
+  await view.flush()
+  assert.deepEqual(history, ['play'])
+  point('pointerdown')
+  assert.doesNotMatch(text(await view.flush()), /点击任意处播放/)
+  route('/resume/')
+  route('/studio/')
+  for (let i = 0; i < 5; i++) {
+    point('pointerdown')
+    type('input')
+    await view.flush()
+  }
+  assert.deepEqual(history, ['play', 'play'])
+  assert.deepEqual(warnings, ['音频暂时不可用'])
+  press()
+  assert.equal((await view.flush()).props['data-playing'], true)
+  assert.deepEqual(history.slice(2, 4), ['load', 'play'])
+})
+
+test('资源不可用但浏览器尚未填充 error 时，仍只在手动开启时重载', async (t) => {
+  const { history, point, view, press } = player(t, '/', [
+    () => Promise.reject(new DOMException('不可解码', 'NotSupportedError')),
+  ])
+  await view.flush()
+  point('pointerdown')
+  await view.flush()
+  assert.deepEqual(history, ['play'])
+  press()
+  assert.equal((await view.flush()).props['data-playing'], true)
+  assert.deepEqual(history.slice(1, 3), ['load', 'play'])
+})
+
+test('媒体自身报告不可用时，即使同时收到策略拒绝也不会保留自动起播', async (t) => {
+  const { media, point, history, view } = player(t, '/', [
+    () => Promise.reject(new DOMException('blocked', 'NotAllowedError')),
+  ])
+  media.error = { code: 3 }
+  await view.flush()
+  point('pointerdown')
+  assert.doesNotMatch(text(await view.flush()), /点击任意处播放/)
+  assert.deepEqual(history, ['play'])
 })
 
 test('有媒体错误先重载，明确关停后拒绝外部恢复，手动重开不重复接图', async (t) => {

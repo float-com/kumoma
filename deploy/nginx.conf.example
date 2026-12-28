@@ -43,6 +43,16 @@ server {
         proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_read_timeout 60s;
+
+        # 子 location 保留转发头，需显式指定上游。仅对完整备份延长等待时间。
+        location = /api/studio/backup.zip {
+            proxy_pass http://127.0.0.1:8000;
+            proxy_read_timeout 180s;
+        }
+    }
+    location = /studio/editor-assets.json {
+        try_files $uri =404;
+        add_header Cache-Control "no-store" always;
     }
     location ^~ /uploads/ {
         alias /var/www/kumoma/uploads/;

@@ -12,6 +12,7 @@ export function guardStudio() {
   let index = history.state?.index
   let returning = false
   let confirmed: string | null = null
+  let preparation: DocumentEventMap['astro:before-preparation'] | null = null
   const samePage = (url: URL) => url.pathname === here.pathname && url.search === here.search
   const allow = (url: URL) => {
     if (confirm('有更改尚未保存，确定离开写作台并放弃本次更改？')) {
@@ -21,7 +22,14 @@ export function guardStudio() {
     document.dispatchEvent(new Event('kumoma:route-cancel'))
     return false
   }
-  window.addEventListener('beforeunload', (e) => e.preventDefault(), { signal })
+  window.addEventListener(
+    'beforeunload',
+    (e) => {
+      preparation = null
+      e.preventDefault()
+    },
+    { signal },
+  )
   window.addEventListener(
     'click',
     (e) => {
@@ -80,12 +88,20 @@ export function guardStudio() {
   document.addEventListener(
     'astro:before-preparation',
     (e) => {
-      if (confirmed !== e.to.href) return
+      preparation = confirmed === e.to.href && !e.defaultPrevented ? e : null
       confirmed = null
-      const abandon = () => {
-        if (!signal.aborted && !e.signal.aborted) discardDraft()
-      }
-      document.addEventListener('astro:before-swap', abandon, { once: true, signal: e.signal })
+    },
+    { signal },
+  )
+  // 取消准备时 Astro 不一定发送 after-preparation，也可能回退为整页跳转。
+  // 只用一个随编辑器卸载的监听器，且只能在同一次导航确实换页时丢弃。
+  document.addEventListener(
+    'astro:before-swap',
+    (event) => {
+      const pending = preparation
+      if (!pending || pending.signal !== event.signal) return
+      preparation = null
+      if (!pending.signal.aborted && !pending.defaultPrevented) discardDraft()
     },
     { signal },
   )

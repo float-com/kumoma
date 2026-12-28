@@ -1,4 +1,5 @@
 import json
+import re
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing
@@ -9,7 +10,15 @@ from typing import Annotated
 from fastapi import Depends, HTTPException, Request
 
 from .config import Settings
-from .models import Post
+from .models import HAN, Post
+
+# 与前端 words() 一致，一个汉字或一个连续的 ASCII 标识符算一个阅读单位。
+_WORDS = re.compile(f"[a-zA-Z0-9_]+|[{HAN}]")
+
+
+def reading_words(markdown: str) -> int:
+    return sum(1 for _ in _WORDS.finditer(markdown))
+
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS posts (
@@ -19,7 +28,8 @@ CREATE TABLE IF NOT EXISTS posts (
     cover TEXT, series TEXT, series_order INTEGER, related_projects_json TEXT NOT NULL,
     status TEXT NOT NULL CHECK(status IN ('draft','published')),
     migrated_from TEXT, original_url TEXT, likes INTEGER NOT NULL DEFAULT 0,
-    created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+    word_count INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS notes (
     id INTEGER PRIMARY KEY AUTOINCREMENT, tag TEXT NOT NULL, mood TEXT NOT NULL, content TEXT NOT NULL,
@@ -50,6 +60,8 @@ CREATE TABLE IF NOT EXISTS site_settings (
 );
 CREATE INDEX IF NOT EXISTS views_by_day ON page_views(day);
 CREATE INDEX IF NOT EXISTS published ON posts(status, created_at DESC);
+CREATE INDEX IF NOT EXISTS published_online ON posts(created_at DESC, id DESC)
+    WHERE status='published' AND content_md IS NOT NULL;
 CREATE INDEX IF NOT EXISTS conversation ON post_comments(post_slug, id DESC);
 CREATE INDEX IF NOT EXISTS pinned ON guestbook(is_pinned DESC, id DESC);
 """
@@ -86,6 +98,7 @@ def as_post(row: sqlite3.Row) -> dict:
     data["tags"] = json.loads(data.pop("tags_json"))
     data["related_projects"] = json.loads(data.pop("related_projects_json"))
     if "content_md" in data:
+        data.pop("word_count", None)
         data["is_static"] = data["content_md"] is None
     return data
 
@@ -100,6 +113,7 @@ def public_entry(row: sqlite3.Row) -> dict:
 
 def post_values(item: Post) -> dict:
     data = item.model_dump(exclude={"expected_updated_at"})
+    data["word_count"] = reading_words(item.content_md)
     for key in ("tags", "related_projects"):
         data[key + "_json"] = json.dumps(data.pop(key), ensure_ascii=False)
     return data
@@ -109,17 +123,17 @@ def insert_post(conn: sqlite3.Connection, data: dict) -> None:
     conn.execute("""
         INSERT INTO posts(slug,title,summary,content_md,category,tags_json,style_preset,
             cover,series,series_order,related_projects_json,status,migrated_from,
-            original_url,created_at,updated_at)
+            original_url,created_at,updated_at,word_count)
         VALUES(:slug,:title,:summary,:content_md,:category,:tags_json,:style_preset,
             :cover,:series,:series_order,:related_projects_json,:status,:migrated_from,
-            :original_url,:created_at,:updated_at)
+            :original_url,:created_at,:updated_at,:word_count)
         """, data)
 
 
 def update_post(conn: sqlite3.Connection, old: str, data: dict, *, placeholder_only: bool = False) -> int:
     condition = " AND content_md IS NULL" if placeholder_only else ""
     return conn.execute("""
-        UPDATE posts SET slug=:slug, title=:title, summary=:summary, content_md=:content_md,
+        UPDATE posts SET slug=:slug, title=:title, summary=:summary, content_md=:content_md, word_count=:word_count,
             category=:category, tags_json=:tags_json, style_preset=:style_preset, cover=:cover,
             series=:series, series_order=:series_order, related_projects_json=:related_projects_json,
             status=:status, migrated_from=:migrated_from, original_url=:original_url, updated_at=:updated_at
@@ -140,6 +154,14 @@ def initialize(settings: Settings) -> dict[str, dict]:
     with closing(connect(settings.db)) as conn:
         conn.execute("PRAGMA journal_mode=WAL")
         conn.executescript(SCHEMA)
+        # 同一事务内检测、加列和回填。失败时连同新增列一起回滚，重启可安全重试。
+        with conn:
+            conn.execute("BEGIN IMMEDIATE")
+            if "word_count" not in {r["name"] for r in conn.execute("PRAGMA table_info(posts)")}:
+                conn.execute("ALTER TABLE posts ADD COLUMN word_count INTEGER NOT NULL DEFAULT 0")
+                rows = conn.execute("SELECT id,content_md FROM posts WHERE content_md IS NOT NULL")
+                conn.executemany("UPDATE posts SET word_count=? WHERE id=?",
+                                 ((reading_words(row["content_md"]), row["id"]) for row in rows))
         # NULL 仅表示由 Astro 提供正文的静态文章，点赞和评论仍使用同一主键。
         entries = registry(settings)
         if entries is None:

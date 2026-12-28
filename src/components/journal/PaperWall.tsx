@@ -88,6 +88,7 @@ function PaperCard({ paper, remove }: { paper: WallPaper; remove?: () => void })
 export default function PaperWall({ embedded = false }: { embedded?: boolean }) {
   const [style, setStyle] = useState<GuestPaper['paper_style']>('amber')
   const [sending, setSending] = useState(false)
+  const submitting = useRef(false)
   const [mode, setMode] = useState<'public' | 'preview' | 'offline'>('public')
   const {
     data,
@@ -151,6 +152,7 @@ export default function PaperWall({ embedded = false }: { embedded?: boolean }) 
   }
   async function post(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (submitting.current || loading) return
     const form = event.currentTarget
     const data = new FormData(form)
     const name = String(data.get('name') || '').trim()
@@ -160,13 +162,13 @@ export default function PaperWall({ embedded = false }: { embedded?: boolean }) 
       return
     }
     const date = siteDate(Date.now())
-    if (sending || loading) return
     let newId = Date.now().toString(36)
     if (local) {
       const paper = { id: newId, name, mood, message, date, style }
       if (!save((existing) => [paper, ...existing])) return
       notify('纸笺已保存在本机', 'note', '只有当前浏览器可见。')
     } else {
+      submitting.current = true
       setSending(true)
       setError('')
       try {
@@ -196,6 +198,7 @@ export default function PaperWall({ embedded = false }: { embedded?: boolean }) 
         setError(errorText(error))
         return
       } finally {
+        submitting.current = false
         setSending(false)
       }
     }

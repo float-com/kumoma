@@ -19,7 +19,7 @@ function setup(t) {
       }
     },
     fetch: async (path, options) => {
-      requests.push({ path, body: options.body ? JSON.parse(options.body) : null })
+      requests.push({ path, body: options.body ? JSON.parse(options.body) : null, signal: options.signal })
       const response = queue.shift()
       return typeof response === 'function' ? response() : response
     },
@@ -30,6 +30,60 @@ const formEvent = (fields) => ({ preventDefault() {}, currentTarget: { ...fields
 const ok = (body) => Response.json(body)
 const fail = () => Response.json({}, { status: 503 })
 const submit = (view, fields) => view.find((n) => n.type === 'form').onSubmit(formEvent(fields))
+
+for (const [label, Component, fields] of [
+  ['纸笺', PaperWall, { name: '风', message: '你好' }],
+  ['评论', Conversation, { nickname: '茶', content: '你好' }],
+]) {
+  test(label + '同一帧连交两次只发一次，失败后可重试', async (t) => {
+    const { queue, requests } = setup(t)
+    const pending = Promise.withResolvers()
+    queue.push(ok([]), () => pending.promise, ok({ id: 1 }), ok([]))
+    const view = mount(() => Component({ slug: 'a', initialLikes: 0 }))
+    await view.flush()
+    const post = view.find((n) => n.type === 'form').onSubmit
+    const first = post(formEvent(fields))
+    const second = post(formEvent(fields))
+    pending.resolve(Response.json({ detail: '稍后重试' }, { status: 429 }))
+    await Promise.all([first, second])
+    assert.equal(requests.filter((r) => r.body).length, 1)
+    await submit(view, fields)
+    assert.equal(requests.filter((r) => r.body).length, 2)
+  })
+}
+
+test('连点赞仅发一次，切文同时中止旧评论请求，不重置新表单或发送过期通知', async (t) => {
+  const { queue, requests } = setup(t)
+  const comment = Promise.withResolvers()
+  const like = Promise.withResolvers()
+  const props = { slug: 'first', initialLikes: 1 }
+  queue.push(
+    ok([]),
+    () => comment.promise,
+    () => like.promise,
+    ok([]),
+  )
+  const receipts = []
+  document.addEventListener('kumoma:toast', (e) => receipts.push(e.detail))
+  const view = mount(() => Conversation(props))
+  await view.flush()
+  let resets = 0
+  const sent = submit(view, { nickname: '云', content: '一行', reset: () => resets++ })
+  const click = view.find((n) => n.props.className === 'like-btn cut').onClick
+  const start = click()
+  const repeated = click()
+  props.slug = 'new'
+  view.draw()
+  comment.resolve(ok({ id: 1 }))
+  like.resolve(ok({ likes: 23 }))
+  await Promise.all([sent, start, repeated])
+  assert.equal(requests.filter((r) => r.path.endsWith('/like')).length, 1)
+  assert.equal(requests[1].signal.aborted, true)
+  assert.equal(receipts.length, 0)
+  assert.equal(resets, 0)
+  await view.flush()
+  assert.equal(view.button('发表评论').disabled, false)
+})
 
 for (const embedded of [false, true])
   test((embedded ? '嵌入纸笺' : '独立纸笺') + '离线自动降级，重连与取消确认均不公开草稿', async (t) => {

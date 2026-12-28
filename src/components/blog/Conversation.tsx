@@ -12,13 +12,24 @@ export default function Conversation({ slug, initialLikes }: { slug: string; ini
   const [likes, setLikes] = useState(initialLikes)
   const [likeError, setLikeError] = useState(false)
   const likeRequest = useRef<AbortController | null>(null)
+  const liking = useRef(false)
+  const submission = useRef<AbortController | null>(null)
   const [likeBusy, setLikeBusy] = useState(false)
   const [posting, setPosting] = useState(false)
   const [message, setMessage] = useState('')
   const [retry, setRetry] = useState(0)
   useEffect(() => {
+    setPosting(false)
+    setMessage('')
+    return () => {
+      submission.current?.abort()
+      submission.current = null
+    }
+  }, [path])
+  useEffect(() => {
     const controller = new AbortController()
     likeRequest.current = controller
+    liking.current = false
     setLikes(initialLikes)
     setLikeError(false)
     setLikeBusy(false)
@@ -35,7 +46,8 @@ export default function Conversation({ slug, initialLikes }: { slug: string; ini
   }, [initialLikes, path, retry])
   async function like() {
     const signal = likeRequest.current?.signal
-    if (!signal || signal.aborted || likeBusy) return
+    if (!signal || signal.aborted || liking.current) return
+    liking.current = true
     setLikeBusy(true)
     try {
       const result = await api<{ likes: number }>(path + '/like', { method: 'POST', signal })
@@ -45,11 +57,15 @@ export default function Conversation({ slug, initialLikes }: { slug: string; ini
     } catch (e) {
       if (!signal.aborted) notify(errorText(e), 'warning')
     } finally {
-      if (!signal.aborted) setLikeBusy(false)
+      if (!signal.aborted) {
+        liking.current = false
+        setLikeBusy(false)
+      }
     }
   }
   async function post(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (submission.current) return
     const form = e.currentTarget
     const data = new FormData(form)
     const nickname = String(data.get('nickname') || '').trim()
@@ -58,20 +74,27 @@ export default function Conversation({ slug, initialLikes }: { slug: string; ini
       setMessage('请填写昵称和评论。')
       return
     }
+    const controller = new AbortController()
+    submission.current = controller
     setPosting(true)
     setMessage('')
     try {
       await api<Reply>(path + '/comments', {
         method: 'POST',
+        signal: controller.signal,
         body: { nickname, content, website: data.get('website') || '' },
       })
+      if (controller.signal.aborted) return
       form.reset()
       notify('评论已发表', 'note')
       await reload()
     } catch (e) {
-      setMessage(errorText(e))
+      if (!controller.signal.aborted) setMessage(errorText(e))
     } finally {
-      setPosting(false)
+      if (submission.current === controller) {
+        submission.current = null
+        setPosting(false)
+      }
     }
   }
   return (

@@ -1,7 +1,9 @@
 """部署环境读取 Astro 的公开文章清单。本地直接读取 Markdown 的 frontmatter。"""
 from datetime import UTC, datetime
+from html import unescape
 import json
 from pathlib import Path
+import re
 
 from pydantic import TypeAdapter, ValidationError
 import yaml
@@ -11,6 +13,24 @@ from .db import post_values
 from .models import Post, Slug
 
 _slug = TypeAdapter(Slug)
+_front = re.compile(r"^---\s*?\n([\s\S]*?)\n---[ \t]*(?:\n|$)")
+_title = re.compile(r"<title(?:\s[^>]*)?>(.*?)</title\s*>", re.I | re.S)
+
+
+def work_titles(settings: Settings) -> dict[str, str]:
+    """启动时只登记实际构建的详情页。标题缺失时使用已验证的目录名。"""
+    dist = settings.manifest.parent if settings.manifest else ROOT.parent / "dist"
+    titles = {}
+    for page in (dist / "works").glob("*/index.html"):
+        try:
+            slug = _slug.validate_python(page.parent.name)
+            with page.open(encoding="utf-8") as file:
+                match = _title.search(file.read(65536))
+        except (OSError, UnicodeError, ValidationError):
+            continue
+        title = " ".join(unescape(match[1]).split()).removesuffix(" · 云隙 · KUMOMA") if match else ""
+        titles[slug] = title[:180] or slug
+    return titles
 
 
 def iso_date(value) -> str:
@@ -43,15 +63,15 @@ def documents(source: Path):
     for file in sorted(source.glob("*.md")):
         name = static_slug(file.stem.lower(), file.name, names)
         raw = file.read_text(encoding="utf-8-sig")
-        if not raw.startswith("---\n") or "\n---\n" not in raw[4:]:
+        match = _front.match(raw)
+        if not match:
             raise ValueError(f"缺少 frontmatter: {file.name}")
-        front, body = raw[4:].split("\n---\n", 1)
-        meta = yaml.safe_load(front)
+        meta = yaml.safe_load(match[1])
         if not isinstance(meta, dict):
             raise ValueError(f"{file.name} 的 YAML 文件头必须是对象")
         slug = static_slug(meta.get("slug") if meta.get("slug") is not None else name, file.name, slugs)
         if not meta.get("draft"):
-            yield slug, meta, body
+            yield slug, meta, raw[match.end():]
 
 
 def registry(settings: Settings) -> list[dict] | None:
@@ -88,13 +108,13 @@ def imported_post(slug: str, meta: dict, markdown: str) -> dict:
     post = Post(
         slug=slug, title=meta["title"], summary=meta["summary"], content_md=markdown,
         category=meta["category"], tags=meta.get("tags") or [], cover=meta.get("cover"),
-        style_preset=meta.get("stylePreset", "paper"), series=meta.get("series"),
-        series_order=meta.get("seriesOrder"), related_projects=meta.get("relatedProjects", []),
+        style_preset=meta.get("stylePreset") or "paper", series=meta.get("series"),
+        series_order=meta.get("seriesOrder"), related_projects=meta.get("relatedProjects") or [],
         status="published", migrated_from=meta.get("migratedFrom", "Markdown"),
         original_url=meta.get("originalUrl"),
     )
     return {
         **post_values(post),
         "created_at": iso_date(meta["pubDate"]),
-        "updated_at": iso_date(meta.get("updatedDate", meta["pubDate"])),
+        "updated_at": iso_date(meta.get("updatedDate") or meta["pubDate"]),
     }

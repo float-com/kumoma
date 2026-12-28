@@ -1,5 +1,6 @@
 """单 worker 进程内的短时频率限制。数据库和限流记录均不存明文 IP。"""
 from collections import OrderedDict, deque
+from dataclasses import dataclass
 import hmac
 import math
 from threading import Lock
@@ -8,37 +9,60 @@ from time import monotonic
 from fastapi import HTTPException, Request
 
 
+@dataclass(eq=False, frozen=True, slots=True)
+class Reservation:
+    # 同一时钟刻度也可能有多次请求，退款按对象身份识别这一笔。
+    expires: float
+
+
 class RateLimiter:
     def __init__(self, capacity: int = 8192):
         if capacity < 1:
             raise ValueError("限流容量必须是正数")
         self.capacity = capacity
-        self.events: OrderedDict[tuple, deque] = OrderedDict()
+        self.events: OrderedDict[tuple, deque[Reservation]] = OrderedDict()
+        self.next_sweep = 0.0
         self.lock = Lock()
 
-    def take(self, key: tuple, maximum: int, seconds: int = 60):
-        wait = self.try_take(key, maximum, seconds)
-        if wait:
-            raise HTTPException(429, f"操作过于频繁，请在 {wait} 秒后再试", headers={"Retry-After": str(wait)})
+    def take(self, key: tuple, maximum: int, seconds: int = 60) -> Reservation:
+        result = self._reserve(key, maximum, seconds)
+        if isinstance(result, int):
+            raise HTTPException(429, f"操作过于频繁，请在 {result} 秒后再试", headers={"Retry-After": str(result)})
+        return result
 
     def try_take(self, key: tuple, maximum: int, seconds: int) -> int:
+        result = self._reserve(key, maximum, seconds)
+        return result if isinstance(result, int) else 0
+
+    def _reserve(self, key: tuple, maximum: int, seconds: int) -> Reservation | int:
         with self.lock:
             now = monotonic()
             # 每个事件存自己的到期时间，短冷却与长冷却可以共用实例。
             if key not in self.events and len(self.events) >= self.capacity:
-                expired = [k for k, times in self.events.items() if not times or times[-1] <= now]
-                for stale in expired:
-                    del self.events[stale]
+                if now >= self.next_sweep:
+                    self.next_sweep = now + 1
+                    expired = [k for k, times in self.events.items() if not times or times[-1].expires <= now]
+                    for stale in expired:
+                        del self.events[stale]
                 if len(self.events) >= self.capacity:
                     self.events.popitem(last=False)
             bucket = self.events.setdefault(key, deque())
             self.events.move_to_end(key)
-            while bucket and bucket[0] <= now:
+            while bucket and bucket[0].expires <= now:
                 bucket.popleft()
             if len(bucket) >= maximum:
-                return max(1, math.ceil(bucket[0] - now))
-            bucket.append(now + seconds)
-            return 0
+                return max(1, math.ceil(bucket[0].expires - now))
+            reservation = Reservation(now + seconds)
+            bucket.append(reservation)
+            return reservation
+
+    def refund(self, key: tuple, reservation: Reservation) -> None:
+        with self.lock:
+            bucket = self.events.get(key)
+            if bucket and reservation in bucket:
+                bucket.remove(reservation)
+                if not bucket:
+                    del self.events[key]
 
     def clear(self, key: tuple):
         with self.lock:
