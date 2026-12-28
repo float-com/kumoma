@@ -33,17 +33,39 @@ class Release(unittest.TestCase):
 if [[ $FAIL == pre-restart && ${!#} == "$API"/.release.*/backend/app ]]; then exit 4; fi
 exec /usr/bin/stat "$@"
 """, True)
-        put(self.fake / "curl", """[[ $FAIL != health ]]; echo '{"status":"ok"}'""", True)
+        put(self.fake / "curl", """
+[[ ${!#} == http://127.0.0.1:9432/api/health ]]
+version=$(cat "$API/app/main.py")
+echo "$version" >> "$LOG.health"
+if [[ $FAIL == unhealthy || ( $FAIL == health && $version == "$NEXT" ) ]]; then
+    echo '{"status":"error"}'
+else
+    echo '{"status":"ok"}'
+fi
+""", True)
         put(self.fake / "systemctl", """
 if [[ $1 == restart ]]; then
     echo "restart $(cat "$API/app/main.py") $(cat "$API/.venv/version")" >> "$LOG"
     [[ $FAIL != restart || $(cat "$API/app/main.py") == old ]]
 fi
 """, True)
-        # 仅模拟 venv、pip，原子交换、哈希资产清理与健康检查解析均使用真实的 Python。
+        # 系统 Python 无需安装 dotenv 或 COS。测试替身只读取临时配置。
+        put(self.fake / "dotenv.py", """
+import os
+def dotenv_values(path, *, encoding, interpolate):
+    assert path == os.environ["API"] + "/.env" and not interpolate
+    with open(path, encoding=encoding) as file:
+        return dict(line.split("=", 1) for line in file.read().splitlines())
+""")
+        # 原子交换、哈希资产清理与健康检查解析均使用真实的 Python。
         put(self.fake / "base-python", """
 case "$1 $2" in
     '-I -c') realpath "$API/../bin/base-python" ;;
+    '-I -B')
+        if [[ $3 == - ]]; then
+            PYTHONPATH="$API/../bin" exec python3 -B - "$4"
+        fi
+        [[ $4 == 'from qcloud_cos import CosConfig, CosS3Client' && -f $(dirname "$0")/../cos ]] ;;
     '-m venv')
         [[ $0 != "$API/.venv/bin/python" ]] || exit 5
         dest=${!#}
@@ -55,6 +77,10 @@ case "$1 $2" in
             [[ $envdir != "$(realpath "$API/.venv")" ]] || { echo '改写了在线环境' >&2; exit 4; }
             echo install >> "$LOG"
             cat "${!#}" > "$envdir/version"
+            if [[ " $* " == *" cos-python-sdk-v5 "* ]]; then
+                echo cos >> "$LOG"
+                if [[ $FAIL != missing-cos ]]; then touch "$envdir/cos"; fi
+            fi
             [[ $FAIL != install ]]
         else
             [[ $3 == check && -s $envdir/version && $FAIL != check ]]
@@ -86,15 +112,20 @@ esac
             bundle.add(package / "backend", "backend")
         digest = hashlib.sha256(archive.read_bytes()).hexdigest()
         self.log.write_text("")
+        probes = self.root / "steps.health"
+        probes.write_text("")
         script = Path(__file__).resolve().parents[1] / "deploy/release.sh"
         result = subprocess.run(
             ["/bin/bash", script, archive, digest, self.web, self.api, "qa-api", "9432"],
-            env=dict(PATH=f"{self.fake}:/usr/bin:/bin", LOG=str(self.log), API=str(self.api), FAIL=fail),
+            env=dict(PATH=f"{self.fake}:/usr/bin:/bin", LOG=str(self.log), API=str(self.api), FAIL=fail, NEXT=version),
             capture_output=True, text=True, timeout=20,
         )
         self.assertEqual(result.returncode == 0, not fail, result.stdout + result.stderr)
-        self.assertEqual(list(self.root.rglob(".release.*")), [])
-        self.assertEqual(len(list(self.api.glob(".venv-release.*"))), int(self.venv.is_symlink()))
+        self.probes = probes.read_text().splitlines()
+        self.stderr = result.stderr
+        if fail != "unhealthy":
+            self.assertEqual(list(self.root.rglob(".release.*")), [])
+            self.assertEqual(len(list(self.api.glob(".venv-release.*"))), int(self.venv.is_symlink()))
         return self.log.read_text().splitlines()
 
     def test_switch(self):
@@ -117,6 +148,7 @@ esac
             self.assertEqual(self.assets(), ["v3", "v4"])
             self.assertEqual(self.release("v5", "four", "health"),
                              ["install", "restart v5 four", "restart v4 three"])
+            self.assertEqual(self.probes, ["v5"] * 12 + ["v4"])
             self.assertEqual(self.assets(), ["v3", "v4"])
         finally:
             stop.set()
@@ -139,6 +171,36 @@ esac
                 for path, value in [(self.venv / "version", "one"), (self.api / "app/main.py", "old"),
                                     (self.web / "index.html", "old"), (self.api / "requirements.txt", "one")]:
                     self.assertEqual(path.read_text(), value)
+
+    def test_rollback_preserves_diagnostics_if_old_api_also_unhealthy(self):
+        self.assertEqual(self.release("v2", "two", "unhealthy"),
+                         ["install", "restart v2 two", "restart old one"])
+        self.assertEqual(self.probes, ["v2"] * 12 + ["old"] * 12)
+        self.assertEqual((self.api / "app/main.py").read_text(), "old")
+        self.assertIn("严重告警", self.stderr)
+        self.assertIn("/api/health", self.stderr)
+        preserved = list(self.root.rglob(".release.*"))
+        self.assertEqual(len(preserved), 2)
+        for directory in preserved:
+            self.assertIn(str(directory), self.stderr)
+        self.assertEqual(len(list(self.api.glob(".venv-release.*"))), 1)
+
+    def test_cos_deps_are_installed_and_checked_before_switch(self):
+        put(self.api / ".env", "\ufeffKUMOMA_MEDIA_STORAGE= COS \nKUMOMA_COS_SECRET_KEY=never-print")
+        self.assertEqual(self.release("v2", "one", "missing-cos"), [])
+        self.assertIn("cos-python-sdk-v5", self.stderr)
+        self.assertEqual(self.release("v2", "two", "missing-cos"), ["install", "cos"])
+        self.assertNotIn("never-print", self.stderr)
+        self.assertIn("cos-python-sdk-v5", self.stderr)
+        self.assertEqual((self.api / "app/main.py").read_text(), "old")
+        self.assertEqual(self.release("v2", "two"), ["install", "cos", "restart v2 two"])
+        self.assertEqual(self.release("v3", "two"), ["restart v3 two"])
+        # 服务配置不可见时，沿用当前 SDK。明确改为本地图床后不再安装。
+        (self.api / ".env").unlink()
+        self.assertEqual(self.release("v4", "three"), ["install", "cos", "restart v4 three"])
+        put(self.api / ".env", "KUMOMA_MEDIA_STORAGE=local")
+        self.assertEqual(self.release("v5", "four"), ["install", "restart v5 four"])
+        self.assertFalse((self.venv / "cos").exists())
 
 
 if __name__ == "__main__":

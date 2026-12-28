@@ -9,7 +9,7 @@ import PostList, { type Post } from './PostList'
 export default function BlogFilter({ posts: staticPosts }: { posts: Post[] }) {
   const { data, error, reload } = useRemote<PostSummary[]>('/api/posts')
   const posts = mergePosts(staticPosts, data)
-  const [category, setCategory] = useState('全部')
+  const [category, setCategory] = useState('')
   const [tag, setTag] = useState('')
   const [query, setQuery] = useState('')
   const tags = Array.from(new Set(posts.flatMap((p) => p.tags)))
@@ -18,9 +18,9 @@ export default function BlogFilter({ posts: staticPosts }: { posts: Post[] }) {
     <>
       <div className="blog-tools">
         <div className="filters" role="group" aria-label="文章分类">
-          {['全部', ...new Set(posts.map((p) => p.category))].map((c) => (
+          {['', ...new Set(posts.map((p) => p.category).filter(Boolean))].map((c) => (
             <button key={c} className="cut" aria-pressed={category === c} onClick={() => setCategory(c)}>
-              {c}
+              {c === '全部' ? '分类「全部」' : c || '全部'}
             </button>
           ))}
         </div>

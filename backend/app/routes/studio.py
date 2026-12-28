@@ -1,4 +1,3 @@
-from datetime import datetime, timedelta
 from pathlib import Path
 import sqlite3
 
@@ -7,10 +6,10 @@ from fastapi.responses import FileResponse
 
 from ..auth import require_admin
 from ..backup import backup_dir, create_backup
-from ..db import DB, as_post, insert_post, post_values, public_entry, require, timestamp, update_post
+from ..db import DB, as_post, insert_post, next_revision, post_values, public_entry, require, timestamp, update_post
 from ..media import save_upload
 from ..metrics import stats, today
-from ..models import Note, Pin, Post, PostUpdate, SiteNow, Slug
+from ..models import Note, Pin, Post, PostUpdate, SiteNowUpdate, Slug
 
 router = APIRouter(prefix="/api/studio", dependencies=[Depends(require_admin)], tags=["写作台"])
 
@@ -37,15 +36,16 @@ def get_post(slug: Slug, conn: DB):
 
 @router.post("/posts", status_code=201)
 def create_post(body: Post, conn: DB):
-    now = timestamp()
-    data = {**post_values(body), "created_at": now, "updated_at": now}
+    data = post_values(body)
     try:
         with conn:
             conn.execute("BEGIN IMMEDIATE")
             # 仅认领已经下架的静态占位行，保留原主键、评论及点赞。
             retired = conn.execute(
-                "SELECT 1 FROM posts WHERE slug=? AND status='draft' AND content_md IS NULL", (body.slug,)
+                "SELECT updated_at FROM posts WHERE slug=? AND status='draft' AND content_md IS NULL", (body.slug,)
             ).fetchone()
+            now = timestamp()
+            data.update(created_at=now, updated_at=next_revision(now, retired["updated_at"] if retired else None))
             if retired:
                 update_post(conn, body.slug, data, placeholder_only=True)
             else:
@@ -72,17 +72,14 @@ def edit_post(slug: Slug, body: PostUpdate, request: Request, conn: DB):
         with conn:
             conn.execute("BEGIN IMMEDIATE")
             existing = online(conn, slug)
-            previous = existing["updated_at"]
             check_version(existing, body.expected_updated_at)
             if slug in request.app.state.static_posts and (slug != body.slug or body.status == "draft"):
                 raise HTTPException(409, "静态源文件仍在发布，请先移除静态源并重建，再改名或转为草稿")
-            # 版本与正文在同一把写锁内更新。同毫秒多次写入和时钟回拨也不能复用版本。
-            next_ts = timestamp()
-            if next_ts <= previous:
-                next_ts = (datetime.fromisoformat(previous) + timedelta(milliseconds=1)).isoformat(
-                    timespec="milliseconds"
-                )
-            update_post(conn, slug, {**data, "updated_at": next_ts})
+            data.update(
+                created_at=existing["created_at"],
+                updated_at=next_revision(timestamp(), existing["updated_at"]),
+            )
+            update_post(conn, slug, data)
             return as_post(online(conn, body.slug))
     except sqlite3.IntegrityError:
         raise HTTPException(409, "该 Slug 已被其他文章使用") from None
@@ -92,16 +89,17 @@ def edit_post(slug: Slug, body: PostUpdate, request: Request, conn: DB):
 def delete_post(slug: Slug, request: Request, conn: DB, expected_updated_at: str | None = None):
     with conn:
         conn.execute("BEGIN IMMEDIATE")
-        check_version(online(conn, slug), expected_updated_at)
+        existing = online(conn, slug)
+        check_version(existing, expected_updated_at)
         source = request.app.state.static_posts.get(slug)
         if source:
             # 移除导入的在线副本，保留原静态页面的评论和赞。
             conn.execute("""
                 UPDATE posts SET content_md=NULL, word_count=0, title=:title, summary='', category='', tags_json='[]',
                     style_preset='paper', cover=NULL, series=NULL, series_order=NULL, related_projects_json='[]',
-                    status='published', migrated_from=NULL, original_url=NULL, created_at=:date, updated_at=:date
+                    status='published', migrated_from=NULL, original_url=NULL, created_at=:date, updated_at=:revision
                 WHERE slug=:slug
-            """, source)
+            """, {**source, "revision": next_revision(timestamp(), existing["updated_at"])})
         else:
             conn.execute("DELETE FROM posts WHERE slug=?", (slug,))
 
@@ -208,13 +206,21 @@ def dashboard(conn: DB):
 
 
 @router.put("/site-now")
-def set_now(body: SiteNow, conn: DB):
+def set_now(body: SiteNowUpdate, conn: DB):
+    fields = body.model_dump_json(exclude={"expected_updated_at"})
     with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT updated_at FROM site_settings WHERE key='now'").fetchone()
+        previous = row["updated_at"] if row else None
+        # 显式 null 只允许首次写入。旧客户端省略字段时兼容无条件更新。
+        if "expected_updated_at" in body.model_fields_set and body.expected_updated_at != previous:
+            raise HTTPException(409, "补给站近况已在其他页面更新，请先复制未保存的内容，再刷新核对。")
+        revision = next_revision(timestamp(), previous)
         conn.execute("""
             INSERT INTO site_settings(key,value_json,updated_at) VALUES('now',?,?)
             ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json, updated_at=excluded.updated_at
-        """, (body.model_dump_json(), timestamp()))
-    return body
+        """, (fields, revision))
+    return {**body.model_dump(exclude={"expected_updated_at"}), "updated_at": revision}
 
 
 @router.get("/backup.zip")

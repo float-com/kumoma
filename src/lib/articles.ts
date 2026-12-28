@@ -38,7 +38,7 @@ export function filterPosts(posts: Listing[], category: string, tag: string, que
   const term = query.trim().toLowerCase()
   return posts.filter(
     (p) =>
-      (category === '全部' || category === p.category) &&
+      (!category || category === p.category) &&
       (!tag || p.tags.includes(tag)) &&
       [p.title, p.summary, p.category, p.series, ...p.tags].join(' ').toLowerCase().includes(term),
   )

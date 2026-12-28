@@ -48,7 +48,13 @@ test('滚落后聚焦顶栏立即展开，焦点移出恢复，触屏不折叠�
   }
   const toggle = new Node(),
     header = new Node(),
-    nav = new Node()
+    nav = new Node(),
+    group = new Node(),
+    caret = new Node()
+  nav.querySelector = (selector) => (selector === '.nav-group' ? group : caret)
+  caret.focus = () => {
+    doc.activeElement = caret
+  }
   const hover = Object.assign(new EventTarget(), { matches: true })
   const doc = Object.assign(new EventTarget(), {
     documentElement: { scrollHeight: 2300, dataset: {} },
@@ -81,6 +87,14 @@ test('滚落后聚焦顶栏立即展开，焦点移出恢复，触屏不折叠�
   hover.matches = false
   fire(hover, 'change')
   assert.equal(state(), 'false')
+  fire(caret, 'click')
+  assert.equal(caret['aria-expanded'], 'true')
+  fire(doc, 'keydown', { key: 'Escape' })
+  assert.equal(caret['aria-expanded'], 'false')
+  assert.equal(doc.activeElement, caret)
+  fire(caret, 'click')
+  fire(caret, 'click')
+  assert.equal(caret['aria-expanded'], 'false')
   controller.abort()
 })
 
@@ -208,7 +222,10 @@ test('Ctrl+K 异步插入文章后按链接保持高亮，缩短后钳位，回�
       }),
     }),
     window: new EventTarget(),
-    fetch: () => request.promise,
+    fetch: (path) =>
+      path === '/search-index.json'
+        ? Promise.resolve({ ok: true, json: async () => entries })
+        : request.promise,
   })
   const entries = ['first', 'last'].map((id) => ({
     title: id,
@@ -216,8 +233,9 @@ test('Ctrl+K 异步插入文章后按链接保持高亮，缩短后钳位，回�
     href: '/' + id + '/',
     type: '页面',
   }))
-  const view = mount(() => SearchModal({ entries }))
+  const view = mount(SearchModal)
   view.find((n) => n.props.className?.includes('search-trigger')).onClick()
+  view.draw()
   await view.flush()
   const input = () => view.find((n) => n.type === 'input')
   const choice = () => view.find((n) => n.props.className === 'selected')

@@ -1,7 +1,7 @@
 import { siteDateTime } from '../../lib/siteDate.ts'
 import { useState } from 'react'
 import { CloudDownload, Code2, Eye, FileWarning, Upload } from 'lucide-react'
-import type { Article, PublishedPost } from '../../lib/api'
+import { presets, type Article, type PublishedPost } from '../../lib/api'
 import { words } from '../../lib/articles'
 import { changedLines } from '../../lib/studioSnapshots'
 import Dialog from '../layout/Dialog'
@@ -27,6 +27,20 @@ function stamp(time: string | null) {
   return time ? siteDateTime(time) + '.' + time.slice(20, 23) : '尚未保存'
 }
 
+function metadata(post: Article) {
+  return {
+    标题: post.title,
+    分类: post.category,
+    标签: post.tags.join('、'),
+    摘要: post.summary,
+    系列: post.series,
+    篇序: post.series_order,
+    样式: presets[post.style_preset],
+    封面: post.cover,
+    关联作品: post.related_projects.join('、'),
+  }
+}
+
 export default function VersionDialog({
   server,
   local,
@@ -44,8 +58,11 @@ export default function VersionDialog({
 }: Props) {
   const [mode, setMode] = useState<'hidden' | 'preview' | 'source'>('hidden')
   const diff = changedLines(local.content_md, server.content_md)
+  const left = metadata(local)
+  const right = metadata(server)
+  const changes = (Object.keys(left) as (keyof typeof left)[]).filter((key) => left[key] !== right[key])
   return (
-    <Dialog title="文章版本冲突" variant="version-dialog" close={close}>
+    <Dialog title="文章版本冲突" variant="version-dialog" close={close} locked={busy}>
       <div className="version-content">
         <p className="version-alert">
           <FileWarning size={18} />
@@ -66,6 +83,26 @@ export default function VersionDialog({
             ? `正文从第 ${diff.first} 行起有差异，变动范围覆盖本机 ${diff.local} 行、服务端 ${diff.server} 行。`
             : '两版正文相同，请核对文章信息。'}
         </p>
+        {!!changes.length && (
+          <table className="metadata-diff" aria-label="文章信息差异">
+            <thead>
+              <tr>
+                <th>字段</th>
+                <th>本机</th>
+                <th>服务端</th>
+              </tr>
+            </thead>
+            <tbody>
+              {changes.map((key) => (
+                <tr key={key}>
+                  <th scope="row">{key}</th>
+                  <td>{left[key] || '未填写'}</td>
+                  <td>{right[key] || '未填写'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
         <div className="version-tabs" role="group" aria-label="版本查看方式">
           <button
             type="button"

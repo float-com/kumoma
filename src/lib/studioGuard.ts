@@ -4,7 +4,7 @@ export function discardDraft() {
 
 // Astro 5 若仅在 before-preparation 阻止默认行为，会退回整页导航。
 // 所以在可取消的入口（包括搜索结果的键盘点击）确认，实际换页后才放弃本机修订。
-export function guardStudio() {
+export function guardStudio(isDirty = () => true, freeze: (pending: boolean) => void = () => {}) {
   const controller = new AbortController()
   const { signal } = controller
   const capture = { signal, capture: true }
@@ -13,8 +13,17 @@ export function guardStudio() {
   let returning = false
   let confirmed: string | null = null
   let preparation: DocumentEventMap['astro:before-preparation'] | null = null
+  let discardOnSwap = false
+  const release = () => {
+    if (!preparation) return
+    preparation = null
+    discardOnSwap = false
+    freeze(false)
+  }
   const samePage = (url: URL) => url.pathname === here.pathname && url.search === here.search
   const allow = (url: URL) => {
+    confirmed = null
+    if (!isDirty()) return true
     if (confirm('有更改尚未保存，确定离开写作台并放弃本次更改？')) {
       confirmed = url.href
       return true
@@ -25,8 +34,8 @@ export function guardStudio() {
   window.addEventListener(
     'beforeunload',
     (e) => {
-      preparation = null
-      e.preventDefault()
+      release()
+      if (isDirty()) e.preventDefault()
     },
     { signal },
   )
@@ -88,8 +97,31 @@ export function guardStudio() {
   document.addEventListener(
     'astro:before-preparation',
     (e) => {
-      preparation = confirmed === e.to.href && !e.defaultPrevented ? e : null
+      release()
+      const approved = confirmed === e.to.href
       confirmed = null
+      if (e.defaultPrevented || e.signal.aborted) return
+      preparation = e
+      discardOnSwap = approved
+      freeze(true)
+      const cancel = () => {
+        if (preparation === e) release()
+      }
+      e.signal.addEventListener('abort', cancel, { once: true, signal })
+      // 其他监听器可能同步取消；Astro 的 loader 也可能在请求失败后才取消。
+      queueMicrotask(() => {
+        if (e.defaultPrevented) cancel()
+      })
+      const load = e.loader
+      e.loader = async () => {
+        try {
+          await load()
+        } catch (error) {
+          cancel()
+          throw error
+        }
+        if (e.defaultPrevented) cancel()
+      }
     },
     { signal },
   )
@@ -99,11 +131,12 @@ export function guardStudio() {
     'astro:before-swap',
     (event) => {
       const pending = preparation
-      if (!pending || pending.signal !== event.signal) return
-      preparation = null
+      if (!pending || !discardOnSwap || pending.signal !== event.signal) return
+      discardOnSwap = false
       if (!pending.signal.aborted && !pending.defaultPrevented) discardDraft()
     },
     { signal },
   )
+  document.addEventListener('astro:after-swap', release, { signal })
   return () => controller.abort()
 }

@@ -75,6 +75,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        # 发布账号可能读不到服务账号的 .env。按最终配置预检 SDK，避免上线后才发现上传失败。
+        if settings.production and settings.media_storage == "cos":
+            try:
+                _ = app.state.media_storage.client
+            except HTTPException as error:
+                raise RuntimeError(error.detail) from None
         app.state.static_posts = initialize(settings)
         app.state.work_titles = work_titles(settings)
         app.state.started = monotonic()

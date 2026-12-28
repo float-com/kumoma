@@ -250,7 +250,7 @@ npm run verify
 
 ### 图床存储选择
 
-默认 `KUMOMA_MEDIA_STORAGE=local`，图片保存在本机 `uploads` 目录，前端统一使用 `POST /api/studio/upload`。备案和 CDN 私有回源配置完成后，如需改用腾讯云 COS，可按 [backend/.env.example](backend/.env.example) 在服务端配置私有桶、地域、凭证、无尾斜杠的 HTTPS 域名和对象前缀。仅在启用 COS 的后端虚拟环境中执行 `python -m pip install cos-python-sdk-v5`，再设置 `KUMOMA_MEDIA_STORAGE=cos` 并重启 API。若部署流程重建虚拟环境，需在新环境中补装此可选依赖。
+默认 `KUMOMA_MEDIA_STORAGE=local`，图片保存在本机 `uploads` 目录，前端统一使用 `POST /api/studio/upload`。备案和 CDN 私有回源配置完成后，如需改用腾讯云 COS，可按 [backend/.env.example](backend/.env.example) 在服务端配置私有桶、地域、凭证、无尾斜杠的 HTTPS 域名和对象前缀。首次启用 COS 时，先在后端虚拟环境中执行 `python -m pip install cos-python-sdk-v5`，再设置 `KUMOMA_MEDIA_STORAGE=cos` 并重启 API。生产环境启动时会按实际配置初始化 SDK，依赖不可用时停止启动。此检查不访问存储桶，首次配置后仍需实测上传。
 
 新图使用 CDN URL，上传不设置公有读 ACL。历史 `/uploads/` 图片仍从本机读取和删除，请保留对应文件、备份及 Nginx 映射。切换存储不会自动搬运旧图。凭证仅放在服务器环境中。
 
@@ -332,8 +332,10 @@ $env:KUMOMA_DEPLOY_USER = 'your-deploy-user'
 
 也可以直接传 `-ServerHost`、`-ServerUser`，或覆盖默认参数 `-WebRoot /var/www/kumoma/dist`、`-BackendRoot /opt/kumoma/backend`、`-ApiService kumoma-api`、`-ApiPort 8000`。Windows PowerShell 限制脚本执行时，可在检查脚本后使用 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy\deploy.ps1 -PackageOnly` 做本地演练。
 
-脚本执行 `npm run build` 与 `npm run verify`，只传输 `dist/`、`backend/app/` 的 Python 文件、`backend/requirements.txt` 与临时发布助手 [deploy/release.sh](deploy/release.sh)。服务器核对 SHA256 并加锁，先检查 Nginx。依赖变更时，在 `backend/.venv-release.*` 单独创建环境，安装和 `pip check` 通过后才原子切换 `.venv` 入口。后续发布只接受脚本创建并标记的环境链接。依赖不变时仅执行 `pip check`。
+脚本执行 `npm run build` 与 `npm run verify`，只传输 `dist/`、`backend/app/` 的 Python 文件、`backend/requirements.txt` 与临时发布助手 [deploy/release.sh](deploy/release.sh)。服务器核对 SHA256 并加锁，先检查 Nginx。依赖变更时，在 `backend/.venv-release.*` 单独创建环境，安装和 `pip check` 通过后才原子切换 `.venv` 入口。后续发布只接受脚本创建并标记的环境链接。依赖不变时对当前环境执行检查。
+
+发布脚本在构建新环境时会为 COS 安装 `cos-python-sdk-v5`，并在切换前检查能否导入。若发布账号无权读取服务账号的 `.env`，脚本沿用旧环境的 SDK 安装状态，服务启动时再按最终配置检查。无需放宽密钥文件权限。
 
 应用、依赖清单与站点目录各自原子交换。切换后重启 API，检查 `/api/health` 的状态、服务活动状态并复查 Nginx。成功后回收替换掉的环境。`dist/_astro/` 额外保留上一版的哈希资源一个发布周期，`app/.kumoma-astro-files.json` 记录本版文件，避免旧资源逐次累积。编辑器重试会重新读取禁止缓存的 `/studio/editor-assets.json`，仍无法加载时请先导出正文再刷新。可在 Linux 运行 `python3 -B tests/release-linux.py`，用临时目录和模拟服务离线演练换版及回滚。
 
-安装或检查失败会返回非零退出码，并尝试恢复已切换的应用、依赖清单、虚拟环境和静态文件。如果恢复未完成，按终端提示检查保留的临时目录及 `journalctl -u kumoma-api`。发布前为新旧文件和虚拟环境预留空间。文件回滚不撤销数据库写入，仍需单独备份 SQLite 和图床。
+安装或检查失败会返回非零退出码，并尝试恢复已切换的应用、依赖清单、虚拟环境和静态文件。回滚重启后会再次检查 `/api/health`，若旧版也未就绪，脚本会输出严重告警并保留诊断目录。此时按终端提示检查保留的临时目录及 `journalctl -u kumoma-api`。发布前为新旧文件和虚拟环境预留空间。文件回滚不撤销数据库写入，仍需单独备份 SQLite 和图床。

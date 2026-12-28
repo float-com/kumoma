@@ -1,43 +1,10 @@
 ---
 import { ArrowUp, ChevronDown, Menu, X } from 'lucide-react'
 import { moreLinks, navigation, site } from '../../config/site'
-import { assets } from '../../config/assets'
-import { posts, postInfo } from '../../lib/blog'
 import SearchModal from './SearchModal'
 import Preferences from './Preferences'
 import NodeStatus from './NodeStatus.astro'
 
-const pageKeywords: Record<string, string> = {
-  '/': [site.name, site.brand, site.subtitle, '/'].join(' '),
-  '/notes/': '碎碎念 微动态 时间轴',
-  '/assets/': '素材库 画廊 像素 插画',
-  '/about/': '关于我 友链 留言 纸笺 留言板',
-  '/resume/': '简历 resume PDF 求职 履历',
-}
-const entries = [
-  ...(await posts()).map(postInfo).map((p) => ({
-    title: p.title,
-    type: '博客',
-    href: p.href,
-    keywords: [p.category, p.series, p.summary, ...p.tags].join(' '),
-  })),
-  ...assets.map((a) => ({ title: a.name, type: '素材', href: `/assets/#${a.id}`, keywords: a.category })),
-  ...navigation.map(([title, href]) => ({
-    title: href === '/resume/' ? '在线简历' : title,
-    type: '页面',
-    href,
-    keywords: pageKeywords[href] ?? href,
-  })),
-  { title: '碎碎念动态', type: '页面', href: '/notes/', keywords: pageKeywords['/notes/'] },
-  { title: '素材画廊', type: '页面', href: '/assets/', keywords: pageKeywords['/assets/'] },
-  { title: '暖茶留言笺', type: '页面', href: '/about/#guestbook', keywords: '纸笺 留言墙 留言板 guestbook' },
-  {
-    title: '云隙写作台',
-    type: '后台',
-    href: '/studio/',
-    keywords: '写作台 后台 编辑 Markdown studio 发文章 图床 管理',
-  },
-]
 const current = Astro.url.pathname.split('/')[1]
 const aboutActive = ['about', 'notes', 'assets', 'guestbook'].includes(current)
 ---
@@ -56,9 +23,17 @@ const aboutActive = ['about', 'notes', 'assets', 'guestbook'].includes(current)
               <div class="nav-group">
                 <a class="nav-trigger" aria-current={aboutActive ? 'page' : undefined} href={url}>
                   {label}
-                  <ChevronDown size={13} className="nav-caret" aria-hidden="true" />
                 </a>
-                <div class="nav-dropdown" role="region" aria-label="更多入口">
+                <button
+                  type="button"
+                  class="nav-caret-btn"
+                  aria-controls="nav-more"
+                  aria-expanded="false"
+                  aria-label="展开更多入口"
+                >
+                  <ChevronDown size={16} className="nav-caret" aria-hidden="true" />
+                </button>
+                <div id="nav-more" class="nav-dropdown" role="region" aria-label="更多入口">
                   {moreLinks.map(([subLabel, subHref, subDesc]) => (
                     <a href={subHref}>
                       <strong>{subLabel}</strong>
@@ -83,7 +58,7 @@ const aboutActive = ['about', 'notes', 'assets', 'guestbook'].includes(current)
     </div>
     <div class="top-tools">
       <NodeStatus />
-      <SearchModal client:load entries={entries} transition:persist="search" />
+      <SearchModal client:load transition:persist="search" />
       <Preferences client:load transition:persist="preferences" />
       <button
         type="button"
@@ -117,6 +92,9 @@ const aboutActive = ['about', 'notes', 'assets', 'guestbook'].includes(current)
     const toggle = document.querySelector<HTMLButtonElement>('.nav-toggle')!
     const header = document.querySelector<HTMLElement>('.topbar')!
     const nav = document.getElementById('main-navigation')!
+    const group = nav.querySelector<HTMLElement>('.nav-group')!
+    const caret = nav.querySelector<HTMLButtonElement>('.nav-caret-btn')!
+    const compact = matchMedia('(max-width: 820px)')
     const scrollBtn = header.querySelector<HTMLButtonElement>('[data-scroll-top]')
     const titleEl = header.querySelector<HTMLElement>('[data-scroll-title]')
     const pctTextEl = header.querySelector<HTMLElement>('[data-scroll-text]')
@@ -140,6 +118,19 @@ const aboutActive = ['about', 'notes', 'assets', 'guestbook'].includes(current)
     let hovering = false
     let focused = header.contains(document.activeElement)
     const hover = matchMedia('(hover: hover)')
+    let more: 'hover' | 'open' | null = null
+    function setMore(state: typeof more) {
+      more = state
+      caret.setAttribute('aria-expanded', String(!!state))
+      caret.setAttribute('aria-label', state ? '收起更多入口' : '展开更多入口')
+    }
+    caret.addEventListener('click', () => setMore(more === 'open' ? null : 'open'), { signal })
+    group.addEventListener('pointerenter', (e) => {
+      if (e.pointerType === 'mouse' && hover.matches && !compact.matches && !more) setMore('hover')
+    }, { signal })
+    group.addEventListener('pointerleave', () => {
+      if (more === 'hover' && !group.contains(document.activeElement)) setMore(null)
+    }, { signal })
     function updateScroll() {
       const max = document.documentElement.scrollHeight - window.innerHeight
       const pct = max > 40 ? Math.max(0, Math.min(100, Math.round((window.scrollY / max) * 100))) : 0
@@ -204,6 +195,11 @@ const aboutActive = ['about', 'notes', 'assets', 'guestbook'].includes(current)
     document.addEventListener(
       'keydown',
       (e) => {
+        if (more && e.key === 'Escape') {
+          setMore(null)
+          caret.focus()
+          return
+        }
         if (!header.classList.contains('menu-open')) return
         if (e.key === 'Escape') {
           setOpen(false)
@@ -215,6 +211,7 @@ const aboutActive = ['about', 'notes', 'assets', 'guestbook'].includes(current)
     document.addEventListener(
       'click',
       (e) => {
+        if (more && e.target instanceof Node && !caret.contains(e.target)) setMore(null)
         if (e.target instanceof Node && !toggle.contains(e.target)) setOpen(false)
       },
       { signal },
@@ -222,10 +219,14 @@ const aboutActive = ['about', 'notes', 'assets', 'guestbook'].includes(current)
     document.addEventListener(
       'focusin',
       (e) => {
+        if (more && e.target instanceof Node && !group.contains(e.target)) setMore(null)
         if (e.target instanceof Node && !header.contains(e.target)) setOpen(false)
       },
       { signal },
     )
-    matchMedia('(max-width: 820px)').addEventListener('change', () => setOpen(false), { signal })
+    compact.addEventListener('change', () => {
+      setMore(null)
+      setOpen(false)
+    }, { signal })
   })
 </script>

@@ -8,6 +8,7 @@ import { useRemote } from '../../lib/remote'
 import { recordView } from '../../lib/metrics'
 import { words, readUrl, validSlug, type Listing } from '../../lib/articles'
 import type { Heading } from '../../lib/markdown'
+import { fragmentText } from '../../lib/headingAnchors'
 import Conversation from './Conversation'
 import MarkdownView from './MarkdownView'
 import SeriesLinks from './SeriesLinks'
@@ -23,8 +24,16 @@ function Contents({ items }: { items: Heading[] }) {
       }
       setActive(selected || '')
     }
-    if (location.hash && items.some((h) => '#' + h.id === location.hash))
-      document.getElementById(location.hash.slice(1))?.scrollIntoView()
+    if (location.hash) {
+      const name = fragmentText(location.hash)
+      const anchor = document.getElementById(name)
+      if (anchor?.matches('.online-markdown :is(h1,h2,h3,h4,h5,h6)')) anchor.scrollIntoView()
+      else if (/^section-\d+$/.test(name)) {
+        // 兼容之前分享出去的数字目录链接。
+        const legacy = items[Number(name.slice(8)) - 1]
+        if (legacy) document.getElementById(legacy.id)?.scrollIntoView()
+      }
+    }
     update()
     window.addEventListener('scroll', update, { passive: true })
     window.addEventListener('resize', update)

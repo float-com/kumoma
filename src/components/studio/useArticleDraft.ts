@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { api, ApiError, errorText, type Article, type EditorEntry, type PublishedPost } from '../../lib/api'
 import { slugifyTitle } from '../../lib/studioMarkdown'
 import { validSlug } from '../../lib/articles'
@@ -36,6 +36,7 @@ export type EditorProps = {
   dirty: boolean
   setDirty: (dirty: boolean) => void
   active: boolean
+  navigating: boolean
 }
 
 export function clockTime(value: number | string) {
@@ -67,6 +68,7 @@ export function useArticleDraft({
   dirty,
   setDirty,
   active,
+  navigating,
   settingsOpen = false,
   onImported,
 }: EditorProps & { settingsOpen?: boolean; onImported: () => void }) {
@@ -89,16 +91,28 @@ export function useArticleDraft({
   const [localError, setLocalError] = useState(false)
   const [conflict, setConflict] = useState<Conflict | null>(null)
   const [comparing, setComparing] = useState(false)
-  const recovery = useDraftRecovery(data, dirty)
+  const recovery = useDraftRecovery(data, dirty, persist)
   const { snapshot, discard } = recovery
   const [stamp, setStamp] = useState<Stamp>({ label: '尚未保存' })
   const locked = useRef<Job | null>(null)
   const revision = useRef(0)
+  const sessionRef = useRef(0)
   const latest = useRef({ draft, tags })
   const plan = autosavePlan(record, !!draft.title.trim() && validSlug(draft.slug))
   const localOnly =
     plan?.target === 'snapshot' || missing || !!conflict || failed === 'server' || failed === 'auth'
   const readOnly = job !== null && job !== 'autosave'
+
+  useLayoutEffect(() => {
+    const invalidate = () => {
+      sessionRef.current++
+    }
+    document.addEventListener('kumoma:discard-draft', invalidate)
+    return () => {
+      document.removeEventListener('kumoma:discard-draft', invalidate)
+      invalidate()
+    }
+  }, [])
 
   function fileBlocked() {
     if (!locked.current) return false
@@ -143,6 +157,7 @@ export function useArticleDraft({
     setStamp((prev) => ({ ...prev, label: localOnly ? '本地快照待保存' : '等待自动保存' }))
   }
   function load(post: PublishedPost | null, imported?: Article) {
+    sessionRef.current++
     const fields = imported || (post ? editablePost(post) : blankArticle)
     const text = fields.tags.join('，')
     recovery.open(post?.slug ?? '', fields, text, !!imported)
@@ -248,6 +263,7 @@ export function useArticleDraft({
     )
       return
     if (!begin(auto ? 'autosave' : 'save')) return
+    const session = sessionRef.current
     const sent = revision.current
     const editing = !!original && !copy
     const expected = mode === 'overwrite' ? conflict?.server.updated_at : version
@@ -266,6 +282,7 @@ export function useArticleDraft({
         body,
         method: editing ? 'PUT' : 'POST',
       })
+      if (session !== sessionRef.current) return
       setRecord(saved)
       setVersion(saved.updated_at)
       setConflict(null)
@@ -295,6 +312,7 @@ export function useArticleDraft({
       void reload()
       return true
     } catch (e) {
+      if (session !== sessionRef.current) return
       const server = serverConflict(e)
       if (server) {
         // 弹窗的改动只在明确提交后进入冲突版本，保证覆盖重试带上本次填写的信息。
@@ -325,14 +343,29 @@ export function useArticleDraft({
         if (!localOnly && sent === revision.current) setFailed('invalid')
       }
     } finally {
-      end()
+      if (session === sessionRef.current) end()
     }
   }
-  function pull() {
-    if (!conflict || locked.current) return
-    load(conflict.server)
+  async function pull() {
+    if (!conflict || !begin('load')) return
+    const session = sessionRef.current
+    let latestPost: PublishedPost
+    let cached = false
+    try {
+      latestPost = await api<PublishedPost>(endpoint(conflict.server.slug), { token })
+    } catch {
+      latestPost = conflict.server
+      cached = true
+    }
+    if (session !== sessionRef.current) return
+    end()
+    load(latestPost)
     void reload()
-    notify('已拉取服务端版本', 'note')
+    if (cached) {
+      const warning = '未能拉取最新版，已载入冲突时的服务端副本。请联网后重新核对。'
+      setMessage(warning)
+      notify(warning, 'warning')
+    } else notify('已拉取服务端最新版', 'note')
   }
   useEffect(() => {
     if (failed !== 'auth') return
@@ -346,7 +379,7 @@ export function useArticleDraft({
   }, [active, token, failed])
 
   useEffect(() => {
-    if (!dirty || busy || failed === 'local' || snapshot) return
+    if (!dirty || navigating || busy || failed === 'local' || snapshot) return
     // 重新登录也遵守发布设置锁。关闭弹窗后才重新计时，期间保留本机快照。
     if (!localOnly && (failed || !active || !plan || settingsOpen)) return
     const timer = window.setTimeout(
@@ -373,6 +406,7 @@ export function useArticleDraft({
     snapshot,
     token,
     active,
+    navigating,
     settingsOpen,
   ])
 

@@ -2,7 +2,7 @@ import { siteDate } from '../../lib/siteDate.ts'
 import { useEffect, useRef, useState, type SubmitEvent } from 'react'
 import { Bell, Globe, Leaf, LockKeyhole, Send, X } from 'lucide-react'
 import { moods, paperKey, parsePapers, type Paper } from '../../lib/papers'
-import { api, ApiError, errorText, plain, type GuestPaper } from '../../lib/api'
+import { api, ApiError, submissionError, plain, type GuestPaper } from '../../lib/api'
 import { useRemote } from '../../lib/remote'
 import WebsiteField from '../layout/WebsiteField'
 import { notify } from '../../lib/feedback'
@@ -195,7 +195,7 @@ export default function PaperWall({ embedded = false }: { embedded?: boolean }) 
           setMode('offline')
           void reload()
         }
-        setError(errorText(error))
+        setError(submissionError(error))
         return
       } finally {
         submitting.current = false
@@ -283,67 +283,69 @@ export default function PaperWall({ embedded = false }: { embedded?: boolean }) 
           )}
         </div>
         <form onSubmit={post}>
-          <WebsiteField />
-          <label className="nickname">
-            昵称
-            <input required name="name" maxLength={16} placeholder="怎么称呼你？" autoComplete="nickname" />
-          </label>
-          <fieldset>
-            <legend>此刻心情</legend>
-            <div className="tags">
-              {moods.map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  className="chip"
-                  aria-pressed={t === mood}
-                  onClick={() => setMood(t)}
-                >
-                  {t}
-                </button>
-              ))}
+          <fieldset disabled={sending}>
+            <WebsiteField />
+            <label className="nickname">
+              昵称
+              <input required name="name" maxLength={16} placeholder="怎么称呼你？" autoComplete="nickname" />
+            </label>
+            <fieldset>
+              <legend>此刻心情</legend>
+              <div className="tags">
+                {moods.map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    className="chip"
+                    aria-pressed={t === mood}
+                    onClick={() => setMood(t)}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            <fieldset className="paper-colors">
+              <legend>纸色</legend>
+              <div className="tags">
+                {(Object.keys(colors) as (keyof typeof colors)[]).map((c) => (
+                  <button
+                    key={c}
+                    data-paper={c}
+                    type="button"
+                    className="chip"
+                    aria-pressed={style === c}
+                    onClick={() => setStyle(c)}
+                  >
+                    {colors[c]}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            <label className="message">
+              一句话
+              <textarea
+                required
+                name="message"
+                maxLength={96}
+                rows={3}
+                placeholder="把今天的小事，留给下一阵风……"
+                onChange={(event) => setLength(event.currentTarget.value.length)}
+              />
+            </label>
+            <div className="section-head">
+              <span
+                className="mono"
+                title="本页纸笺最多 96 个输入单位，部分表情占两格。接口最多 160 个 Unicode 字符。"
+              >
+                {length} / 96
+              </span>
+              <button className="btn primary cut" type="submit" disabled={!ready || sending || loading}>
+                <Send size={16} />
+                {sending ? '投递中…' : local ? '保存本地纸笺' : '公开投递纸笺'}
+              </button>
             </div>
           </fieldset>
-          <fieldset className="paper-colors">
-            <legend>纸色</legend>
-            <div className="tags">
-              {(Object.keys(colors) as (keyof typeof colors)[]).map((c) => (
-                <button
-                  key={c}
-                  data-paper={c}
-                  type="button"
-                  className="chip"
-                  aria-pressed={style === c}
-                  onClick={() => setStyle(c)}
-                >
-                  {colors[c]}
-                </button>
-              ))}
-            </div>
-          </fieldset>
-          <label className="message">
-            一句话
-            <textarea
-              required
-              name="message"
-              maxLength={96}
-              rows={3}
-              placeholder="把今天的小事，留给下一阵风……"
-              onChange={(event) => setLength(event.currentTarget.value.length)}
-            />
-          </label>
-          <div className="section-head">
-            <span
-              className="mono"
-              title="本页纸笺最多 96 个输入单位，部分表情占两格。接口最多 160 个 Unicode 字符。"
-            >
-              {length} / 96
-            </span>
-            <button className="btn primary cut" type="submit" disabled={!ready || sending || loading}>
-              <Send size={16} />
-              {sending ? '投递中…' : local ? '保存本地纸笺' : '公开投递纸笺'}
-            </button>
-          </div>
           {error && (
             <p className="desk-error" role="alert">
               {error}

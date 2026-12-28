@@ -89,9 +89,11 @@ test('中文迁移 Slug 在阅读器地址中无损往返，拒绝路径和查�
 test('文章列表的关键词、分类、标签可组合筛选', () => {
   const all = mergePosts(local, online)
   assert.equal(filterPosts(all, '游戏', '美术', ' canvas ')[0].slug, '开发手记-01')
-  assert.equal(filterPosts(all, '全部', '', '秋日拾果').length, 1)
+  assert.equal(filterPosts(all, '', '', '秋日拾果').length, 1)
   assert.equal(filterPosts(all, '游戏', 'WAL', '').length, 0)
-  assert.equal(filterPosts(all, '全部', '', '').length, 3)
+  assert.equal(filterPosts(all, '', '', '').length, 3)
+  const namedAll = { ...all[0], category: '全部' }
+  assert.deepEqual(filterPosts([...all, namedAll], '全部', '', ''), [namedAll])
   assert.equal(words('初秋的轻风 FastAPI + SQLite 3'), 8)
   assert.deepEqual(Object.keys(presets), ['paper', 'night', 'hud', 'journal'])
 })
@@ -117,7 +119,10 @@ test('代理返回 HTML 或格式错误的 JSON 401 都能派发过期事件，�
     else delete globalThis.document
   })
   let expired = 0
-  document.addEventListener('kumoma:auth-expired', () => expired++)
+  document.addEventListener('kumoma:auth-expired', (event) => {
+    assert.equal(event.detail.token, 'test')
+    expired++
+  })
   for (const type of ['text/html', 'application/json']) {
     globalThis.fetch = async () =>
       new Response('<html>expired</html>', { status: 401, headers: { 'Content-Type': type } })

@@ -3,7 +3,7 @@ import re
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated
 
@@ -71,6 +71,13 @@ def timestamp() -> str:
     return datetime.now(UTC).isoformat(timespec="milliseconds")
 
 
+def next_revision(now: str, previous: str | None) -> str:
+    """写锁内推进 UTC 毫秒版本，避免同毫秒写入或时钟回拨复用旧版本。"""
+    if previous is None or now > previous:
+        return now
+    return (datetime.fromisoformat(previous) + timedelta(milliseconds=1)).isoformat(timespec="milliseconds")
+
+
 def connect(path: Path) -> sqlite3.Connection:
     db = sqlite3.connect(path, timeout=5, check_same_thread=False)
     db.row_factory = sqlite3.Row
@@ -136,7 +143,8 @@ def update_post(conn: sqlite3.Connection, old: str, data: dict, *, placeholder_o
         UPDATE posts SET slug=:slug, title=:title, summary=:summary, content_md=:content_md, word_count=:word_count,
             category=:category, tags_json=:tags_json, style_preset=:style_preset, cover=:cover,
             series=:series, series_order=:series_order, related_projects_json=:related_projects_json,
-            status=:status, migrated_from=:migrated_from, original_url=:original_url, updated_at=:updated_at
+            status=:status, migrated_from=:migrated_from, original_url=:original_url,
+            created_at=:created_at, updated_at=:updated_at
         WHERE slug=:old""" + condition, {**data, "old": old}).rowcount
 
 
@@ -167,14 +175,24 @@ def initialize(settings: Settings) -> dict[str, dict]:
         if entries is None:
             return {}
         with conn:
+            conn.execute("BEGIN IMMEDIATE")
+            drafts = {row["slug"] for row in conn.execute(
+                "SELECT slug FROM posts WHERE status='draft' AND content_md IS NOT NULL"
+            )}
+            conflicts = [entry["slug"] for entry in entries if entry["slug"] in drafts]
+            if conflicts:
+                raise ValueError("静态公开文章与在线草稿的 Slug 冲突：" + "、".join(conflicts)
+                                 + "。请更改静态文章或草稿的 Slug 后重新部署。")
             conn.execute("UPDATE posts SET status='draft' WHERE content_md IS NULL")
+            # 重新同步静态发布日期时保留旧行的修订版本，下一次导入要以它为下限。
+            revision = timestamp()
             for item in entries:
                 conn.execute("""
                     INSERT INTO posts(slug,title,summary,category,tags_json,style_preset,
                         related_projects_json,status,created_at,updated_at)
-                    VALUES(:slug,:title,'','', '[]','paper','[]','published',:date,:date)
+                    VALUES(:slug,:title,'','', '[]','paper','[]','published',:date,:revision)
                     ON CONFLICT(slug) DO UPDATE SET title=excluded.title,status='published',
-                        created_at=excluded.created_at,updated_at=excluded.updated_at
+                        created_at=excluded.created_at
                         WHERE posts.content_md IS NULL
-                    """, item)
+                    """, {**item, "revision": revision})
     return {item["slug"]: item for item in entries}

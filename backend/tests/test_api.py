@@ -69,6 +69,14 @@ class API(unittest.TestCase):
         self.assertEqual(response.status_code, 201, response.text)
         return response.json()
 
+    def test_adjacent_logins_have_distinct_tokens_even_in_the_same_second(self):
+        with patch("app.auth.datetime") as clock:
+            clock.now.return_value = datetime.now(UTC)
+            first, second = self.login(), self.login()
+        self.assertNotEqual(first, second)
+        for auth in (first, second):
+            self.assertEqual(self.client.get("/api/studio/posts", headers=auth).status_code, 200)
+
     def test_post_reading_units_match_reader(self):
         from app.db import reading_words
 
@@ -345,7 +353,7 @@ class API(unittest.TestCase):
         note = self.client.get("/api/posts/note").json()
         self.assertEqual(note["style_preset"], "paper")
         self.assertEqual(note["related_projects"], [])
-        self.assertEqual(note["updated_at"], note["created_at"])
+        self.assertEqual(note["created_at"], "2026-12-01T00:00:00.000+00:00")
         self.assertEqual(note["content_md"], "正文 A_2\n---\n尾行")
         self.assertEqual(self.client.get("/api/posts").json()[0]["word_count"], 5)
 
@@ -418,7 +426,7 @@ class API(unittest.TestCase):
         self.assertEqual(sync("2026-12-11")["created_at"], "2026-12-11T00:00:00.000+00:00")
         second = sync("2026-12-12T06:30:00+08:00")
         self.assertEqual(second["created_at"], "2026-12-11T22:30:00.000+00:00")
-        self.assertEqual(second["created_at"], second["updated_at"])
+        self.assertNotEqual(second["created_at"], second["updated_at"])
         source = self.settings.db.parent / "import"
         source.mkdir()
         (source / "tea.md").write_text(
@@ -432,6 +440,61 @@ class API(unittest.TestCase):
         again = sync("2027-02-01")
         self.assertEqual(again["updated_at"], edit["updated_at"])
         self.assertEqual(again["title"], POST["title"])
+
+    def test_static_reimport_same_date_rejects_stale_edit_and_delete(self):
+        root = self.settings.db.parent / "blog"
+        root.mkdir()
+        source = root / "cloud.md"
+        front = "---\ntitle: 云\npubDate: 2021-02-03\ncategory: 开发\nsummary: 摘要\n---\n"
+        source.write_text(front + "旧正文", encoding="utf8")
+        settings = replace(self.settings, sources=root)
+        url = "/api/studio/posts/cloud"
+        frozen = "2030-01-01T00:00:00.000+00:00"
+        with (
+            patch("app.db.timestamp", return_value=frozen),
+            patch("app.routes.studio.timestamp", return_value=frozen),
+            patch("scripts.import_static_posts.timestamp", return_value=frozen),
+            TestClient(create_app(settings)) as client,
+        ):
+            self.assertEqual(import_posts(settings, root), (1, 0))
+            old = client.get(url, headers=self.admin).json()
+            stale = {"expected_updated_at": old["updated_at"]}
+            self.assertEqual(client.delete(url, headers=self.admin, params=stale).status_code, 204)
+            placeholder = client.get("/api/posts/cloud").json()
+            self.assertEqual(old["updated_at"], "2030-01-01T00:00:00.001+00:00")
+            self.assertEqual(placeholder["updated_at"], "2030-01-01T00:00:00.002+00:00")
+            source.write_text(front + "新正文", encoding="utf8")
+            self.assertEqual(import_posts(settings, root), (1, 0))
+            post = client.get(url, headers=self.admin).json()
+            self.assertEqual(post["id"], old["id"])
+            self.assertEqual(post["updated_at"], "2030-01-01T00:00:00.003+00:00")
+            self.assertEqual(post["created_at"], "2021-02-03T00:00:00.000+00:00")
+            for result in [client.put(url, headers=self.admin, json={**POST, **stale}),
+                           client.delete(url, headers=self.admin, params=stale)]:
+                self.assertEqual(result.status_code, 409)
+                self.assertEqual(result.json()["detail"]["code"], "VERSION_CONFLICT")
+                self.assertEqual(result.json()["detail"]["server_post"], post)
+            self.assertEqual(client.get("/api/posts/cloud").json()["content_md"], "新正文")
+            feed = ET.fromstring(client.get("/api/rss.xml").content)
+            self.assertEqual(parsedate_to_datetime(feed.findtext("channel/item/pubDate")),
+                             datetime(2021, 2, 3, tzinfo=UTC))
+            current = {**POST, "expected_updated_at": post["updated_at"]}
+            self.assertEqual(client.put(url, headers=self.admin, json=current).status_code, 200)
+
+    def test_static_registry_conflicting_draft_aborts_entire_sync(self):
+        draft = self.publish(status="draft", content_md="私人草稿")
+        manifest = self.settings.db.with_name("static-posts.json")
+        settings = replace(self.settings, manifest=manifest)
+        entries = [{"slug": s, "title": "静态文", "date": "2025-01-01"} for s in ("sun", "tea", "cloud")]
+        manifest.write_text(json.dumps(entries[:1]), encoding="utf8")
+        initialize(settings)
+        manifest.write_text(json.dumps(entries[1:]), encoding="utf8")
+        with self.assertRaisesRegex(ValueError, "草稿.*cloud"):
+            initialize(settings)
+        self.assertEqual(self.client.get("/api/studio/posts/cloud", headers=self.admin).json(), draft)
+        self.assertEqual(self.client.get("/api/posts/cloud").status_code, 404)
+        self.assertEqual(self.client.get("/api/posts/tea").status_code, 404)
+        self.assertEqual(self.client.get("/api/posts/sun").status_code, 200)
 
     def test_concurrent_import_upgrades_once_and_rolls_back_failed_batch(self):
         root = self.settings.db.parent / "articles"
@@ -1102,18 +1165,65 @@ class API(unittest.TestCase):
         now = {"focus": "开发新关卡", "progress": 0, "game": "旅程", "gameProgress": 100,
                "anime": "云上", "stars": 5}
         self.assertEqual(self.client.get("/api/site-now").json(), {})
-        self.assertEqual(self.client.put(url, headers=self.admin, json=now).json(), now)
+        initial = self.client.put(url, headers=self.admin, json=now).json()
+        self.assertEqual(initial, {**now, "updated_at": initial["updated_at"]})
         for change in [{"progress": -1}, {"stars": 0}, {"stars": 6}, {"gameProgress": 101},
                        {"anime": " "}, {"game": "茶" * 65}, {"invalid": True}, {"progress": True}]:
             bad = self.client.put(url, headers=self.admin, json={**now, **change})
             self.assertEqual(bad.status_code, 422)
-        self.assertEqual(self.client.get("/api/site-now").json(), now)
+        self.assertEqual(self.client.get("/api/site-now").json(), initial)
         now.update(progress=33)
-        self.assertEqual(self.client.put(url, headers=self.admin, json=now).json(), now)
+        updated = self.client.put(url, headers=self.admin, json=now).json()
+        self.assertEqual(updated, {**now, "updated_at": updated["updated_at"]})
+        self.assertGreater(updated["updated_at"], initial["updated_at"])
         with TestClient(create_app(self.settings)) as client:
-            self.assertEqual(client.get("/api/site-now").json(), now)
+            self.assertEqual(client.get("/api/site-now").json(), updated)
         with closing(connect(self.settings.db)) as conn:
             self.assertEqual(conn.execute("SELECT count(*) FROM site_settings").fetchone()[0], 1)
+
+    def test_site_now_first_save_and_updates_require_matching_revision_when_supplied(self):
+        body = {"focus": "开发中", "progress": 10, "game": "旅程", "gameProgress": 5, "anime": "云上", "stars": 4}
+        version = None
+        for round_no in (1, 2):
+            barrier = Barrier(2)
+
+            def save(game):
+                payload = {**body, "game": game, "expected_updated_at": version}
+                barrier.wait(timeout=5)
+                return self.client.put("/api/studio/site-now", json=payload, headers=self.admin)
+
+            with (
+                patch("app.routes.studio.timestamp", return_value="2025-01-01T00:00:00.000+00:00"),
+                ThreadPoolExecutor(max_workers=2) as pool,
+            ):
+                results = list(pool.map(save, [f"甲{round_no}", f"乙{round_no}"]))
+            success, conflict = sorted(results, key=lambda r: r.status_code)
+            self.assertEqual((success.status_code, conflict.status_code), (200, 409))
+            self.assertIn("刷新", conflict.json()["detail"])
+            current = self.client.get("/api/site-now").json()
+            self.assertEqual(current, success.json())
+            self.assertNotIn("expected_updated_at", current)
+            self.assertGreater(current["updated_at"], version or "")
+            version = current["updated_at"]
+
+    def test_backup_filenames_fit_utf8_limit_and_reimport_with_original_slugs(self):
+        slugs = ["云" * n for n in (84, 85, 96)] + ["云" * 95 + "隙", "𠀀" * 96, "con"]
+        for slug in slugs:
+            self.publish(slug=slug)
+        folder = self.settings.db.parent / "restore"
+        response = self.client.get("/api/studio/backup.zip", headers=self.admin)
+        with ZipFile(BytesIO(response.content)) as archive:
+            names = [Path(name).name for name in archive.namelist() if name.startswith("posts/")]
+            self.assertEqual(len(set(names)), len(slugs))
+            self.assertIn(slugs[0] + ".md", names)
+            self.assertNotIn("con.md", names)
+            for name in names:
+                self.assertLessEqual(len(name.encode("utf8")), 255)
+            archive.extractall(folder)
+        restored = replace(self.settings, db=folder / "fresh.db", sources=folder / "posts")
+        self.assertEqual(import_posts(restored, restored.sources), (len(slugs), 0))
+        with closing(connect(restored.db)) as db:
+            self.assertEqual({r["slug"] for r in db.execute("SELECT slug FROM posts")}, set(slugs))
 
     def test_backup_zip_consistent_snapshot_and_markdown(self):
         public = self.publish(cover="/uploads/test.webp", migrated_from="CSDN",
@@ -1549,6 +1659,55 @@ class API(unittest.TestCase):
         response = self.client.post(endpoint, json={**POST, "series_order": True}, headers=self.admin)
         self.assertEqual(response.status_code, 422, response.text)
         self.assertEqual(self.publish(series_order="42")["series_order"], 42)
+
+    def test_yaml_ambiguous_text_survives_feed_and_import_without_exposing_drafts(self):
+        directory = self.settings.db.parent / "blog"
+        directory.mkdir()
+        tags = ["ON", "OFF", "yes", "no", "true", "false", "007"]
+        (directory / "tea.md").write_text(
+            "---\ntitle: ON\npubDate: 2026-01-02\ntags: [" + ", ".join(tags)
+            + "]\nsummary: false\ncategory: Yes\n---\n正文", encoding="utf8"
+        )
+        (directory / "draft.md").write_text("---\ndraft: yes\n---\n草稿", encoding="utf8")
+        settings = replace(self.settings, sources=directory)
+        with TestClient(create_app(settings)) as client:
+            for online in (False, True):
+                if online:
+                    self.assertEqual(import_posts(settings, directory), (1, 0))
+                    self.assertEqual(client.get("/api/posts/tea").json()["tags"], tags)
+                items = ET.fromstring(client.get("/api/rss.xml").content).findall("channel/item")
+                self.assertEqual(len(items), 1)
+                self.assertEqual(items[0].findtext("title"), "ON")
+                self.assertEqual(items[0].findtext("description"), "false")
+                self.assertEqual([c.text for c in items[0].findall("category")], ["Yes", *tags])
+
+    def test_16_bit_grayscale_png_keeps_midtones_in_webp(self):
+        steps = [0, 4096, 8192, 16384, 32768, 49152, 57344, 65535]
+        row = b"".join(value.to_bytes(2, "little") * 128 for value in steps)
+        image = Image.frombytes("I;16", (1024, 128), row * 128)
+        data = BytesIO()
+        image.save(data, "PNG", compress_level=0)
+        response = self.client.post("/api/studio/upload", headers=self.admin,
+                                    files={"file": ("gray.png", data.getvalue(), "image/png")})
+        self.assertEqual(response.status_code, 201, response.text)
+        self.assertEqual(response.json()["mime_type"], "image/webp")
+        with Image.open(BytesIO(self.client.get(response.json()["url"]).content)) as output:
+            pixels = output.convert("L")
+            for index, value in enumerate(steps):
+                self.assertAlmostEqual(pixels.getpixel((128 * index + 64, 64)), value / 257, delta=3)
+
+    def test_gray_png_exact_transparency_key_before_quantization(self):
+        row = b"".join(value.to_bytes(2, "little") * 128 for value in [32768, 32769])
+        image = Image.frombytes("I;16", (256, 64), row * 64)
+        data = BytesIO()
+        image.save(data, "PNG", transparency=32768, compress_level=0)
+        response = self.client.post("/api/studio/upload", headers=self.admin,
+                                    files={"file": ("alpha.png", data.getvalue(), "image/png")})
+        self.assertEqual(response.status_code, 201, response.text)
+        with Image.open(BytesIO(self.client.get(response.json()["url"]).content)) as output:
+            self.assertEqual(output.mode, "RGBA")
+            self.assertEqual(output.getpixel((64, 32))[3], 0)
+            self.assertEqual(output.getpixel((192, 32))[3], 255)
 
     def test_empty_yaml_tags_do_not_break_feed_or_import(self):
         directory = self.settings.db.parent / "blog"

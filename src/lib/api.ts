@@ -62,6 +62,7 @@ export type Media = {
 
 export type UploadResult = Media & { original_size_bytes: number; saved_percent: number }
 export type SiteNow = {
+  updated_at?: string
   focus: string
   progress: number
   game: string
@@ -89,6 +90,12 @@ export class ApiError extends Error {
 
 export function errorText(error: unknown) {
   return error instanceof ApiError ? error.message : '暂时无法连接云隙后端，请稍后重试。'
+}
+
+// 写入已完成但回包丢失时，直接重试可能产生第二份公开内容。
+export function submissionError(error: unknown) {
+  if (error instanceof ApiError && error.status >= 400 && error.status < 500) return error.message
+  return '网络中断，无法确认刚才是否已提交成功。请先刷新确认后再决定是否重发。'
 }
 
 // 留言只还原服务端编码的三个字符，由 React 作为纯文本输出。
@@ -144,7 +151,7 @@ export async function api<T>(
     }
     if (!response.ok || data === null || zip) {
       if (response.status === 401 && token && !signal?.aborted)
-        document.dispatchEvent(new CustomEvent('kumoma:auth-expired'))
+        document.dispatchEvent(new CustomEvent('kumoma:auth-expired', { detail: { token } }))
       const detail = data?.detail
       const structured = detail && typeof detail === 'object' ? detail : undefined
       const message = typeof detail === 'string' ? detail : structured?.message

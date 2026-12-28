@@ -9,7 +9,7 @@ from pydantic import TypeAdapter, ValidationError
 import yaml
 
 from .config import ROOT, Settings
-from .db import post_values
+from .db import post_values, timestamp
 from .models import Post, Slug
 
 _slug = TypeAdapter(Slug)
@@ -54,6 +54,23 @@ def static_slug(value, source: str, seen: set[str] | None = None) -> str:
     return slug
 
 
+class _FrontLoader(yaml.SafeLoader):
+    """字符串字段读取原始字面量，避免 YAML 1.1 把 ON、no、007 等变成布尔或数字。"""
+
+    def construct_mapping(self, node, deep=False):
+        # 仅改变文本字段的解析。draft、seriesOrder 等仍使用 SafeLoader 的类型规则。
+        result = super().construct_mapping(node, deep=True)
+        for key, value in node.value:
+            if key.value in ("title", "slug", "category", "summary", "series", "migratedFrom"):
+                if isinstance(value, yaml.ScalarNode) and result[key.value] is not None:
+                    result[key.value] = value.value
+            elif key.value in ("tags", "relatedProjects") and isinstance(value, yaml.SequenceNode):
+                result[key.value] = [self.construct_scalar(item) for item in value.value]
+            elif key.value == "tags" and isinstance(value, yaml.ScalarNode) and result["tags"] is not None:
+                result["tags"] = [value.value] if value.value else []
+        return result
+
+
 def documents(source: Path):
     # 先检查整棵目录中是否有非法来源。实际读取与 Astro 一样仅限第一层。
     for path in source.rglob("*"):
@@ -66,7 +83,7 @@ def documents(source: Path):
         match = _front.match(raw)
         if not match:
             raise ValueError(f"缺少 frontmatter: {file.name}")
-        meta = yaml.safe_load(match[1])
+        meta = yaml.load(match[1], Loader=_FrontLoader)
         if not isinstance(meta, dict):
             raise ValueError(f"{file.name} 的 YAML 文件头必须是对象")
         slug = static_slug(meta.get("slug") if meta.get("slug") is not None else name, file.name, slugs)
@@ -116,5 +133,5 @@ def imported_post(slug: str, meta: dict, markdown: str) -> dict:
     return {
         **post_values(post),
         "created_at": iso_date(meta["pubDate"]),
-        "updated_at": iso_date(meta.get("updatedDate") or meta["pubDate"]),
+        "updated_at": timestamp(),
     }

@@ -1,4 +1,4 @@
-import { useEffect, useState, type SubmitEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type SubmitEvent } from 'react'
 import {
   ArrowRight,
   ChartNoAxesCombined,
@@ -10,7 +10,7 @@ import {
   Radio,
   ShieldCheck,
 } from 'lucide-react'
-import { api, errorText } from '../../lib/api'
+import { api, ApiError, errorText } from '../../lib/api'
 import { discardDraft, guardStudio } from '../../lib/studioGuard'
 import { cleanSnapshots } from '../../lib/studioSnapshots'
 import Dashboard from './Dashboard'
@@ -37,6 +37,8 @@ export default function Studio() {
   const [nowDirty, setNowDirty] = useState(false)
   const [noteDirty, setNoteDirty] = useState(false)
   const unsaved = dirty || noteDirty || nowDirty
+  const dirtyRef = useRef(unsaved)
+  const [navigating, setNavigating] = useState(false)
   const [expired, setExpired] = useState(false)
 
   function clear() {
@@ -51,12 +53,6 @@ export default function Studio() {
     cleanSnapshots()
     setReady(true)
     const controller = new AbortController()
-    const lock = () => {
-      clear()
-      setExpired(true)
-      setMessage('验证已过期，请再次输入密钥。')
-    }
-    document.addEventListener('kumoma:auth-expired', lock)
     let saved = ''
     try {
       saved = sessionStorage.getItem(key) || ''
@@ -68,20 +64,31 @@ export default function Studio() {
           if (!controller.signal.aborted) setToken(saved)
         })
         .catch((error) => {
-          if (!controller.signal.aborted) setMessage(errorText(error))
+          if (controller.signal.aborted) return
+          if (error instanceof ApiError && error.status === 401) clear()
+          setMessage(errorText(error))
         })
         .finally(() => {
           if (!controller.signal.aborted) setBusy(false)
         })
     }
-    return () => {
-      controller.abort()
-      document.removeEventListener('kumoma:auth-expired', lock)
-    }
+    return () => controller.abort()
   }, [])
-  useEffect(() => {
-    if (unsaved) return guardStudio()
+  useLayoutEffect(() => {
+    if (!token) return
+    function lock(event: Event) {
+      if ((event as CustomEvent<{ token: string }>).detail?.token !== token) return
+      clear()
+      setExpired(true)
+      setMessage('验证已过期，请再次输入密钥。')
+    }
+    document.addEventListener('kumoma:auth-expired', lock)
+    return () => document.removeEventListener('kumoma:auth-expired', lock)
+  }, [token])
+  useLayoutEffect(() => {
+    dirtyRef.current = unsaved
   }, [unsaved])
+  useEffect(() => guardStudio(() => dirtyRef.current, setNavigating), [])
 
   async function login(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -120,7 +127,7 @@ export default function Studio() {
   }
 
   return (
-    <div className="studio">
+    <div className="studio" inert={navigating}>
       {(!token || expired) && (
         <section className="panel gate">
           <div className="gate-landscape">
@@ -206,6 +213,7 @@ export default function Studio() {
           </header>
           <div hidden={tab !== 0}>
             <ArticleEditor
+              navigating={navigating}
               active={tab === 0 && !expired}
               token={token}
               dirty={dirty}

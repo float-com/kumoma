@@ -34,7 +34,18 @@ def optimize(image: Image.Image, data: bytes, ext: str) -> tuple[bytes, str]:
 
     ImageOps.exif_transpose(image, in_place=True)
     alpha = image.has_transparency_data
-    pixels = image.convert("RGBA" if alpha else "RGB")
+    if image.mode.startswith("I;16") or image.mode == "I":
+        # 直接转 RGB 会截断高于 255 的灰度。按完整量程取整，原图仍可用于无损 PNG 回退。
+        gray = image.convert("I")
+        scaled = gray.point(lambda value: (value + 128) / 257).convert("L")
+        if alpha:
+            # tRNS 指定的透明值要在量化前精确匹配，避免相邻灰阶也消失。
+            opacity = [255] * 65536
+            opacity[image.info["transparency"]] = 0
+            scaled.putalpha(gray.point(opacity, "L"))
+        pixels = scaled.convert("RGBA" if alpha else "RGB")
+    else:
+        pixels = image.convert("RGBA" if alpha else "RGB")
     pixels.info.clear()
     pixels.thumbnail((2048, 2048), Image.Resampling.LANCZOS)
     candidate = BytesIO()

@@ -35,6 +35,8 @@ export function autosavePlan(record: Pick<Article, 'slug' | 'status'> | null, va
 }
 
 const prefix = 'kumoma-studio-snapshot:'
+const activePrefix = 'kumoma-studio-active:'
+const heartbeat = 15_000
 export const snapshotTTL = 7 * 24 * 60 * 60 * 1000
 export const snapshotKey = (original: string, instanceId?: string) =>
   prefix + (original || '__new__') + (instanceId ? ':' + instanceId : '')
@@ -82,6 +84,39 @@ function storage(): Storage | undefined {
     return window.localStorage
   } catch {
     return undefined
+  }
+}
+
+// 活跃标记只记录时间，不复制正文。异常退出的标记在三次心跳后失效。
+export function snapshotActive(instanceId?: string, store = storage(), now = Date.now()) {
+  if (!store || !instanceId) return false
+  try {
+    const stamp = Number(store.getItem(activePrefix + instanceId))
+    return stamp > 0 && Math.abs(now - stamp) < 3 * heartbeat
+  } catch {
+    // 无法核实时不接管其他窗口的副本。
+    return true
+  }
+}
+
+export function trackSnapshot(instanceId: string) {
+  const key = activePrefix + instanceId
+  const renew = () => {
+    try {
+      storage()?.setItem(key, String(Date.now()))
+    } catch {
+      // 配额不足时优先保留稿件，后续心跳重试。
+    }
+  }
+  renew()
+  const timer = window.setInterval(renew, heartbeat)
+  return () => {
+    window.clearInterval(timer)
+    try {
+      storage()?.removeItem(key)
+    } catch {
+      // 仍会按时间失效。
+    }
   }
 }
 
@@ -213,6 +248,16 @@ export function readSnapshot(original: string, store = storage(), now = Date.now
 
 export function cleanSnapshots(store = storage(), now = Date.now()) {
   listSnapshots(undefined, store, now)
+  if (!store) return
+  try {
+    for (let i = store.length - 1; i >= 0; i--) {
+      const key = store.key(i)
+      if (key?.startsWith(activePrefix) && !snapshotActive(key.slice(activePrefix.length), store, now))
+        store.removeItem(key)
+    }
+  } catch {
+    // 禁用本地存储时不影响进入写作台。
+  }
 }
 
 function quotaError(error: unknown) {

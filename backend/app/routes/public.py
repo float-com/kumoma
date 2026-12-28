@@ -36,8 +36,10 @@ def count_view(body: PageView, request: Request, conn: DB):
 
 @router.get("/site-now")
 def site_now(conn: DB):
-    row = conn.execute("SELECT value_json FROM site_settings WHERE key='now'").fetchone()
-    return SiteNow.model_validate_json(row[0]) if row else {}
+    row = conn.execute("SELECT value_json,updated_at FROM site_settings WHERE key='now'").fetchone()
+    if row is None:
+        return {}
+    return {**SiteNow.model_validate_json(row["value_json"]).model_dump(), "updated_at": row["updated_at"]}
 
 
 @router.get("/posts")

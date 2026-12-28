@@ -41,10 +41,10 @@ export function LatestNote() {
 
 export default function NoteFeed() {
   const { items, error, reload } = useNotes(45000)
-  const [filter, setFilter] = useState('全部')
-  const tags = ['全部', ...new Set(items.map((n) => n.tag))]
-  const active = tags.includes(filter) ? filter : '全部'
-  const visible = items.filter((n) => active === '全部' || n.tag === active)
+  const [filter, setFilter] = useState('')
+  const tags = ['', ...new Set(items.map((n) => n.tag).filter(Boolean))]
+  const active = tags.includes(filter) ? filter : ''
+  const visible = items.filter((n) => !active || n.tag === active)
   return (
     <>
       <div className="section-head feed-bar">
@@ -58,7 +58,7 @@ export default function NoteFeed() {
               data-tag={tag}
               onClick={() => setFilter(tag)}
             >
-              {tag}
+              {tag === '全部' ? '标签「全部」' : tag || '全部'}
             </button>
           ))}
         </div>

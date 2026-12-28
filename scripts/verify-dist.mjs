@@ -1,9 +1,9 @@
 // 构建后检查静态站内部链接和资源。在 CI 中也能执行，无需浏览器或联网。
-import { readFile, readdir, stat } from 'node:fs/promises'
+import { readFile, readdir } from 'node:fs/promises'
 import { gzipSync } from 'node:zlib'
-import { resolve, relative, sep } from 'node:path'
+import { resolve, sep } from 'node:path'
 import { checkBlogTree } from '../src/lib/staticBlog.ts'
-import { checkEditorBudget, checkRegistry, scanDocument } from './static-audit.mjs'
+import { checkEditorBudget, checkRegistry, hasAsset, linkedChunks, scanDocument } from './static-audit.mjs'
 import { navigation } from '../src/config/site.ts'
 import { resume } from '../src/config/resume.ts'
 import { resumePdf } from '../src/lib/resume.ts'
@@ -17,6 +17,7 @@ if (!URL.canParse(canonical)) throw Error('资源地址无效 index.html · cano
 const base = new URL(canonical)
 const paths = new Map()
 const files = await readdir(root, { recursive: true })
+const actualNames = new Set(files)
 const documents = files.filter((f) => /\.(html|css|svg)$/.test(f))
 for (const file of files) {
   if (/(^|[\\/])(?:CODEX[^\\/]*_PROMPT\.md|backend|[^\\/]*\.db(?:-wal|-shm)?|\.env[^\\/]*)$/i.test(file)) {
@@ -30,6 +31,7 @@ for (const pathname of [
   '/studio/',
   '/blog/read/',
   '/static-posts.json',
+  '/search-index.json',
   '/rss.xml',
   '/rss/',
   '/resume/',
@@ -89,12 +91,8 @@ for (const file of documents) {
     if (file !== 'index.html' && /<template\b[^>]*id="arrival-template"/.test(body))
       throw Error(file + ' 不应包含首页开场素材')
     const nav = body.match(/<nav\b[^>]*id="main-navigation"[^>]*>([\s\S]*?)<\/nav>/)?.[1] || ''
-    if (
-      (nav.match(/href="\/resume\/"/g) || []).length !== 1 ||
-      !body.includes('简历 resume PDF 求职 履历') ||
-      !body.includes('在线简历')
-    )
-      throw Error(file + ' 的简历导航或搜索入口不完整')
+    if ((nav.match(/href="\/resume\/"/g) || []).length !== 1)
+      throw Error(file + ' 的简历导航不完整')
     if (!/<link\b[^>]*type="application\/rss\+xml"[^>]*href="\/rss.xml"/.test(body))
       throw Error(file + ' 缺少 RSS 自动发现链接')
     if (!anchors.has('/rss/')) throw Error(file + ' 缺少订阅引导入口')
@@ -115,21 +113,14 @@ if (
   !editorFiles.some((file) => graph[file].editor.includes('@codemirror/view'))
 )
   throw Error('构建清单缺少 CodeMirror 编辑器')
-function dependencies(html, dynamic = true) {
-  const pending = Object.keys(graph).filter((file) => html.includes('/' + file))
-  const linked = new Set()
-  while (pending.length) {
-    const file = pending.pop()
-    if (linked.has(file) || !graph[file]) continue
-    linked.add(file)
-    pending.push(...graph[file].imports)
-    if (dynamic) pending.push(...graph[file].dynamic)
-  }
+function dependencies(html) {
+  const linked = linkedChunks(graph, html)
+  for (const file of linked) paths.set('/' + file, '可达 JS 分块 · .astro/studio-chunks.json')
   return linked
 }
 const studioHTML = await readFile(resolve(root, 'studio/index.html'), 'utf8')
 const studioFiles = dependencies(studioHTML)
-const eager = dependencies(studioHTML, false)
+const eager = linkedChunks(graph, studioHTML, false)
 const retryEntries = JSON.parse(await readFile(resolve(root, 'studio/editor-assets.json'), 'utf8'))
 for (const name of ['ArticleEditor', 'MarkdownEditor']) {
   const url = retryEntries[name]
@@ -168,16 +159,39 @@ console.log(
 )
 checkEditorBudget(gzipTotal)
 
+const search = JSON.parse(await readFile(resolve(root, 'search-index.json'), 'utf8'))
+if (!Array.isArray(search)) throw Error('search-index.json 必须是搜索条目数组')
+const indexed = new Set()
+for (const [i, item] of search.entries()) {
+  const source = `search-index.json[${i}]`
+  if (
+    !['type', 'title', 'href', 'keywords'].every((key) => typeof item?.[key] === 'string') ||
+    !item.href.startsWith('/') ||
+    new URL(item.href, base).origin !== base.origin
+  )
+    throw Error(source + ' 搜索条目无效')
+  const path = decodeURIComponent(new URL(item.href, base).pathname)
+  indexed.add(path)
+  paths.set(path, source)
+}
+if (
+  !search.some(
+    (item) =>
+      item.href === '/resume/' && item.title === '在线简历' && item.keywords.includes('简历 resume PDF 求职 履历'),
+  )
+)
+  throw Error('search-index.json 缺少在线简历或搜索关键词')
+
 const registry = JSON.parse(await readFile(resolve(root, 'static-posts.json'), 'utf8'))
-for (const slug of checkRegistry(registry, generated)) paths.set(`/blog/${slug}/`, '静态文章登记')
+for (const slug of checkRegistry(registry, generated)) {
+  const path = `/blog/${slug}/`
+  if (!indexed.has(path)) throw Error('search-index.json 缺少静态文章 ' + path)
+  paths.set(path, '静态文章登记')
+}
 let missing = 0
 for (const [url, from] of paths) {
-  let path = resolve(root, '.' + url)
-  if (relative(root, path).startsWith('..')) throw Error('路径越界 ' + url)
-  if ((await stat(path).catch(() => null))?.isDirectory()) path = resolve(path, 'index.html')
-  const info = await stat(path).catch(() => null)
-  if (!info?.isFile() || !info.size) {
-    console.error(`缺少资源 ${url}，引用位置 ${from}`)
+  if (!(await hasAsset(root, actualNames, url))) {
+    console.error(`缺少资源或路径大小写不一致 ${url}，引用位置 ${from}`)
     missing++
   }
 }

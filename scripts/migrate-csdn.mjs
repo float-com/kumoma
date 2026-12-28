@@ -7,6 +7,7 @@ import { link, mkdir, readFile, readdir, rename, stat, unlink, writeFile } from 
 import { statSync } from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
 import { basename, join, resolve } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { parse, stringify } from 'yaml'
 import { unified } from 'unified'
 import remarkParse from 'remark-parse'
@@ -220,6 +221,20 @@ function articleDate(value, field) {
   return day && value === day ? day : date.toISOString()
 }
 
+// Windows 可能短暂占用刚生成的目标。只重试原子替换，始终不先删除已有文章。
+async function replaceArticle(temp, file) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await rename(temp, file)
+    } catch (error) {
+      const busy =
+        error.code === 'EBUSY' || (process.platform === 'win32' && ['EPERM', 'EACCES'].includes(error.code))
+      if (!busy || attempt >= 5) throw error
+      await delay(25 * 2 ** attempt)
+    }
+  }
+}
+
 async function convert({ input, name, file, slug, existing }) {
   if (!dryRun && !force && existing) {
     console.log('跳过已有文章', slug)
@@ -255,18 +270,21 @@ async function convert({ input, name, file, slug, existing }) {
       : ''
   const fallbackDate = (await stat(input)).mtime
   const date = articleDate(data.pubDate ?? data.date ?? fallbackDate, 'pubDate')
-  const tags = Array.isArray(data.tags) ? data.tags : String(data.tags || '').split(/[,，\s]+/)
+  const tags = Array.isArray(data.tags) ? data.tags : String(data.tags ?? '').split(/[,，\s]+/)
   const meta = {
     title: String(data.title ?? '').trim() || text(heading).trim() || name,
     pubDate: date,
     ...(updated && { updatedDate: updated }),
-    category: String(
-      data.category || (Array.isArray(data.categories) ? data.categories[0] : data.categories) || '技术笔记',
-    ),
-    tags: tags.filter(Boolean).map(String),
-    summary: String(
-      data.summary || data.description || Array.from(text(paragraph)).slice(0, 110).join('') || name,
-    ),
+    category:
+      String(data.category ?? '') ||
+      String((Array.isArray(data.categories) ? data.categories[0] : data.categories) ?? '') ||
+      '技术笔记',
+    tags: tags.map((tag) => String(tag ?? '')).filter(Boolean),
+    summary:
+      String(data.summary ?? '') ||
+      String(data.description ?? '') ||
+      Array.from(text(paragraph)).slice(0, 110).join('') ||
+      name,
     ...(data.cover && { cover: String(data.cover) }),
     migratedFrom: 'CSDN',
     ...(data.originalUrl && { originalUrl: data.originalUrl }),
@@ -326,8 +344,10 @@ async function convert({ input, name, file, slug, existing }) {
   // 首次下载失败仍可检查草稿。已有目标只在完整成功且显式 --force 时替换。
   const temp = join(target, '.' + randomUUID() + '.tmp')
   try {
-    await writeFile(temp, `---\n${stringify(meta)}---\n\n${body}\n`, { flag: 'wx' })
-    if (force && !failed) await rename(temp, file)
+    // PyYAML 使用 YAML 1.1，显式引用 ON、no 等可能被自动转为布尔值的字符串。
+    const header = stringify(meta, { compat: 'yaml-1.1' })
+    await writeFile(temp, `---\n${header}---\n\n${body}\n`, { flag: 'wx' })
+    if (force && !failed) await replaceArticle(temp, file)
     else await link(temp, file)
   } finally {
     await unlink(temp).catch((error) => {

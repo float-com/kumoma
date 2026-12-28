@@ -2,6 +2,7 @@ import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { outlineTokens } from './scrollSync'
 import { enhanceCode } from './codeBlocks'
+import { headingAnchors } from './headingAnchors'
 
 export type Heading = { id: string; text: string; sub: boolean }
 
@@ -88,9 +89,24 @@ export function renderMarkdown(
       el.parentElement.dataset.language = language.toLowerCase()
     el.removeAttribute('class')
   }
+  // 仅正文分配页面级锚点，写作台可同时存在两个同名预览。
+  const anchors = headingAnchors((id) => {
+    const node = document.getElementById(id)
+    return !!node && !root.contains(node)
+  })
+  if (zoom) {
+    for (const el of fragment.querySelectorAll('h1,h2,h3,h4,h5,h6'))
+      el.id = anchors.add(el.textContent?.trim() ?? '')
+  }
   for (const link of fragment.querySelectorAll('a')) {
-    if (!safeLink(link.getAttribute('href') || '')) link.removeAttribute('href')
-    else link.rel = 'noopener noreferrer'
+    const href = link.getAttribute('href') || ''
+    const target = zoom && href.startsWith('#') && anchors.resolve(href)
+    if (target) link.setAttribute('href', '#' + encodeURIComponent(target))
+    else if (!safeLink(href)) {
+      link.removeAttribute('href')
+      continue
+    }
+    link.rel = 'noopener noreferrer'
   }
   for (const img of fragment.querySelectorAll('img')) {
     if (!safeLink(img.getAttribute('src') || '', true)) {
@@ -110,7 +126,6 @@ export function renderMarkdown(
     }
   }
   const headings = [...fragment.querySelectorAll<HTMLElement>('h2,h3')].map((el, i) => {
-    if (zoom) el.id = 'section-' + (i + 1)
     return { id: el.id, text: el.textContent || '章节 ' + (i + 1), sub: el.tagName === 'H3' }
   })
   const snippets = [

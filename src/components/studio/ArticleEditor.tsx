@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Preset } from '../../lib/api'
 import type { StudioView } from '../../lib/scrollSync'
 import { useArticleDraft, type EditorProps } from './useArticleDraft'
+import { parseTags } from '../../lib/studioSnapshots'
 import ArticleLibrary from './ArticleLibrary'
 import EditorWorkspace from './EditorWorkspace'
 import PublishDialog from './PublishDialog'
@@ -12,7 +13,7 @@ export default function ArticleEditor(props: EditorProps) {
   const [previewStyle, setPreviewStyle] = useState<Preset>()
   const [publishing, setPublishing] = useState(false)
   const opener = useRef<HTMLElement | null>(null)
-  const { active, token } = props
+  const { active, token, navigating } = props
   const model = useArticleDraft({
     ...props,
     active: active && !!canvas,
@@ -52,11 +53,12 @@ export default function ArticleEditor(props: EditorProps) {
     function shortcut(e: KeyboardEvent) {
       if (e.isComposing || (!e.ctrlKey && !e.metaKey) || e.key.toLowerCase() !== 's') return
       e.preventDefault()
-      if (!e.repeat && !document.querySelector('dialog[open]')) void save(published ? 'published' : 'draft')
+      if (!navigating && !e.repeat && !document.querySelector('dialog[open]'))
+        void save(published ? 'published' : 'draft')
     }
     window.addEventListener('keydown', shortcut, true)
     return () => window.removeEventListener('keydown', shortcut, true)
-  }, [writing, published, save])
+  }, [writing, published, save, navigating])
   useEffect(() => {
     if (comparing || model.missing) setPublishing(false)
   }, [comparing, model.missing])
@@ -96,18 +98,18 @@ export default function ArticleEditor(props: EditorProps) {
       )}
       {canvas && publishing && !comparing && !model.missing && (
         <PublishDialog
-          suspended={!writing}
+          suspended={!writing || navigating}
           previewStyle={setPreviewStyle}
           model={model}
           token={token}
           close={() => setPublishing(false)}
         />
       )}
-      {writing && conflict && comparing && (
+      {writing && !navigating && conflict && comparing && (
         <VersionDialog
           key={conflict.server.updated_at}
           server={conflict.server}
-          local={draft}
+          local={{ ...draft, tags: parseTags(model.tags) }}
           intent={conflict.intent}
           version={model.version}
           message={conflict.message}

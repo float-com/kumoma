@@ -125,6 +125,10 @@ class SiteNow(Form):
     stars: int = Field(strict=True, ge=1, le=5)
 
 
+class SiteNowUpdate(SiteNow):
+    expected_updated_at: str | None = Field(default=None, max_length=64)
+
+
 _slug = TypeAdapter(Slug)
 
 

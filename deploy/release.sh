@@ -68,6 +68,18 @@ switch_path() {
     exchange "$1" "$2"
 }
 
+api_ready() {
+    local attempt
+    for attempt in {1..12}; do
+        if curl --fail --silent --max-time 3 "http://127.0.0.1:$port/api/health" |
+            "$python" -c 'import json,sys; sys.exit(json.load(sys.stdin).get("status") != "ok")' 2>/dev/null; then
+            return 0
+        fi
+        sleep 1
+    done
+    return 1
+}
+
 finish() {
     local code=$? incomplete=0 restart=0 i
     trap - EXIT
@@ -85,6 +97,10 @@ finish() {
         # 即使在首次 restart 前失败，只要换过虚拟环境，也必须重启还原后的服务。
         if (( restart )); then
             "${admin[@]}" systemctl restart "$service" || incomplete=1
+            if ! api_ready; then
+                echo '严重告警：回滚后 /api/health 仍未就绪' >&2
+                incomplete=1
+            fi
             "${admin[@]}" systemctl is-active --quiet "$service" || incomplete=1
         fi
     fi
@@ -145,6 +161,35 @@ for name in previous - current:
     shutil.copy2(old / name, new / name)
 PY
 
+# 只取存储模式，不执行或输出 .env。若密钥文件仅服务账号可读，沿用现有 SDK，
+# 最终由服务在启动时按实际配置再次检查。
+cos_ready() {
+    "$1" -I -B -c 'from qcloud_cos import CosConfig, CosS3Client' 2>/dev/null
+}
+storage=local
+if [[ -r $backend/.env ]]; then
+    storage=$("$python" -I -B - "$backend/.env" <<'PY'
+import sys
+from dotenv import dotenv_values
+
+config = dotenv_values(sys.argv[1], encoding="utf-8-sig", interpolate=False)
+print((config.get("KUMOMA_MEDIA_STORAGE") or "local").strip().lower())
+PY
+    )
+elif cos_ready "$python"; then
+    storage=cos
+fi
+extra=()
+if [[ $storage == cos ]]; then extra+=(cos-python-sdk-v5); fi
+
+check_env() {
+    "$1" -m pip check
+    if [[ $storage == cos ]] && ! cos_ready "$1"; then
+        echo 'COS 依赖缺失或不可用，请检查 cos-python-sdk-v5，停止发布' >&2
+        return 1
+    fi
+}
+
 # 虚拟环境中的命令含绝对路径，故新环境就地创建、检查后只切换入口链接。
 if ! cmp -s "$backend/requirements.txt" "$work/backend/requirements.txt"; then
     new_env=$(mktemp -d "$backend/.venv-release.XXXXXXXXXX")
@@ -157,29 +202,21 @@ print((Path(sys.base_exec_prefix) / "bin" / exe).resolve(strict=True))')
     [[ -x $base_python && $base_python != "$backend/"* ]] ||
         { echo '请检查服务器 Python 基础解释器路径' >&2; exit 1; }
     "$base_python" -m venv "$new_env"
-    "$new_env/bin/python" -m pip install --disable-pip-version-check --no-cache-dir -r "$work/backend/requirements.txt"
-    "$new_env/bin/python" -m pip check
+    "$new_env/bin/python" -m pip install --disable-pip-version-check --no-cache-dir "${extra[@]}" -r "$work/backend/requirements.txt"
+    check_env "$new_env/bin/python"
     touch "$new_env/.kumoma-venv"
     chmod 755 "$new_env"
     ln -s -- "$new_env" "$work/venv"
     switch_path "$backend/.venv" "$work/venv"
 else
-    "$python" -m pip check
+    check_env "$python"
 fi
 switch_path "$backend/app" "$work/backend/app"
 switch_path "$backend/requirements.txt" "$work/backend/requirements.txt"
 switch_path "$web" "$assets/next"
 "${admin[@]}" systemctl restart "$service"
-for attempt in {1..12}; do
-    if curl --fail --silent --max-time 3 "http://127.0.0.1:$port/api/health" |
-        "$python" -c 'import json,sys; sys.exit(json.load(sys.stdin).get("status") != "ok")' 2>/dev/null; then
-        "${admin[@]}" systemctl is-active --quiet "$service"
-        "${admin[@]}" nginx -t
-        "${admin[@]}" systemctl is-active --quiet nginx
-        echo 'FastAPI /api/health 正常，Nginx 配置和运行状态正常。'
-        exit 0
-    fi
-    sleep 1
-done
-echo 'API 健康检查超时' >&2
-exit 1
+api_ready || { echo 'API 健康检查超时' >&2; exit 1; }
+"${admin[@]}" systemctl is-active --quiet "$service"
+"${admin[@]}" nginx -t
+"${admin[@]}" systemctl is-active --quiet nginx
+echo 'FastAPI /api/health 正常，Nginx 配置和运行状态正常。'

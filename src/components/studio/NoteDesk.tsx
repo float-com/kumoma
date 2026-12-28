@@ -1,9 +1,18 @@
 import { siteDateTime } from '../../lib/siteDate.ts'
 import { useRef, useState, type SubmitEvent } from 'react'
 import { ArrowUpRight, ImagePlus, Send, Trash2 } from 'lucide-react'
-import { api, ApiError, errorText, upload, uploadSummary, type OnlineNote } from '../../lib/api'
+import {
+  api,
+  ApiError,
+  errorText,
+  submissionError,
+  upload,
+  uploadSummary,
+  type OnlineNote,
+} from '../../lib/api'
 import { useRemote } from '../../lib/remote'
 import { notify } from '../../lib/feedback'
+import { useFormRevision } from './useFormRevision'
 
 export default function NoteDesk({ token, setDirty }: { token: string; setDirty: (dirty: boolean) => void }) {
   const { data: notes = [], reload, error } = useRemote<OnlineNote[]>('/api/notes')
@@ -11,15 +20,18 @@ export default function NoteDesk({ token, setDirty }: { token: string; setDirty:
   const locked = useRef(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
-  async function perform(task: () => Promise<void>) {
+  const { changed, checkpoint } = useFormRevision(token, setDirty)
+  async function perform(task: (current: () => boolean) => Promise<void>, describe = errorText) {
     if (locked.current) return
+    const current = checkpoint()
     locked.current = true
     setBusy(true)
     setMessage('')
     try {
-      await task()
+      await task(current)
     } catch (e) {
-      setMessage(errorText(e))
+      if (!current()) return
+      setMessage(describe(e))
       if (e instanceof ApiError && e.status === 409) await reload()
     } finally {
       locked.current = false
@@ -30,31 +42,33 @@ export default function NoteDesk({ token, setDirty }: { token: string; setDirty:
     e.preventDefault()
     const form = e.currentTarget
     const fields = Object.fromEntries(new FormData(form))
-    void perform(async () => {
+    void perform(async (current) => {
       await api('/api/studio/notes', {
         method: 'POST',
         token,
         body: { ...fields, image: image || null, link: fields.link || null },
       })
+      if (!current()) return
       form.reset()
       setImage('')
       setDirty(false)
       notify('微动态已发布', 'note')
       await reload()
-    })
+    }, submissionError)
   }
   function remove(note: OnlineNote) {
     if (!confirm('确定删除这条动态？')) return
-    void perform(async () => {
+    void perform(async (current) => {
       const identity = new URLSearchParams({ expected_created_at: note.created_at })
       await api('/api/studio/notes/' + note.id + '?' + identity, { method: 'DELETE', token })
+      if (!current()) return
       notify('动态已删除', 'note')
       await reload()
     })
   }
   return (
     <div className="note-desk">
-      <form className="panel" onSubmit={send} onChange={() => setDirty(true)}>
+      <form className="panel" onSubmit={send} onChange={changed}>
         <fieldset disabled={busy}>
           <h2>记下此刻</h2>
           <div className="note-fields">
@@ -94,11 +108,13 @@ export default function NoteDesk({ token, setDirty }: { token: string; setDirty:
                 disabled={busy}
                 accept="image/png,image/jpeg,image/webp,image/gif"
                 onChange={(e) => {
+                  e.stopPropagation()
                   const file = e.target.files?.[0]
                   if (file)
-                    void perform(async () => {
+                    void perform(async (current) => {
                       const media = await upload(file, token)
-                      setDirty(true)
+                      if (!current()) return
+                      changed()
                       setImage(media.url)
                       notify('配图已上传', 'note', uploadSummary([media]))
                     })

@@ -5,20 +5,29 @@ import { readUrl } from '../../lib/articles'
 import type { PostSummary } from '../../lib/api'
 import { unlock } from '../../lib/feedback'
 import Dialog from './Dialog'
-import { projects } from '../../config/projects'
+import { loadSearchIndex, navigationEntries, type SearchItem } from '../../lib/searchIndex'
 
-export type SearchItem = { title: string; type: string; keywords: string; href: string }
-
-// 作品索引由搜索组件和作品集共享，避免把所有游戏名称写入每一页的顶栏 HTML。
-const works: SearchItem[] = projects.map((p) => ({
-  title: p.name,
-  type: '作品',
-  href: `/works/${p.slug}/`,
-  keywords: [p.subtitle, p.summary, ...p.tags].join(' '),
-}))
-
-export default function SearchModal({ entries }: { entries: SearchItem[] }) {
+export default function SearchModal() {
   const [open, show] = useState(false)
+  const [index, setIndex] = useState<SearchItem[]>()
+  const [failed, setFailed] = useState(false)
+  const [retry, setRetry] = useState(0)
+  useEffect(() => {
+    if (!open || index) return
+    let active = true
+    setFailed(false)
+    void loadSearchIndex().then(
+      (entries) => {
+        if (active) setIndex(entries)
+      },
+      () => {
+        if (active) setFailed(true)
+      },
+    )
+    return () => {
+      active = false
+    }
+  }, [open, index, retry])
   const [query, setQuery] = useState('')
   const [selection, select] = useState({ href: '', index: 0 })
   const { data = [] } = useRemote<PostSummary[]>(open ? '/api/posts' : '')
@@ -28,10 +37,13 @@ export default function SearchModal({ entries }: { entries: SearchItem[] }) {
     keywords: [p.summary, p.category, p.series, ...p.tags].join(' '),
     href: readUrl(p.slug),
   }))
-  const local = entries.filter((e) => !data.some((p) => e.href === `/blog/${p.slug}/`))
-  const filtered = [...works, ...live, ...local].filter((e) =>
-    `${e.title} ${e.type} ${e.keywords}`.toLowerCase().includes(query.toLowerCase().trim()),
-  )
+  const online = new Set(data.map((p) => `/blog/${p.slug}/`))
+  const local = index ?? navigationEntries
+  const filtered = [
+    ...local.filter((e) => e.type === '作品'),
+    ...live,
+    ...local.filter((e) => e.type !== '作品' && !online.has(e.href)),
+  ].filter((e) => `${e.title} ${e.type} ${e.keywords}`.toLowerCase().includes(query.toLowerCase().trim()))
   // 在线文章会插入、替换归档，选中链接仍在时跟随链接，否则收敛到最近的有效行。
   const match = filtered.findIndex((entry) => entry.href === selection.href)
   const active = match >= 0 ? match : Math.max(0, Math.min(selection.index, filtered.length - 1))
@@ -60,7 +72,7 @@ export default function SearchModal({ entries }: { entries: SearchItem[] }) {
   }, [open])
   useEffect(() => {
     if (!open) return
-    if (activeHref !== selection.href || active !== selection.index) {
+    if (selection.href && (activeHref !== selection.href || active !== selection.index)) {
       select({ href: activeHref, index: active })
       return
     }
@@ -105,6 +117,14 @@ export default function SearchModal({ entries }: { entries: SearchItem[] }) {
               }}
             />
           </div>
+          {failed && (
+            <p role="status" className="sync-info">
+              搜索索引暂不可用，仍可搜索页面导航。{' '}
+              <button type="button" onClick={() => setRetry((n) => n + 1)}>
+                重试
+              </button>
+            </p>
+          )}
           <div className="hits">
             {filtered.map((e, i) => (
               <a
@@ -134,7 +154,11 @@ export default function SearchModal({ entries }: { entries: SearchItem[] }) {
                 <ArrowUpRight size={16} />
               </a>
             ))}
-            {!filtered.length && <p className="empty">没有匹配项，试试「游戏」或「Rust」。</p>}
+            {!filtered.length && (
+              <p className="empty">
+                {!index && !failed ? '正在读取搜索索引…' : '没有匹配项，试试「游戏」或「简历」。'}
+              </p>
+            )}
           </div>
           <p className="hint">↑ ↓ 选择　Enter 打开　Esc 关闭</p>
         </Dialog>

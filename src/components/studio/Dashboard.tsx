@@ -14,6 +14,7 @@ import { site } from '../../config/site'
 import { api, errorText, type Popular, type SiteNow, type Stats } from '../../lib/api'
 import { useRemote } from '../../lib/remote'
 import { notify } from '../../lib/feedback'
+import { useFormRevision } from './useFormRevision'
 
 type Props = { token: string; setDirty: (dirty: boolean) => void }
 
@@ -161,12 +162,15 @@ function NowEditor({ token, setDirty }: Props) {
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')
   const now = { ...site.now, ...data }
+  const { changed, checkpoint } = useFormRevision(token, setDirty)
 
   async function save(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (busy) return
+    if (busy || !data) return
+    const current = checkpoint()
     const form = new FormData(event.currentTarget)
-    const body: SiteNow = {
+    const body = {
+      expected_updated_at: data.updated_at ?? null,
       focus: String(form.get('focus')).trim(),
       progress: Number(form.get('progress')),
       game: String(form.get('game')).trim(),
@@ -178,6 +182,7 @@ function NowEditor({ token, setDirty }: Props) {
     setFailure('')
     try {
       const saved = await api<SiteNow>('/api/studio/site-now', { method: 'PUT', body, token })
+      if (!current()) return
       setData(saved)
       setDirty(false)
       notify('补给站已更新', 'note', '首页已同步最新近况。')
@@ -187,7 +192,7 @@ function NowEditor({ token, setDirty }: Props) {
         channel.close()
       }
     } catch (e) {
-      setFailure(errorText(e))
+      if (current()) setFailure(errorText(e))
     } finally {
       setBusy(false)
     }
@@ -214,7 +219,7 @@ function NowEditor({ token, setDirty }: Props) {
         </p>
       )}
       {data ? (
-        <form onSubmit={save} onChange={() => setDirty(true)}>
+        <form onSubmit={save} onChange={changed}>
           <fieldset disabled={busy}>
             <label>
               当前在做

@@ -7,7 +7,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.config import ROOT, Settings
-from app.db import connect, initialize, insert_post, update_post
+from app.db import connect, initialize, insert_post, next_revision, timestamp, update_post
 from app.static_posts import documents, imported_post
 
 
@@ -21,11 +21,17 @@ def import_posts(settings: Settings, source: Path) -> tuple[int, int]:
         conn.execute("BEGIN IMMEDIATE")
         for data in records:
             # 只把尚未转在线的占位行升级为正文，在线稿即使同名也绝不回填。
-            if update_post(conn, data["slug"], data, placeholder_only=True) == 1:
-                count += 1
-            elif not conn.execute("SELECT 1 FROM posts WHERE slug=?", (data["slug"],)).fetchone():
+            row = conn.execute(
+                "SELECT updated_at, content_md IS NULL AS placeholder FROM posts WHERE slug=?", (data["slug"],)
+            ).fetchone()
+            if row and not row["placeholder"]:
+                continue
+            data["updated_at"] = next_revision(timestamp(), row["updated_at"] if row else None)
+            if row:
+                update_post(conn, data["slug"], data, placeholder_only=True)
+            else:
                 insert_post(conn, data)
-                count += 1
+            count += 1
     return count, len(records) - count
 
 

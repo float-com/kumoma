@@ -46,6 +46,25 @@ async function fixture(t, source) {
   return { cwd, run, read }
 }
 
+test('迁移时显式引用 YAML 1.1 歧义文本，保留标签与真正的布尔草稿开关', async (t) => {
+  const tags = ['ON', 'OFF', 'yes', 'no', 'true', 'false']
+  const { run, read } = await fixture(
+    t,
+    '---\ntitle: yes\ncategory: OFF\nsummary: false\ntags: [ON, OFF, yes, no, true, false]\ndraft: false\n---\n正文',
+  )
+  const result = run()
+  assert.equal(result.status, 0, result.stderr)
+  const header = (await read()).split('---')[1]
+  for (const version of ['1.1', '1.2']) {
+    const meta = parse(header, { version })
+    assert.equal(meta.title, 'yes')
+    assert.equal(meta.category, 'OFF')
+    assert.equal(meta.summary, 'false')
+    assert.deepEqual(meta.tags, tags)
+    assert.equal(meta.draft, false)
+  }
+})
+
 test('纯空格的标题优先回退到正文一级标题，没有标题时使用文件名', async (t) => {
   for (const [prefix, expected] of [
     ['# 旅途\n\n', '旅途'],
@@ -242,13 +261,50 @@ test('迁移长文件名后缀稳定、前缀相同也不撞名，拒绝静态 r
   assert.equal(files.length, 4)
   for (const file of files) assert.ok(validSlug(file.slice(0, -3)), file)
   assert.equal(files.filter((f) => f.includes('𠀀-')).length, 2)
-  assert.equal(run('--force').status, 0)
+  const overwrite = run('--force')
+  assert.equal(overwrite.status, 0, overwrite.stderr)
   assert.deepEqual(await readdir(output), files)
   await writeFile(join(cwd, 'input/Read.md'), '# 保留\n\n正文')
   const reserved = run('input/Read.md', '--force')
   assert.equal(reserved.status, 1)
   assert.match(reserved.stderr, /Read.md.*\/blog\/read\//)
   assert.deepEqual(await readdir(output), files)
+})
+
+test('强制迁移短暂占用后可原子替换，持续占用时保留旧文并清理临时文件', async (t) => {
+  const { cwd, run, read } = await fixture(t, '旧版')
+  assert.equal(run().status, 0)
+  const simulate = (failures) =>
+    writeFile(
+      join(cwd, 'mock.mjs'),
+      `
+    import fs from 'node:fs/promises'
+    import { syncBuiltinESMExports } from 'node:module'
+    const original = fs.rename
+    let remaining = ${failures}
+    fs.rename = async (...args) => {
+      if (remaining-- > 0) throw Object.assign(new Error('占用中'), {
+        code: process.platform === 'win32' ? 'EPERM' : 'EBUSY',
+      })
+      return original(...args)
+    }
+    syncBuiltinESMExports()
+  `,
+    )
+  const input = join(cwd, 'input/Sample Post.md')
+  await writeFile(input, '第二版')
+  await simulate(2)
+  const updated = run('--force')
+  assert.equal(updated.status, 0, updated.stderr)
+  const previous = await read()
+  assert.match(previous, /第二版/)
+  await writeFile(input, '第三版')
+  await simulate(20)
+  const blocked = run('--force')
+  assert.equal(blocked.status, 1)
+  assert.match(blocked.stderr, /占用中/)
+  assert.equal(await read(), previous)
+  assert.deepEqual(await readdir(join(cwd, 'src/content/blog')), ['sample-post.md'])
 })
 
 test('同一文件、Windows 大小写别名与硬链接目标在 force 下仍保留输入字节', async (t) => {

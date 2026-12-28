@@ -99,14 +99,8 @@ export default function PublishDialog({ model, token, close, previewStyle, suspe
     close()
   }
   return (
-    <Dialog title="发布设置" variant="publish-dialog" suspended={suspended} close={cancel}>
-      <form
-        className="publish-form"
-        onSubmit={(e) => {
-          e.preventDefault()
-          void submit('published')
-        }}
-      >
+    <Dialog title="发布设置" variant="publish-dialog" suspended={suspended} locked={!!busy} close={cancel}>
+      <form className="publish-form" onSubmit={(e) => e.preventDefault()}>
         <div className="publish-scroll">
           <fieldset className="publish-fields" disabled={!!busy}>
             <label>
@@ -319,7 +313,7 @@ export default function PublishDialog({ model, token, close, previewStyle, suspe
         </div>
         <div className="publish-actions">
           {message ? <p role="alert">{message}</p> : busy && <p role="status">{busy}</p>}
-          <button type="button" className="more" onClick={cancel}>
+          <button type="button" className="more" disabled={!!busy} onClick={cancel}>
             取消
           </button>
           <button
@@ -331,7 +325,12 @@ export default function PublishDialog({ model, token, close, previewStyle, suspe
             <Save size={15} />
             存为草稿
           </button>
-          <button type="submit" className="btn primary cut" disabled={!!busy}>
+          <button
+            type="button"
+            className="btn primary cut"
+            disabled={!!busy}
+            onClick={() => void submit('published')}
+          >
             <Send size={15} />
             {published ? '确认更新' : '确认发布'}
           </button>

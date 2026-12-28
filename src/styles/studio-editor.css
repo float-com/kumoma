@@ -1274,6 +1274,26 @@ html[data-studio-focus]:has(dialog[open]) {
   color: var(--step);
   font: 500 12px/1.7 var(--mono);
 }
+.metadata-diff {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.metadata-diff :is(th, td) {
+  vertical-align: top;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--rule);
+}
+.metadata-diff th {
+  background: var(--bg-canvas);
+  color: var(--tea);
+}
+.metadata-diff th:first-child {
+  width: 6em;
+}
 .version-tabs,
 .version-actions {
   flex-wrap: wrap;

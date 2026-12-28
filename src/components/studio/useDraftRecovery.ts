@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Article, EditorEntry } from '../../lib/api'
 import {
   listSnapshots,
   newDraftId,
   removeSnapshot,
+  snapshotActive,
   snapshotDiffers,
+  snapshotKey,
+  trackSnapshot,
   writeSnapshot,
   type Recovery,
   type Snapshot,
@@ -23,16 +26,27 @@ function previousInstance() {
   }
 }
 
-export function useDraftRecovery(entries: EditorEntry[] | undefined, dirty: boolean) {
+export function useDraftRecovery(entries: EditorEntry[] | undefined, dirty: boolean, rewrite: () => void) {
   const [previous] = useState(previousInstance)
   const [choices, setChoices] = useState<Recovery[]>([])
   const [snapshot, select] = useState<Recovery | null>(null)
   const instance = useRef('')
   const owned = useRef<Recovery | null>(null)
   const restored = useRef<Recovery | null>(null)
+  const untrack = useRef<(() => void) | null>(null)
+  const rewriteRef = useRef(rewrite)
+  useLayoutEffect(() => {
+    rewriteRef.current = rewrite
+  }, [rewrite])
   const awaitingList = useRef<{ draft: Article; tags: string } | null>(null)
 
+  function stopTracking() {
+    untrack.current?.()
+    untrack.current = null
+  }
+
   function clearOwn() {
+    stopTracking()
     for (const saved of [owned.current, restored.current]) {
       if (saved) removeSnapshot(saved.original, undefined, saved)
     }
@@ -41,6 +55,7 @@ export function useDraftRecovery(entries: EditorEntry[] | undefined, dirty: bool
 
   useEffect(() => {
     const transfer = (event: PageTransitionEvent) => {
+      stopTracking()
       const id = owned.current?.instanceId ?? restored.current?.instanceId ?? previous
       if (event.persisted || !id) return
       try {
@@ -49,10 +64,31 @@ export function useDraftRecovery(entries: EditorEntry[] | undefined, dirty: bool
         /* 没有会话存储时，仍可从列表中手动恢复。 */
       }
     }
+    const verify = (event?: StorageEvent) => {
+      const current = owned.current
+      if (!current?.instanceId) return
+      const key = snapshotKey(current.original, current.instanceId)
+      if (event?.key && event.key !== key) return
+      try {
+        if (window.localStorage.getItem(key) !== null) return
+      } catch {
+        // persist 会把不可写的情况反馈给状态栏。
+      }
+      rewriteRef.current()
+    }
+    const resume = () => {
+      if (owned.current?.instanceId) untrack.current ??= trackSnapshot(owned.current.instanceId)
+      verify()
+    }
     window.addEventListener('pagehide', transfer)
+    window.addEventListener('pageshow', resume)
+    window.addEventListener('storage', verify)
     document.addEventListener('kumoma:discard-draft', clearOwn)
     return () => {
+      stopTracking()
       window.removeEventListener('pagehide', transfer)
+      window.removeEventListener('pageshow', resume)
+      window.removeEventListener('storage', verify)
       document.removeEventListener('kumoma:discard-draft', clearOwn)
     }
   }, [previous])
@@ -94,6 +130,7 @@ export function useDraftRecovery(entries: EditorEntry[] | undefined, dirty: bool
     const item = { ...data, instanceId: instance.current }
     if (!writeSnapshot(original, item)) return false
     owned.current = { ...item, original }
+    untrack.current ??= trackSnapshot(item.instanceId)
     // 新实例确实写入后再交接。若配额不足，保留先前可恢复的副本。
     if (restored.current) {
       removeSnapshot(restored.current.original, undefined, restored.current)
@@ -104,8 +141,8 @@ export function useDraftRecovery(entries: EditorEntry[] | undefined, dirty: bool
 
   const isOwn = (saved: Recovery) => !saved.instanceId || saved.instanceId === previous
   function accept(saved: Recovery) {
-    // 只接管明确恢复的这份修订，另一标签在同一槽位写入的新版受精确比对保护。
-    restored.current = saved
+    // 活跃来源只可复制。已关闭来源仍接管当前修订，成功落盘后才清理旧槽。
+    restored.current = snapshotActive(saved.instanceId) ? null : saved
     select(null)
   }
 

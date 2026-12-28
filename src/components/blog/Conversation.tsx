@@ -1,7 +1,7 @@
 import { siteDateTime } from '../../lib/siteDate.ts'
 import { useEffect, useRef, useState, type SubmitEvent } from 'react'
 import { Heart, MessageCircle, Send } from 'lucide-react'
-import { api, errorText, plain, type PublishedPost, type Reply } from '../../lib/api'
+import { api, errorText, submissionError, plain, type PublishedPost, type Reply } from '../../lib/api'
 import WebsiteField from '../layout/WebsiteField'
 import { useRemote } from '../../lib/remote'
 import { notify } from '../../lib/feedback'
@@ -89,7 +89,7 @@ export default function Conversation({ slug, initialLikes }: { slug: string; ini
       notify('评论已发表', 'note')
       await reload()
     } catch (e) {
-      if (!controller.signal.aborted) setMessage(errorText(e))
+      if (!controller.signal.aborted) setMessage(submissionError(e))
     } finally {
       if (submission.current === controller) {
         submission.current = null
@@ -131,30 +131,32 @@ export default function Conversation({ slug, initialLikes }: { slug: string; ini
       {data && (
         <>
           <form onSubmit={post}>
-            <WebsiteField />
-            <label>
-              昵称
-              <input
-                name="nickname"
-                autoComplete="nickname"
-                required
-                maxLength={24}
-                placeholder="怎么称呼你？"
-              />
-            </label>
-            <label>
-              评论
-              <textarea name="content" required rows={3} maxLength={600} placeholder="想聊点什么？" />
-            </label>
-            <div className="section-head">
-              <small title="无需登录。部分表情占两格，接口最多 600 个 Unicode 字符。">
-                评论公开显示 · 最多 600 字
-              </small>
-              <button type="submit" disabled={posting} className="btn primary cut">
-                <Send size={15} />
-                {posting ? '发表中…' : '发表评论'}
-              </button>
-            </div>
+            <fieldset disabled={posting}>
+              <WebsiteField />
+              <label>
+                昵称
+                <input
+                  name="nickname"
+                  autoComplete="nickname"
+                  required
+                  maxLength={24}
+                  placeholder="怎么称呼你？"
+                />
+              </label>
+              <label>
+                评论
+                <textarea name="content" required rows={3} maxLength={600} placeholder="想聊点什么？" />
+              </label>
+              <div className="section-head">
+                <small title="无需登录。部分表情占两格，接口最多 600 个 Unicode 字符。">
+                  评论公开显示 · 最多 600 字
+                </small>
+                <button type="submit" disabled={posting} className="btn primary cut">
+                  <Send size={15} />
+                  {posting ? '发表中…' : '发表评论'}
+                </button>
+              </div>
+            </fieldset>
             {message && <p role="alert">{message}</p>}
           </form>
           <ol>

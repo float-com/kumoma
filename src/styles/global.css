@@ -121,6 +121,11 @@ button:disabled {
   cursor: default;
   opacity: 0.7;
 }
+/* 表单提交时用 fieldset 锁定所有控件，沿用原有表单网格。 */
+.paper-desk form > fieldset,
+.conversation form > fieldset {
+  display: contents;
+}
 a:hover {
   color: var(--tea);
 }
@@ -605,12 +610,28 @@ pre {
   align-items: center;
   height: 100%;
 }
+.nav-caret-btn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 40px;
+  color: var(--tea);
+  border-radius: 6px;
+}
+.nav-caret-btn:focus-visible {
+  outline: 2px solid var(--accent-amber);
+}
+@media (hover: none) {
+  .nav-caret-btn {
+    width: 40px;
+    height: 44px;
+  }
+}
 .nav-caret {
   opacity: 0.62;
   transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.nav-group:hover .nav-caret,
-.nav-group:focus-within .nav-caret {
+.nav-caret-btn[aria-expanded='true'] .nav-caret {
   transform: rotate(180deg);
 }
 .nav-dropdown {
@@ -642,8 +663,7 @@ pre {
     inset 0 1px 0 color-mix(in srgb, var(--accent-gold) 16%, transparent),
     0 20px 48px -12px #000000b3;
 }
-.nav-group:hover .nav-dropdown,
-.nav-group:focus-within .nav-dropdown {
+.nav-caret-btn[aria-expanded='true'] + .nav-dropdown {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
@@ -1235,7 +1255,7 @@ html:has(dialog[open]) {
   .nav-group {
     display: contents;
   }
-  .nav-caret {
+  .nav-caret-btn {
     display: none;
   }
   .nav-dropdown {

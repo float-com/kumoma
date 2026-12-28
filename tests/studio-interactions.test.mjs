@@ -7,7 +7,7 @@ import { guardStudio } from '../src/lib/studioGuard.ts'
 
 function fire(node, type, props = {}) {
   const event = new Event(type, { cancelable: true })
-  for (const [name, value] of Object.entries(props)) Object.defineProperty(event, name, { value })
+  for (const [name, value] of Object.entries(props)) Object.defineProperty(event, name, { value, writable: true })
   node.dispatchEvent(event)
   return event
 }
@@ -129,4 +129,50 @@ test('拒绝站内导航时在 Astro 路由前终止，只确认一次，保留�
   fire(win, 'popstate')
   assert.equal(routed, 1)
   assert.equal(fire(win, 'beforeunload').defaultPrevented, false)
+})
+
+test('空白画布同样冻结，加载取消、错误、导航中止、成功换页均解除，旧请求不干扰新导航', async (t) => {
+  const doc = new EventTarget()
+  const here = new URL('https://test.invalid/studio/')
+  const env = { window: new EventTarget(), document: doc, location: here, history: { state: { index: 1 } } }
+  for (const [key, value] of Object.entries(env)) {
+    const old = Object.getOwnPropertyDescriptor(globalThis, key)
+    Object.defineProperty(globalThis, key, { value, configurable: true })
+    t.after(() => (old ? Object.defineProperty(globalThis, key, old) : delete globalThis[key]))
+  }
+  let frozen = false
+  let discarded = 0
+  doc.addEventListener('kumoma:discard-draft', () => discarded++)
+  const stop = guardStudio(() => false, (state) => { frozen = state })
+  const prepare = (loader = async () => {}) => {
+    const controller = new AbortController()
+    const event = fire(doc, 'astro:before-preparation', {
+      to: new URL('/about/', here),
+      signal: controller.signal,
+      loader,
+    })
+    assert.equal(frozen, true)
+    return { event, controller }
+  }
+  assert.equal(fire(window, 'beforeunload').defaultPrevented, false)
+  prepare().controller.abort()
+  assert.equal(frozen, false)
+  prepare().event.preventDefault()
+  await Promise.resolve()
+  assert.equal(frozen, false)
+  const failed = prepare(async () => failed.event.preventDefault())
+  await failed.event.loader()
+  assert.equal(frozen, false)
+  await assert.rejects(prepare(async () => { throw Error('offline') }).event.loader(), /offline/)
+  assert.equal(frozen, false)
+  const first = prepare()
+  const second = prepare()
+  first.controller.abort()
+  await second.event.loader()
+  fire(doc, 'astro:before-swap', { signal: second.controller.signal })
+  assert.equal(frozen, true)
+  assert.equal(discarded, 0)
+  fire(doc, 'astro:after-swap')
+  assert.equal(frozen, false)
+  stop()
 })

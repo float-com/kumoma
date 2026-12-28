@@ -7,6 +7,11 @@ export function reset() {
   effects = []
 }
 
+export function unmount() {
+  for (const slot of slots) slot?.current?.cleanup?.()
+  reset()
+}
+
 export function render(component) {
   cursor = 0
   const model = component()

@@ -1,7 +1,9 @@
 """仅从同一份 SQLite 快照生成数据库与 Markdown，不遍历站点文件目录。"""
 from collections.abc import Iterator
 from contextlib import closing
+from hashlib import sha256
 from pathlib import Path
+import re
 import sqlite3
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -35,6 +37,24 @@ def markdown(post: dict) -> str:
     return f"---\n{header}---\n{post['content_md']}"
 
 
+def markdown_name(slug: str, used: set[str]) -> str:
+    # 归档可在 Linux 解压，也可直接用作导入目录，文件名主体仍须是合法的 ≤96 字符 Slug。
+    raw = slug.encode("utf-8")
+    name = slug + ".md"
+    if len(raw) > 252 or re.fullmatch(r"con|prn|aux|nul|com[1-9]|lpt[1-9]", slug) or name in used:
+        # 后缀为短横线、16 位十六进制摘要和 .md，占用 20 字节与 17 个 Slug 字符。
+        prefix = raw[:255 - 20].decode("utf-8", errors="ignore")[:96 - 17]
+        counter = 0
+        while True:
+            digest = sha256(f"{slug}:{counter}".encode()).hexdigest()[:16]
+            name = f"{prefix}-{digest}.md"
+            if name not in used:
+                break
+            counter += 1
+    used.add(name)
+    return name
+
+
 def create_backup(conn: sqlite3.Connection, folder: Path) -> Path:
     database = folder / "kumoma.db"
     archive = folder / "backup.zip"
@@ -46,8 +66,9 @@ def create_backup(conn: sqlite3.Connection, folder: Path) -> Path:
         snapshot.execute("PRAGMA journal_mode=DELETE")
         with ZipFile(archive, "w", compression=ZIP_DEFLATED, compresslevel=5) as output:
             output.write(database, "kumoma.db")
+            used: set[str] = set()
             rows = snapshot.execute("SELECT * FROM posts WHERE content_md IS NOT NULL ORDER BY slug")
             for row in rows:
                 slug = valid_slug.validate_python(row["slug"])
-                output.writestr(f"posts/{slug}.md", markdown(as_post(row)))
+                output.writestr(f"posts/{markdown_name(slug, used)}", markdown(as_post(row)))
     return archive

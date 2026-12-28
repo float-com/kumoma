@@ -50,7 +50,10 @@ def verify_password(password: str, configured: str) -> bool:
 
 def token(secret: str) -> dict:
     now = datetime.now(UTC)
-    claims = {"sub": "admin", "iss": "kumoma", "aud": "studio", "iat": now, "exp": now + timedelta(seconds=TTL)}
+    claims = {
+        "sub": "admin", "iss": "kumoma", "aud": "studio", "jti": secrets.token_urlsafe(16),
+        "iat": now, "exp": now + timedelta(seconds=TTL),
+    }
     return {
         "access_token": jwt.encode(claims, secret, algorithm="HS256"),
         "token_type": "bearer", "expires_in": TTL,

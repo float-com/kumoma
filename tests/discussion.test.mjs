@@ -44,11 +44,26 @@ for (const [label, Component, fields] of [
     const post = view.find((n) => n.type === 'form').onSubmit
     const first = post(formEvent(fields))
     const second = post(formEvent(fields))
+    assert.equal(view.find((n) => n.type === 'fieldset').disabled, true)
     pending.resolve(Response.json({ detail: '稍后重试' }, { status: 429 }))
     await Promise.all([first, second])
+    assert.equal(view.find((n) => n.type === 'fieldset').disabled, false)
+    assert.match(text(view.draw()), /稍后重试/)
     assert.equal(requests.filter((r) => r.body).length, 1)
     await submit(view, fields)
     assert.equal(requests.filter((r) => r.body).length, 2)
+  })
+  test(label + '提交中断和 5xx 均明确提示先核实结果，不自动重投', async (t) => {
+    for (const error of [fail(), () => Promise.reject(new TypeError('offline'))]) {
+      const { queue, requests } = setup(t)
+      queue.push(ok([]), error, ok([]))
+      const view = mount(() => Component({ slug: 'a', initialLikes: 0 }))
+      await view.flush()
+      await submit(view, fields)
+      await view.flush()
+      assert.match(text(view.draw()), /无法确认刚才是否已提交成功.*先刷新确认/)
+      assert.equal(requests.filter((r) => r.body).length, 1)
+    }
   })
 }
 

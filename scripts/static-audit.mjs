@@ -1,8 +1,24 @@
 // 使用 Astro 已安装的 HTML 解析器。只巡检真实属性，避免把 Markdown / 脚本文本当成标签。
 import { parse, parseFragment } from 'parse5'
+import { stat } from 'node:fs/promises'
+import { relative, resolve } from 'node:path'
 import { staticSlug } from '../src/lib/articles.ts'
 
 const assets = new Set(['href', 'src', 'poster', 'component-url', 'renderer-url'])
+
+// 候选 URL 读到空白为止，不能直接按逗号分割 data: URI 和带逗号的文件名。
+function* srcsetCandidates(raw) {
+  const token = /[^,\s]\S*/g
+  let match
+  while ((match = token.exec(raw))) {
+    const url = match[0]
+    yield url.replace(/,+$/, '')
+    if (url.endsWith(',')) continue
+    const comma = raw.indexOf(',', token.lastIndex)
+    if (comma < 0) break
+    token.lastIndex = comma + 1
+  }
+}
 
 export function scanDocument(file, body, base) {
   const references = new Map()
@@ -36,6 +52,9 @@ export function scanDocument(file, body, base) {
         svgIds.add(value)
       }
       if (assets.has(name) || (name === 'content' && property === 'og:image')) add(value, name)
+      if (name === 'srcset' || name === 'imagesrcset') {
+        for (const url of srcsetCandidates(value)) add(url, name)
+      }
       if (name === 'href' && node.tagName === 'a') anchors.add(value)
       if (name === 'style') css(value)
       if (name === 'data-static-post') {
@@ -81,6 +100,33 @@ export function checkRegistry(registry, generated) {
     }
   }
   return seen
+}
+
+// 从最终 HTML 的入口（含 Astro islands、预加载和内联模块）追踪静态及动态依赖。
+export function linkedChunks(graph, html, dynamic = true) {
+  const pending = Object.keys(graph).filter((file) => html.includes('/' + file))
+  const linked = new Set()
+  while (pending.length) {
+    const file = pending.pop()
+    if (linked.has(file)) continue
+    if (!Object.hasOwn(graph, file)) throw Error('构建清单缺少可达分块 ' + file)
+    linked.add(file)
+    pending.push(...graph[file].imports)
+    if (dynamic) pending.push(...graph[file].dynamic)
+  }
+  return linked
+}
+
+export async function hasAsset(root, actualNames, url) {
+  let path = resolve(root, '.' + url)
+  if (relative(root, path).startsWith('..')) throw Error('路径越界 ' + url)
+  let info = await stat(path).catch(() => null)
+  if (info?.isDirectory()) {
+    path = resolve(path, 'index.html')
+    info = await stat(path).catch(() => null)
+  }
+  // Windows 的 stat 对大小写不敏感，须再与目录枚举出的真实拼写逐级匹配。
+  return actualNames.has(relative(root, path)) && !!info?.isFile() && info.size > 0
 }
 
 // 延用项目的十进制体积预算，160 KB = 160,000 B。按实际分块独立 gzip 后求和。

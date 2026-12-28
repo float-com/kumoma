@@ -1,18 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import ts from 'typescript'
 import { setImmediate } from 'node:timers/promises'
-import { reset, render } from './helpers/draft-hooks.mjs'
-import { blankArticle, writeSnapshot } from '../src/lib/studioSnapshots.ts'
+import { reset, render, unmount } from './helpers/draft-hooks.mjs'
+import { blankArticle, cleanSnapshots, snapshotActive, writeSnapshot } from '../src/lib/studioSnapshots.ts'
 
 // Node 24 直接运行实际 TypeScript hook。仅替换 React 挂载与浏览器边界，不需要额外 DOM 依赖。
 const source = new URL('../src/', import.meta.url).href
 registerHooks({
   load(url, context, next) {
-    if (!['NoteDesk', 'Moderation'].some((name) => url === source + 'components/studio/' + name + '.tsx'))
-      return next(url, context)
+    if (!url.startsWith(source) || !url.endsWith('.tsx')) return next(url, context)
     const { outputText } = ts.transpileModule(readFileSync(new URL(url), 'utf8'), {
       compilerOptions: {
         jsx: ts.JsxEmit.ReactJSX,
@@ -26,7 +25,8 @@ registerHooks({
     if (context.parentURL?.startsWith(source)) {
       if (specifier === 'react')
         return { url: new URL('./helpers/draft-hooks.mjs', import.meta.url).href, shortCircuit: true }
-      if (specifier.startsWith('.') && !specifier.endsWith('.ts')) specifier += '.ts'
+      if (specifier.startsWith('.') && !/\.tsx?$/.test(specifier))
+        specifier += existsSync(new URL(specifier + '.tsx', context.parentURL)) ? '.tsx' : '.ts'
     }
     return next(specifier, context)
   },
@@ -54,18 +54,23 @@ const conflict = {
 
 const nativeClear = globalThis.clearTimeout
 const nativeGlobals = Object.getOwnPropertyDescriptors(globalThis)
+const heartbeats = new WeakMap()
 
 function setup(t, current = start, records = new Map(), session = new Map()) {
   reset()
   const timers = new Map()
+  const intervals = new Map()
+  const active = heartbeats.get(records) ?? new Map()
+  heartbeats.set(records, active)
+  const area = (key) => key.startsWith('kumoma-studio-active:') ? active : records
   const store = {
     get length() {
-      return records.size
+      return records.size + active.size
     },
-    key: (i) => [...records.keys()][i] ?? null,
-    getItem: (key) => records.get(key) ?? null,
-    setItem: (key, value) => records.set(key, value),
-    removeItem: (key) => records.delete(key),
+    key: (i) => [...records.keys(), ...active.keys()][i] ?? null,
+    getItem: (key) => area(key).get(key) ?? null,
+    setItem: (key, value) => area(key).set(key, value),
+    removeItem: (key) => area(key).delete(key),
   }
   const calls = []
   const responses = []
@@ -86,6 +91,13 @@ function setup(t, current = start, records = new Map(), session = new Map()) {
     },
     window: Object.assign(new EventTarget(), {
       localStorage: store,
+      setInterval(fn, delay) {
+        intervals.set(fn, delay)
+        return fn
+      },
+      clearInterval(fn) {
+        intervals.delete(fn)
+      },
       setTimeout(fn, delay) {
         timers.set(fn, delay)
         return fn
@@ -123,6 +135,8 @@ function setup(t, current = start, records = new Map(), session = new Map()) {
     responses,
     store,
     timers,
+    intervals,
+    active,
     session,
     model: () => render(() => useArticleDraft(props)),
     async tick(wait) {
@@ -135,6 +149,63 @@ function setup(t, current = start, records = new Map(), session = new Map()) {
     writes: () => calls.filter(({ method }) => method !== 'GET'),
   }
 }
+
+function elements(tree, tag) {
+  if (Array.isArray(tree)) return tree.flatMap((item) => elements(item, tag))
+  if (!tree?.props) return []
+  return tree.type === tag ? [tree.props] : elements(tree.props.children, tag)
+}
+
+test('发布表单隐式提交不公开，确认按钮保留独立提交动作，提交中锁住取消与弹窗', async () => {
+  const { default: PublishDialog } = await import('../src/components/studio/PublishDialog.tsx')
+  reset()
+  const writes = []
+  const model = {
+    draft: start,
+    tags: '未校对',
+    async save(status) {
+      writes.push(status)
+    },
+  }
+  const dialog = () => render(() => PublishDialog({ model }))
+  const [form] = elements(dialog(), 'form')
+  const submit = new Event('submit', { cancelable: true })
+  form.onSubmit(submit)
+  assert.ok(submit.defaultPrevented)
+  assert.deepEqual(writes, [])
+  const buttons = elements(dialog(), 'button')
+  assert.ok(buttons.every((button) => button.type === 'button'))
+  buttons.find((button) => button.children?.at(-1) === '确认发布').onClick()
+  assert.deepEqual(writes, ['published'])
+  model.busy = '保存中'
+  assert.equal(dialog().props.locked, true)
+  assert.ok(elements(dialog(), 'button').slice(-3).every((button) => button.disabled))
+})
+
+test('冲突对照显示两端不同的标题、分类、标签、摘要、系列和样式', async () => {
+  const { default: VersionDialog } = await import('../src/components/studio/VersionDialog.tsx')
+  reset()
+  const server = {
+    ...start,
+    title: '另一端标题',
+    category: '技术笔记',
+    tags: ['云上标签'],
+    summary: '概要',
+    series: '随记',
+    style_preset: 'night',
+  }
+  const dialog = render(() => VersionDialog({ local: start, server }))
+  const [table] = elements(dialog, 'table')
+  const rows = elements(table.children, 'tr').slice(1).map(({ children }) => children.map((c) => c.props.children))
+  assert.deepEqual(rows, [
+    ['标题', '山谷', '另一端标题'],
+    ['分类', '随笔', '技术笔记'],
+    ['标签', '未填写', '云上标签'],
+    ['摘要', '未填写', '概要'],
+    ['系列', '未填写', '随记'],
+    ['样式', '暖茶宣纸', '深夜灯火'],
+  ])
+})
 
 test('自动保存期间收到图片和 Markdown 均提示重试，释放锁后允许接收文件', async (t) => {
   const { model, writes } = setup(t)
@@ -457,12 +528,144 @@ test('跨标签跳过不会删除，恢复后写入与离开都不能清除另�
   assert.deepEqual([...mine.records], [[key, JSON.stringify(newer)]])
 })
 
+test('活跃来源的同修订在第二标签恢复、立即放弃或写入后放弃时都完整保留', async (t) => {
+  for (const persisted of [false, true]) {
+    const a = setup(t)
+    await a.model().edit('')
+    a.model().update({ title: 'A', content_md: '唯一原稿' })
+    a.model()
+    await a.tick(1500)
+    const initial = [...a.records]
+    const b = setup(t, start, a.records)
+    await b.model().edit('')
+    b.model().restore(b.model().snapshot)
+    b.model()
+    if (persisted) {
+      await b.tick(1500)
+      assert.equal(b.records.size, 2)
+    }
+    assert.ok(b.model().leave())
+    assert.deepEqual([...a.records], initial)
+    assert.equal(a.active.size, 1)
+    assert.equal(b.intervals.size, 0)
+    const refreshed = setup(t, start, a.records)
+    await refreshed.model().edit('')
+    assert.equal(refreshed.model().snapshot.draft.content_md, '唯一原稿')
+  }
+})
+
+test('意外丢失己方快照时补写最新正文，恢复失败时撤下已保存状态', async (t) => {
+  const { model, records, store, tick } = setup(t)
+  await model().edit('')
+  model().update({ title: '原稿' })
+  model()
+  await tick(1500)
+  const [key] = records.keys()
+  model().update({ content_md: '新的输入' })
+  model()
+  const remove = () => {
+    records.delete(key)
+    window.dispatchEvent(Object.assign(new Event('storage'), { key }))
+  }
+  remove()
+  assert.equal(JSON.parse(records.get(key)).draft.content_md, '新的输入')
+  store.setItem = () => {
+    throw new DOMException('full', 'QuotaExceededError')
+  }
+  remove()
+  assert.match(model().status, /快照失败/)
+})
+
+test('快照心跳续期，过期后允许接管并可清理，页面退出取消计时', async (t) => {
+  const { model, active, store, intervals, tick } = setup(t)
+  await model().edit('')
+  model().update({ title: '心跳' })
+  model()
+  await tick(1500)
+  const [[key, stamp]] = active
+  const id = key.split(':').at(-1)
+  const [[renew, delay]] = intervals
+  assert.equal(delay, 15000)
+  assert.equal(snapshotActive(id, store, Number(stamp) + 44999), true)
+  assert.equal(snapshotActive(id, store, Number(stamp) + 45000), false)
+  cleanSnapshots(store, Number(stamp) + 45000)
+  assert.equal(active.size, 0)
+  renew()
+  assert.equal(snapshotActive(id), true)
+  window.dispatchEvent(new Event('pagehide'))
+  assert.equal(active.size, 0)
+  assert.equal(intervals.size, 0)
+  window.dispatchEvent(new Event('pageshow'))
+  assert.equal(snapshotActive(id), true)
+  unmount()
+  assert.equal(active.size, 0)
+})
+
+test('后退确认或卸载使在途保存失效，迟到的 503 不得重新写回快照', async (t) => {
+  for (const mode of ['discard', 'unmount']) {
+    const { model, records } = setup(t)
+    await model().edit(start.slug)
+    model().update({ content_md: '用户离开后不写回' })
+    const delayed = Promise.withResolvers()
+    globalThis.fetch = () => delayed.promise
+    const pending = model().save('draft', 'auto')
+    if (mode === 'unmount') unmount()
+    else document.dispatchEvent(new Event('kumoma:discard-draft'))
+    delayed.resolve(Response.json({}, { status: 503 }))
+    await pending
+    assert.equal(records.size, 0)
+  }
+})
+
+test('换页期间暂停自动保存，取消后按正常策略继续写入', async (t) => {
+  const { model, props, timers, tick, records } = setup(t)
+  await model().edit('')
+  model().update({ title: '暂存的稿件' })
+  model()
+  props.navigating = true
+  model()
+  assert.equal(timers.size, 0)
+  props.navigating = false
+  model()
+  await tick(1500)
+  assert.equal(records.size, 1)
+})
+
+test('冲突对话框从详情接口拉取最新修订，失败时明确提示回退，后续保存携带对应版本', async (t) => {
+  for (const fail of [false, true]) {
+    const { model, responses, writes } = setup(t)
+    await model().edit(start.slug)
+    model().update({ content_md: '本机' })
+    responses.push([409, conflict])
+    await model().save('draft')
+    const v3 = { ...other, content_md: '第三稿', updated_at: '2026-12-10T00:00:03.000+00:00' }
+    const original = globalThis.fetch
+    const details = []
+    globalThis.fetch = async (path, init) => {
+      if (init.method !== 'GET' || path.endsWith('/posts')) return original(path, init)
+      details.push(decodeURI(path))
+      return fail ? Response.json({}, { status: 503 }) : Response.json(v3)
+    }
+    await model().pull()
+    assert.deepEqual(details, ['/api/studio/posts/' + start.slug])
+    const expected = fail ? other : v3
+    assert.equal(model().draft.content_md, expected.content_md)
+    assert.equal(model().version, expected.updated_at)
+    assert.equal(model().message.includes('冲突时'), fail)
+    responses.push([409, conflict])
+    await model().save('draft')
+    assert.equal(writes().at(-1).body.expected_updated_at, expected.updated_at)
+    assert.ok(model().conflict)
+  }
+})
+
 async function stranded(t) {
   const first = setup(t)
   await first.model().edit('')
   first.model().update({ title: '待恢复', content_md: '一行正文' })
   first.model()
   await first.tick(1500)
+  window.dispatchEvent(new Event('pagehide'))
   const fresh = setup(t, start, first.records)
   await fresh.model().edit('')
   assert.equal(fresh.model().canDiscardSnapshot, false)

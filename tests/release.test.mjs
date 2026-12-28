@@ -1,9 +1,54 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { scanDocument } from '../scripts/static-audit.mjs'
+import { hasAsset, linkedChunks, scanDocument } from '../scripts/static-audit.mjs'
+
+test('巡检 srcset 与响应式预加载的全部本地候选，保留 URL 中的逗号', () => {
+  const page = `
+    <link rel="preload" as="image" imagesrcset="/images/hero.webp 800w, /images/wide.webp 1600w">
+    <picture>
+      <source srcset="data:image/webp;base64,UklGRg== 1x, /images/tea,gold.webp 2x">
+      <img srcset="small.webp, ../large.webp 2x, https://external.test/x.webp 3x">
+    </picture>
+  `
+  const { references } = scanDocument('blog/index.html', page, new URL('https://test.invalid/'))
+  assert.deepEqual([...references.keys()], [
+    '/images/hero.webp', '/images/wide.webp', '/images/tea,gold.webp', '/blog/small.webp', '/large.webp',
+  ])
+})
+
+test('巡检按磁盘大小写校验可达静态和动态分块，覆盖循环引用与空文件', async (t) => {
+  const graph = {
+    'main.js': { imports: ['shared.js'], dynamic: [] },
+    'shared.js': { imports: ['main.js'], dynamic: ['markdown.js'] },
+    'markdown.js': { imports: [], dynamic: ['mermaid.js'] },
+    'mermaid.js': { imports: [], dynamic: [] },
+    'unused.js': { imports: [], dynamic: [] },
+  }
+  const page = '<script type="module" src="/main.js"></script>'
+  assert.deepEqual([...linkedChunks(graph, page, false)], ['main.js', 'shared.js'])
+  const linked = linkedChunks(graph, page)
+  assert.deepEqual([...linked], ['main.js', 'shared.js', 'markdown.js', 'mermaid.js'])
+  delete graph['mermaid.js']
+  assert.throws(() => linkedChunks(graph, page), /缺少可达分块 mermaid.js/)
+
+  const root = await mkdtemp(join(tmpdir(), 'kumoma-dist-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  await mkdir(join(root, 'Blog'))
+  await writeFile(join(root, 'Blog', 'index.html'), 'page')
+  for (const name of ['main.js', 'shared.js', 'Markdown.js']) await writeFile(join(root, name), 'ok')
+  await writeFile(join(root, 'empty.js'), '')
+  const names = new Set(await readdir(root, { recursive: true }))
+  const check = (link) => hasAsset(root, names, '/' + link)
+  assert.deepEqual(await Promise.all([...linked].map(check)), [true, true, false, false])
+  assert.equal(await check('Blog/'), true)
+  assert.equal(await check('blog/'), false)
+  assert.equal(await check('empty.js'), false)
+  await assert.rejects(check('../outside'), /路径越界/)
+})
 
 test('同页 SVG 和开场模板的定义不能重名，风铃 8 片叶子共同引用专用形状', async () => {
   const base = new URL('https://test.invalid/')
