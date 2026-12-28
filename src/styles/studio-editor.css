@@ -339,7 +339,6 @@ html[data-studio-focus]:has(dialog[open]) {
 .writer-drawer header,
 .writer-outline button,
 .writer-metrics > div,
-.editor-status,
 .writer-actions,
 .recovery-bar,
 .publish-line,
@@ -402,11 +401,18 @@ html[data-studio-focus]:has(dialog[open]) {
 }
 .studio .writer-title input::placeholder {
   font-weight: 500;
-  color: var(--text-muted);
+  color: var(--step);
 }
 .writer-title small {
-  font: 500 11px/1 var(--mono);
+  display: grid;
+  flex: none;
+  text-align: right;
+  white-space: nowrap;
+  font: 500 12px/1.4 var(--mono);
   color: var(--step);
+}
+.studio .writer-title input[aria-invalid='true'] + small {
+  color: var(--accent-vermilion);
 }
 .writer-title:focus-within {
   border-left-color: var(--accent-amber);
@@ -691,7 +697,7 @@ html[data-studio-focus]:has(dialog[open]) {
 }
 .empty-preview {
   font: 600 14px/1.7 var(--serif);
-  color: var(--text-muted);
+  color: var(--step);
   letter-spacing: 0.14em;
 }
 .sync-target {
@@ -708,7 +714,7 @@ html[data-studio-focus]:has(dialog[open]) {
   background: var(--bg-surface);
   box-shadow: 0 3px 10px var(--shade);
   border: 1px solid var(--rule);
-  color: var(--text-muted);
+  color: var(--step);
 }
 .sync-target[aria-pressed='true'] {
   background: var(--tint);
@@ -972,13 +978,18 @@ html[data-studio-focus]:has(dialog[open]) {
   grid-column: 1/-1;
 }
 .editor-status {
-  justify-content: space-between;
-  height: 54px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(54px, auto);
+  column-gap: 6px;
+  align-items: center;
   padding-inline: var(--edge);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
   background: var(--bg-canvas);
   border-top: 1px solid var(--rule);
 }
 .writer-metrics {
+  grid-row: 2;
   min-width: 0;
   color: var(--step);
   font: 500 12px/1.6 var(--mono);
@@ -1001,12 +1012,20 @@ html[data-studio-focus]:has(dialog[open]) {
 .writer-metrics p[role='status'] span {
   color: var(--step);
 }
-.studio .writer-metrics p[role='alert'] {
+.studio .editor-status > p[role='alert'] {
+  grid-column: 1 / -1;
+  margin-inline: calc(-1 * var(--edge));
+  padding: 7px var(--edge);
+  background: var(--tint);
+  border-bottom: 1px solid var(--rule);
+  max-height: 24dvh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
   font: 600 13px/1.55 var(--sans);
   color: color-mix(in srgb, var(--accent-vermilion), var(--text-primary) 18%);
 }
 .writer-actions {
-  flex: none;
+  grid-row: 2;
   gap: 12px;
 }
 .writer-actions .btn,
@@ -1382,6 +1401,7 @@ html[data-studio-focus]:has(dialog[open]) {
 @media (max-width: 910px) {
   .editor-workspace {
     --edge: 14px;
+    --editor-font-size: 16px;
   }
   .writer-body[data-expanded='true'] {
     grid-template-columns: minmax(0, 1fr) var(--rail);
@@ -1515,8 +1535,12 @@ html[data-studio-focus]:has(dialog[open]) {
     font-size: 16px;
     text-overflow: ellipsis;
   }
-  .writer-title small {
-    font-size: 10px;
+  .writer-head .writer-music .music-shortcut {
+    padding-inline: 6px;
+    height: 36px;
+  }
+  .writer-music .music-shortcut svg {
+    display: none;
   }
   .view-actions .preset-shortcut {
     padding-inline: 7px;
@@ -1603,21 +1627,6 @@ html[data-studio-focus]:has(dialog[open]) {
     padding-inline: 8px;
     min-height: 36px;
   }
-  .editor-status {
-    padding-bottom: env(safe-area-inset-bottom);
-    height: calc(54px + env(safe-area-inset-bottom));
-  }
-  .studio .writer-metrics p[role='alert'] {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: calc(54px + env(safe-area-inset-bottom));
-    white-space: normal;
-    padding: 7px 10px;
-    background: var(--tint);
-    border-top: 1px solid var(--rule);
-    z-index: 4;
-  }
   .recovery-bar {
     gap: 9px;
   }
@@ -1652,6 +1661,11 @@ html[data-studio-focus]:has(dialog[open]) {
     grid-template-columns: minmax(0, 1fr) 98px;
   }
 }
+@media (max-width: 390px) {
+  .writer-head:has(.writer-music:not(:empty)) > img {
+    display: none;
+  }
+}
 @media (max-width: 370px) {
   .writer-head > img {
     display: none;
@@ -1669,6 +1683,11 @@ html[data-studio-focus]:has(dialog[open]) {
   .writer-metrics > div {
     gap: 2px;
     font-size: 10px;
+  }
+}
+@media (max-width: 340px) {
+  .writer-head:has(.writer-music:not(:empty)) .writer-state {
+    display: none;
   }
 }
 @media (max-height: 550px) {

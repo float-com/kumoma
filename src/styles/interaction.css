@@ -3,7 +3,7 @@
   .panel:not(.article, .toc)::before {
     content: '';
     position: absolute;
-    z-index: 2;
+    z-index: 0;
     inset: -1px;
     border: 1px solid var(--accent-gold);
     border-radius: inherit;
@@ -374,6 +374,13 @@
 .hud-toast strong {
   display: block;
   font-size: 15px;
+}
+.hud-toast strong a {
+  pointer-events: auto;
+  display: inline-block;
+  color: var(--tea);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .hud-toast p {
   font-size: 12px;

@@ -1,6 +1,6 @@
 ---
 import { CirclePlay, Film } from 'lucide-react'
-import type { Project } from '../../config/projects'
+import { projectTitle, type Project } from '../../config/projects'
 import { localVideo, bilibiliPlayer } from '../../lib/video'
 interface Props {
   project: Project
@@ -8,7 +8,7 @@ interface Props {
 const { project } = Astro.props
 const video = localVideo(project.videoUrl)
 const player = bilibiliPlayer(project.bilibiliBvid)
-const label = project.name + ' · 演示视频'
+const label = projectTitle(project) + ' · 演示视频'
 ---
 
 {

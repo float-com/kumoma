@@ -4,7 +4,7 @@ import { ArrowUpRight } from 'lucide-react'
 import { posts, postInfo } from '../../lib/blog'
 import { staticSlug } from '../../lib/articles'
 import { seriesFor } from '../../lib/series'
-import { kinds, projects } from '../../config/projects'
+import { kinds, projects, projectTitle } from '../../config/projects'
 import SeriesLinks from '../../components/blog/SeriesLinks'
 import BlogLayout from '../../layouts/BlogLayout.astro'
 
@@ -62,7 +62,7 @@ const related = projects.filter((p) => post.data.relatedProjects?.includes(p.slu
                 <img src={project.cover} alt="" loading="lazy" width="76" height="57" />
                 <div>
                   <small class="mono">{kinds[project.kind]}</small>
-                  <strong>{project.kind === 'game' ? project.subtitle : project.name}</strong>
+                  <strong>{projectTitle(project)}</strong>
                 </div>
                 <ArrowUpRight size={17} />
               </a>

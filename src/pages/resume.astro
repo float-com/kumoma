@@ -18,7 +18,7 @@ import BaseLayout from '../layouts/BaseLayout.astro'
 import HonorBadges from '../components/bento/HonorBadges.astro'
 import PlayableConsoleModal from '../components/works/PlayableConsoleModal'
 import { resume, skillLevels } from '../config/resume'
-import { projects } from '../config/projects'
+import { demoProps, projects, projectTitle } from '../config/projects'
 import { experienceLinks, resumePdf } from '../lib/resume'
 import '../styles/resume.css'
 
@@ -166,14 +166,10 @@ const sections = [
               return (
                 <div class="resume-project">
                   <div class="resume-project-head">
-                    <h3>{item.title}</h3>
+                    <h3>{project?.kind === 'game' ? projectTitle(project) : item.title}</h3>
                     <div class="resume-links">
                       {project?.play && !item.demoUrl ? (
-                        <PlayableConsoleModal
-                          client:load
-                          label="在线体验"
-                          game={{ name: project.name, play: project.play, controls: project.controls }}
-                        />
+                        <PlayableConsoleModal client:load game={demoProps(project)} />
                       ) : (
                         demo && (
                           <a class="btn cut" href={demo} target="_blank" rel="noopener noreferrer">

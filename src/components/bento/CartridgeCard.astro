@@ -1,10 +1,11 @@
 ---
 import { ArrowUpRight, Download, Gamepad2 } from 'lucide-react'
-import { flagship } from '../../config/projects'
+import { demoProps, flagship, projectTitle } from '../../config/projects'
 import { site } from '../../config/site'
 import CodeLabel from '../layout/CodeLabel.astro'
 import PlayableConsoleModal from '../works/PlayableConsoleModal'
 const url = `/works/${flagship.slug}/`
+const title = projectTitle(flagship)
 ---
 
 <section class="panel game">
@@ -18,7 +19,7 @@ const url = `/works/${flagship.slug}/`
       <a class="art" href={url}>
         <img
           src={flagship.cover}
-          alt={flagship.subtitle + ' · 游戏封面'}
+          alt={title + ' · 游戏封面'}
           width="1152"
           height="512"
           decoding="async"
@@ -27,17 +28,14 @@ const url = `/works/${flagship.slug}/`
       </a>
       <div class="game-info">
         <span class="jp" aria-hidden="true" lang="ja">作品記録</span>
-        <h2><a href={url}>{flagship.subtitle}</a><span>精选试玩</span></h2>
+        <h2><a href={url}>{title}</a></h2>
         <div class="tags">
           {flagship.tags.map((tag) => <span class="chip foil">{tag}</span>)}
           <span class="engine"><Gamepad2 size={15} />{flagship.engine}</span>
         </div>
         <p>{flagship.summary}</p>
         <div class="actions">
-          <PlayableConsoleModal
-            game={{ name: flagship.subtitle, play: flagship.play, controls: flagship.controls }}
-            client:load
-          />
+          <PlayableConsoleModal game={demoProps(flagship)} client:load />
           {
             flagship.download && (
               <a

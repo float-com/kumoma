@@ -26,6 +26,16 @@ export interface Project {
   url?: string
 }
 
+export function projectTitle(project: Pick<Project, 'kind' | 'name' | 'subtitle'>) {
+  const { kind, name, subtitle } = project
+  return kind === 'game' && subtitle && subtitle !== name ? `${name} · ${subtitle}` : name
+}
+
+// 试玩岛只接收标题、地址和按键说明，不重复向各页序列化整份项目资料。
+export function demoProps(project: Project) {
+  return { name: projectTitle(project), play: project.play, controls: project.controls }
+}
+
 export const projects: Project[] = [
   {
     slug: 'xiaohutao',

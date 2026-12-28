@@ -9,6 +9,16 @@ export function greeting(hour: number) {
 
 export const secretLine = '敲了五下呀！偷偷告诉你，云背后藏着一罐星星。'
 
+// 打字中的 inline-block 不参与中文避头，收尾标点必须随前字一起换行。
+export function dialogueUnits(line: string) {
+  const units: string[] = []
+  for (const letter of line) {
+    if (units.length && /[。！？，、；：…」》”）】』〉’]/u.test(letter)) units[units.length - 1] += letter
+    else units.push(letter)
+  }
+  return units
+}
+
 // 逐轮完整洗牌。下一句由 pop() 取出，只在轮次交界处避免连续两次相同。
 export function dialogueDeck(total: number, previous: number | null, random = Math.random) {
   const deck = Array.from({ length: total }, (_, index) => index)

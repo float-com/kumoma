@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronsRight, MessageCircleMore } from 'lucide-react'
 import { site } from '../../config/site'
-import { dialogueDeck, greeting, secretLine } from '../../lib/greetings'
+import { dialogueDeck, dialogueUnits, greeting, secretLine } from '../../lib/greetings'
 import { unlock } from '../../lib/feedback'
 
 const motionOn = () => document.documentElement.dataset.particles !== 'off'
@@ -93,7 +93,7 @@ export default function AvgDialogueBox() {
         : secret
           ? secretLine
           : hello
-  const letters = Array.from(line)
+  const letters = typing ? dialogueUnits(line) : null
 
   useEffect(() => {
     if (cue.kind !== 'ordinary' || typing || heard.current.size >= 3) return
@@ -195,15 +195,17 @@ export default function AvgDialogueBox() {
         <p aria-live="polite" aria-atomic="true">
           <span className="sr-only">{line}</span>
           <span className="type-line" key={line} aria-hidden="true">
-            {letters.map((letter, i) => (
-              <span
-                key={i}
-                ref={i === letters.length - 1 ? lastLetter : null}
-                style={{ animationDelay: i * 38 + 'ms' }}
-              >
-                {letter}
-              </span>
-            ))}
+            {letters
+              ? letters.map((letter, i) => (
+                  <span
+                    key={i}
+                    ref={i === letters.length - 1 ? lastLetter : null}
+                    style={{ animationDelay: i * 38 + 'ms' }}
+                  >
+                    {letter}
+                  </span>
+                ))
+              : line}
           </span>
         </p>
       </div>

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ImagePlus, Save, Send, WandSparkles } from 'lucide-react'
-import { projects } from '../../config/projects'
+import { projects, projectTitle } from '../../config/projects'
 import { errorText, upload, uploadSummary, type Article, type Preset } from '../../lib/api'
 import { readUrl, validArticleUrl, validSlug } from '../../lib/articles'
 import { notify } from '../../lib/feedback'
@@ -272,7 +272,7 @@ export default function PublishDialog({ model, token, close, previewStyle, suspe
                         })
                       }
                     />
-                    {p.kind === 'game' ? p.subtitle : p.name}
+                    {projectTitle(p)}
                   </label>
                 ))}
                 {customProjects.map((slug) => (
@@ -319,11 +319,12 @@ export default function PublishDialog({ model, token, close, previewStyle, suspe
           <button
             type="button"
             className="btn outline"
+            title={archived ? '静态归档不能转为草稿' : undefined}
             disabled={!!busy || archived}
             onClick={() => void submit('draft')}
           >
             <Save size={15} />
-            存为草稿
+            {published ? '转为草稿' : '保存草稿'}
           </button>
           <button
             type="button"

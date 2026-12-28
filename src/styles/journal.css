@@ -48,6 +48,32 @@
 }
 .wall-head {
   margin: 32px 0 8px;
+  flex-wrap: wrap;
+}
+.wall-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  font-size: 13px;
+  color: var(--step);
+}
+.wall-status button {
+  color: var(--tea);
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.paper-invite {
+  max-width: 540px;
+  margin: 14px auto;
+}
+.paper-invite .note-mood {
+  font-size: 15px;
+}
+.paper-invite .paper p {
+  min-height: 0;
+  margin-bottom: 0;
 }
 .wall-head h2 {
   display: flex;

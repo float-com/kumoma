@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowUpRight } from 'lucide-react'
-import { kinds, type Kind, type Project } from '../../config/projects'
+import { demoProps, kinds, projectTitle, type Kind, type Project } from '../../config/projects'
 import CredentialsCopy from './CredentialsCopy'
 import PlayableConsoleModal from './PlayableConsoleModal'
 
@@ -30,15 +30,15 @@ export default function WorkFilterGrid({ projects }: { projects: Project[] }) {
           >
             {p.kind === 'game' && <i className="game-grip" aria-hidden="true" />}
             <a className="cover" href={`/works/${p.slug}/`}>
-              <img src={p.cover} alt={p.name} />
+              <img src={p.cover} alt={projectTitle(p)} />
             </a>
             <div className="tile-body">
               <span className="mono">
-                {kinds[p.kind]}　//　{p.subtitle}
+                {kinds[p.kind]}　//　{p.kind === 'game' ? p.engine || p.tags[0] : p.subtitle}
               </span>
               <h2>
                 <a href={`/works/${p.slug}/`}>
-                  {p.name}
+                  {projectTitle(p)}
                   <ArrowUpRight size={22} />
                 </a>
               </h2>
@@ -56,7 +56,7 @@ export default function WorkFilterGrid({ projects }: { projects: Project[] }) {
                 ))}
               </div>
               {p.demoCredentials && <CredentialsCopy credentials={p.demoCredentials} />}
-              {p.play && <PlayableConsoleModal game={p} />}
+              {p.play && <PlayableConsoleModal game={demoProps(p)} />}
             </div>
           </article>
         ))}

@@ -1,14 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mount, mockGlobals, walk, text } from './helpers/components.mjs'
+import { expandedQuery, audioPolicy } from '../src/lib/audioPolicy.ts'
 
 const { default: AudioCapsule } = await import('../src/components/layout/AudioCapsule.tsx')
 
-function player(t, path = '/', responses = []) {
+function player(t, path = '/', responses = [], arrival) {
   const store = new Map(),
     history = [],
     warnings = []
   let audio
+  let samples = 0
   const media = {
     paused: true,
     volume: 1,
@@ -39,7 +41,7 @@ function player(t, path = '/', responses = []) {
       ctx.state = 'running'
     },
     createAnalyser() {
-      return { connect: (n) => n }
+      return { connect: (n) => n, frequencyBinCount: 512, getByteFrequencyData: () => samples++ }
     },
     createGain() {
       return {
@@ -80,6 +82,7 @@ function player(t, path = '/', responses = []) {
   const page = Object.assign(new EventTarget(), { querySelector: () => null, hidden: false })
   page.addEventListener('kumoma:toast', (e) => warnings.push(e.detail.title))
   const window = Object.assign(new EventTarget(), {
+    kumomaArrival: arrival,
     setTimeout,
     clearTimeout,
     AudioContext: class {
@@ -89,12 +92,16 @@ function player(t, path = '/', responses = []) {
     },
   })
   const frames = []
+  const viewport = Object.assign(new EventTarget(), { matches: true })
   mockGlobals(t, {
     location: new URL(path, 'https://localhost'),
     AudioContext: window.AudioContext,
     window,
     document: page,
-    matchMedia: () => Object.assign(new EventTarget(), { matches: false }),
+    matchMedia: (query) => {
+      assert.equal(query, expandedQuery)
+      return viewport
+    },
     Element: class {},
     PointerEvent: Pointer,
     KeyboardEvent: class extends Event {},
@@ -103,13 +110,17 @@ function player(t, path = '/', responses = []) {
       setItem: (k, v) => store.set(k, v),
       removeItem: (k) => store.delete(k),
     },
-    cancelAnimationFrame() {},
+    cancelAnimationFrame(id) {
+      if (id) frames[id - 1] = null
+    },
     requestAnimationFrame: (fn) => frames.push(fn),
   })
   const view = mount(() => {
-    const result = AudioCapsule({ initialQuiet: path === '/resume/', initialCompact: path === '/resume/' })
+    const policy = audioPolicy(path, false, false)
+    const result = AudioCapsule({ initialQuiet: policy.quiet, initialCompact: policy.compact })
     audio = walk(result).find((n) => n.type === 'audio').props
     audio.ref.current = media
+    walk(result).find((n) => n.props.className === 'waveform').props.ref.current = { querySelectorAll: () => [] }
     return result
   })
   const route = (path) => {
@@ -128,6 +139,14 @@ function player(t, path = '/', responses = []) {
     frames,
     responses,
     route,
+    get samples() {
+      return samples
+    },
+    resize(width, height, fine = true) {
+      viewport.matches = width >= 1200 && height >= 720 && fine
+      window.dispatchEvent(new Event('resize'))
+    },
+    record: () => view.find((n) => n.props.className === 'record-button').onClick(),
     press: () => view.find((n) => n.props.className === 'music-switch cut').onClick(),
     point: (...args) => page.dispatchEvent(new Pointer(...args)),
     type: (selector) => {
@@ -142,6 +161,103 @@ function player(t, path = '/', responses = []) {
     },
   }
 }
+
+test('晚于跳过手势挂载时不开启音乐，下一次正常手势仍可播放', async (t) => {
+  const { view, history, point, media } = player(t, '/', [], Promise.resolve(false))
+  await view.flush()
+  assert.ok(!history.includes('play'))
+  point('pointerdown')
+  await view.flush()
+  assert.equal(media.paused, false)
+})
+
+test('自然收幕后才探测播放许可', async (t) => {
+  const arrival = Promise.withResolvers()
+  const { view, history } = player(t, '/', [], arrival.promise)
+  await view.flush()
+  assert.ok(!history.includes('play'))
+  arrival.resolve(true)
+  await view.flush()
+  assert.equal(history.filter((item) => item === 'play').length, 1)
+})
+
+test('首页横竖屏及路由往返使用同一折叠条件，尊重手动收起，不重建音源', async (t) => {
+  const { view, resize, record, route, history } = player(t)
+  const compact = async () => (await view.flush()).props['data-compact']
+  assert.equal(await compact(), false)
+  for (const args of [[390, 844], [844, 390], [1440, 710], [1280, 800, false], [1024, 768]]) {
+    resize(...args)
+    assert.equal(await compact(), true)
+  }
+  resize(1200, 720)
+  assert.equal(await compact(), false)
+  route('/blog/')
+  assert.equal(await compact(), true)
+  route('/')
+  assert.equal(await compact(), false)
+  record()
+  assert.equal(await compact(), true)
+  route('/works/')
+  route('/')
+  resize(1440, 900)
+  window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+  assert.equal(await compact(), true)
+  assert.equal(history.filter((entry) => entry === 'play').length, 1)
+})
+
+test('收起后停止频谱取样，小唱片一键关闭，换页后保持关停', async (t) => {
+  const instance = player(t)
+  const { view, frames, record, route, media, store } = instance
+  await view.flush()
+  frames.at(-1)(100)
+  assert.equal(instance.samples, 1)
+  record()
+  const folded = await view.flush()
+  assert.equal(folded.props['data-playing'], true)
+  assert.equal(frames.at(-1), null)
+  assert.equal(view.find((n) => n.props.className === 'record-button')['aria-label'], '关闭音乐')
+  record()
+  await view.flush()
+  assert.equal(media.paused, true)
+  assert.equal(store.get('kumoma-music-off'), '1')
+  route('/works/')
+  route('/')
+  assert.equal((await view.flush()).props['data-playing'], false)
+})
+
+test('编辑顶栏与原生弹窗共享可聚焦停播按钮，关闭后解除挂载且不自启', async (t) => {
+  for (const stopInDialog of [false, true]) {
+    const { view, media, history, route, point } = player(t)
+    await view.flush()
+    route('/studio/')
+    const writer = { nodeType: 1, isConnected: true }
+    const modal = { nodeType: 1, isConnected: true }
+    let open = false
+    document.querySelector = (selector) => selector === '.writer-music' ? writer : open ? modal : null
+    document.dispatchEvent(new Event('kumoma:writer-music'))
+    const shortcut = async () => (await view.flush()).props.children.find((child) => child?.containerInfo)
+    assert.equal((await shortcut()).containerInfo, writer)
+    open = true
+    document.dispatchEvent(new Event('kumoma:dialog'))
+    assert.equal((await shortcut()).containerInfo, modal)
+    if (!stopInDialog) {
+      open = false
+      document.dispatchEvent(new Event('kumoma:dialog'))
+    }
+    const dock = await shortcut()
+    assert.equal(dock.containerInfo, stopInDialog ? modal : writer)
+    assert.equal(dock.children.type, 'button')
+    assert.equal(dock.children.props.type, 'button')
+    assert.equal(dock.children.props['aria-label'], '快捷关闭音乐')
+    dock.children.props.onClick()
+    assert.equal(await shortcut(), undefined)
+    route('/')
+    point('pointerdown')
+    await view.flush()
+    assert.equal(media.paused, true)
+    assert.equal(history.filter((entry) => entry === 'play').length, 1)
+  }
+})
 
 test('探测和首次交互两次被拒时不接管输出，下一次触摸轻点可起播，滑动不唤醒', async (t) => {
   const denied = () => Promise.reject(new DOMException('blocked', 'NotAllowedError'))

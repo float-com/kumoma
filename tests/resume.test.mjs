@@ -5,7 +5,7 @@ import { navigation } from '../src/config/site.ts'
 import { projects } from '../src/config/projects.ts'
 import { resume, skillLevels } from '../src/config/resume.ts'
 import { experienceLinks, resumePdf } from '../src/lib/resume.ts'
-import { audioOnEntry, audioPolicy, compactQuery, isResumePath } from '../src/lib/audioPolicy.ts'
+import { audioOnEntry, audioPolicy, expandedQuery, isResumePath } from '../src/lib/audioPolicy.ts'
 
 function text(value) {
   assert.equal(typeof value, 'string')
@@ -111,20 +111,27 @@ test('直达简历保持静默，站内已播放时切入简历收起并续播�
   }
 })
 
-test('普通页面保持首次交互淡入，移动端只折叠，已主动关停或用过首次交互均不再自动播放', () => {
-  assert.equal(compactQuery, '(max-width: 640px)')
+test('精确指针宽高同时达标才默认展开首页，内页折叠不改变原有自动起播策略', () => {
+  assert.equal(expandedQuery, '(min-width: 1200px) and (min-height: 720px) and (hover: hover) and (pointer: fine)')
   for (const path of [
     '/',
+    '/index.html',
     '/studio/',
     '/blog/',
+    '/blog/read/?slug=test',
     '/works/',
+    '/guestbook/',
+    '/about/',
+    '/assets/',
+    '/notes/',
+    '/rss/',
     '/blog/resume/',
     '/resume-lab/',
     '/?to=/resume/',
   ]) {
     assert.equal(isResumePath(path), false)
     for (const narrow of [false, true]) {
-      const compact = narrow || path === '/studio/'
+      const compact = narrow || !['/', '/index.html', '/?to=/resume/'].includes(path)
       assert.deepEqual(audioPolicy(path, narrow, false), { quiet: false, compact, automatic: true })
       assert.deepEqual(audioPolicy(path, narrow, true), { quiet: false, compact, automatic: false })
     }

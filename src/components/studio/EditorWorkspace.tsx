@@ -44,6 +44,7 @@ export default function EditorWorkspace({
 }: Props) {
   const {
     draft,
+    titleLength,
     epoch,
     busy,
     readOnly,
@@ -92,6 +93,14 @@ export default function EditorWorkspace({
   }, [headings])
   const count = useMemo(() => words(text), [text])
   const lines = useMemo(() => text.split('\n').length, [text])
+  useEffect(() => {
+    if (!active) return
+    const sync = () => {
+      document.dispatchEvent(new Event('kumoma:writer-music'))
+    }
+    sync()
+    return sync
+  }, [active])
   useEffect(() => {
     const media = matchMedia(narrowQuery)
     const change = () => setNarrow(media.matches)
@@ -197,6 +206,7 @@ export default function EditorWorkspace({
   const pending = !!busy
   const locked = !editor || readOnly
   const titled = draft.title.trim()
+  const draftAction = published ? '转为草稿' : '保存草稿'
   const state = published ? '已发布' : original ? '已存草稿' : '新草稿'
   const timestamp = savedAt ? ' · ' + clockTime(savedAt) : ''
   function withEditor(action: (target: EditorHandle) => void) {
@@ -219,13 +229,17 @@ export default function EditorWorkspace({
           <input
             aria-label="文章标题"
             name="title"
-            maxLength={150}
-            placeholder="请输入文章标题（5~150字）"
+            placeholder="文章标题"
+            aria-describedby="writer-title-rule"
+            aria-invalid={titleLength > 150}
             value={draft.title}
             readOnly={readOnly}
             onChange={(e) => update({ title: e.target.value })}
           />
-          <small>{draft.title.length}/150</small>
+          <small id="writer-title-rule">
+            <span>{titleLength} 字</span>
+            <span>1–150 字</span>
+          </small>
         </label>
         <span className="writer-state" data-published={published}>
           {state}
@@ -242,6 +256,7 @@ export default function EditorWorkspace({
             <ArrowUpRight size={15} />
           </a>
         )}
+        {active && <div className="writer-music" />}
         <ThemeToggle />
       </header>
       <div className="writer-shelf">
@@ -438,6 +453,7 @@ export default function EditorWorkspace({
         />
       </div>
       <footer className="editor-status">
+        {message && <p role="alert">{message}</p>}
         <div className="writer-metrics">
           <div>
             <b>Markdown</b>
@@ -450,11 +466,7 @@ export default function EditorWorkspace({
               {cursor.col}
             </span>
           </div>
-          {message ? (
-            <p role="alert" title={message}>
-              {message}
-            </p>
-          ) : (
+          {!message && (
             <p role="status">
               <span>约 {Math.max(1, Math.ceil(count / 350))} 分钟阅读 · </span>
               {status}
@@ -466,12 +478,12 @@ export default function EditorWorkspace({
           <button
             className="btn outline"
             type="button"
-            title={archived ? '静态归档不能转为草稿' : '保存草稿'}
+            title={archived ? '静态归档不能转为草稿' : draftAction}
             disabled={archived || pending || missing}
             onClick={() => void save('draft')}
           >
             <Save size={16} />
-            保存草稿
+            {draftAction}
           </button>
           <button className="btn primary cut" type="button" disabled={pending || missing} onClick={publish}>
             <Send size={16} />

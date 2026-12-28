@@ -34,23 +34,22 @@
   font-size: 13px;
 }
 .resume-toolbar button,
-.resume-links .btn,
-.resume-links .btn.primary {
+.resume-links .btn:not(.primary) {
   color: var(--ivory);
   background: var(--deep);
   box-shadow: inset 0 -2px var(--accent-gold);
 }
 .resume-toolbar button svg,
-.resume-links .btn svg {
+.resume-links .btn:not(.primary) svg {
   color: var(--accent-gold);
 }
 .resume-toolbar button:hover,
-.resume-links .btn:hover {
+.resume-links .btn:not(.primary):hover {
   color: var(--accent-gold);
   transform: translateY(-2px);
 }
 .resume-toolbar button:focus-visible,
-.resume-links .btn:focus-visible {
+.resume-links .btn:not(.primary):focus-visible {
   box-shadow: inset 0 0 0 3px var(--accent-gold);
 }
 .resume-sheet {

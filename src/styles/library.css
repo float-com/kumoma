@@ -11,7 +11,7 @@
 .page-title h1 span {
   display: inline-block;
   font: 600 15px var(--serif);
-  color: var(--text-muted);
+  color: var(--step);
   border-left: 1px solid var(--rule);
   padding-left: 15px;
   margin-left: 16px;
@@ -95,6 +95,9 @@
 }
 .tile-body h2 {
   margin: 5px 0 10px;
+}
+.tile-body h2 a {
+  min-height: 44px;
 }
 .tile-body h2 a,
 .friends strong {
@@ -398,16 +401,6 @@ th {
 }
 .paper-embedded .wall-head {
   margin-top: 22px;
-}
-.paper-empty {
-  margin: 14px 0 22px;
-  padding: 24px 20px;
-  border-radius: 10px;
-  border: 1px dashed var(--border-line);
-  background: color-mix(in srgb, var(--bg-canvas) 75%, var(--bg-surface));
-  text-align: center;
-  font: 600 14px/1.8 var(--serif);
-  color: var(--step);
 }
 .embedded-desk {
   margin-top: 22px;

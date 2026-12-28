@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { navigate } from 'astro:transitions/client'
-import { Search, Shuffle } from 'lucide-react'
+import { ChevronDown, Search, Shuffle } from 'lucide-react'
 import { useRemote } from '../../lib/remote'
 import { mergePosts, filterPosts } from '../../lib/articles'
 import type { PostSummary } from '../../lib/api'
@@ -11,6 +11,7 @@ export default function BlogFilter({ posts: staticPosts }: { posts: Post[] }) {
   const posts = mergePosts(staticPosts, data)
   const [category, setCategory] = useState('')
   const [tag, setTag] = useState('')
+  const [showTags, setShowTags] = useState(false)
   const [query, setQuery] = useState('')
   const tags = Array.from(new Set(posts.flatMap((p) => p.tags)))
   const results = filterPosts(posts, category, tag, query)
@@ -24,50 +25,62 @@ export default function BlogFilter({ posts: staticPosts }: { posts: Post[] }) {
             </button>
           ))}
         </div>
-        <div className="blog-tools-right">
-          {posts.length > 1 && (
-            <button
-              type="button"
-              className="btn outline random-post-btn"
-              title="随机挑一篇文章阅读"
-              onClick={async () => {
-                const pool = results.length ? results : posts
-                const pick = pool[Math.floor(Math.random() * pool.length)]
-                if (!pick) return
-                try {
-                  await navigate(pick.href)
-                } catch {
-                  location.assign(pick.href)
-                }
-              }}
-            >
-              <Shuffle size={15} />
-              随手翻一篇
-            </button>
-          )}
-          <label className="search-box">
-            <Search size={18} />
-            <input
-              type="search"
-              aria-label="搜索文章"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="搜索文章…"
-            />
-          </label>
-        </div>
+        <label className="search-box">
+          <Search size={18} />
+          <input
+            type="search"
+            aria-label="搜索文章"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="搜索文章…"
+          />
+        </label>
       </div>
-      <div className="tag-filter" role="group" aria-label="文章标签">
-        {tags.map((t) => (
+      <div className="blog-refine">
+        {tags.length >= 8 && (
           <button
-            key={t}
-            className="chip foil"
-            aria-pressed={tag === t}
-            onClick={() => setTag(t === tag ? '' : t)}
+            type="button"
+            className="more tag-toggle"
+            aria-expanded={showTags}
+            aria-controls="article-tags"
+            onClick={() => setShowTags(!showTags)}
           >
-            # {t}
+            标签筛选 · 已选 {tag ? 1 : 0}
+            <ChevronDown size={15} aria-hidden="true" />
           </button>
-        ))}
+        )}
+        {posts.length > 1 && (
+          <button
+            type="button"
+            className="more random-post-btn"
+            title="随机挑一篇文章阅读"
+            onClick={async () => {
+              const pool = results.length ? results : posts
+              const pick = pool[Math.floor(Math.random() * pool.length)]
+              if (!pick) return
+              try {
+                await navigate(pick.href)
+              } catch {
+                location.assign(pick.href)
+              }
+            }}
+          >
+            <Shuffle size={15} />
+            随手翻一篇
+          </button>
+        )}
+        <div id="article-tags" className="tag-filter" role="group" aria-label="文章标签">
+          {tags.map((t) => (
+            <button
+              key={t}
+              className="chip foil"
+              aria-pressed={tag === t}
+              onClick={() => setTag(t === tag ? '' : t)}
+            >
+              # {t}
+            </button>
+          ))}
+        </div>
       </div>
       {error && (
         <p className="sync-info">
@@ -85,8 +98,9 @@ export default function BlogFilter({ posts: staticPosts }: { posts: Post[] }) {
             <button
               onClick={() => {
                 setTag('')
-                setCategory('全部')
+                setCategory('')
                 setQuery('')
+                setShowTags(false)
               }}
             >
               清空筛选

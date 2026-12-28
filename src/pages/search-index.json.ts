@@ -1,12 +1,12 @@
 import { assets } from '../config/assets'
-import { projects } from '../config/projects'
+import { projects, projectTitle } from '../config/projects'
 import { posts } from '../lib/blog'
 import { navigationEntries, type SearchItem } from '../lib/searchIndex'
 
 export async function GET() {
   const entries: SearchItem[] = [
     ...projects.map((p) => ({
-      title: p.name,
+      title: projectTitle(p),
       type: '作品',
       href: `/works/${p.slug}/`,
       keywords: [p.subtitle, p.summary, ...p.tags].join(' '),

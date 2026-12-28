@@ -4,7 +4,7 @@ const revealSelector =
   '.bento > .panel:not(.hero), .gallery > .panel, .detail > .panel, .resume-section, .about-grid .panel, .timeline li'
 const tapSelector = '.btn, .topbar nav a, .more, .desk-tabs button, .mode-tabs button'
 const quietClickSelector =
-  '#arrival-veil, .cm-editor, input, textarea, select, [contenteditable], pre, code, dialog, [data-kumo-touch], .audio-capsule, .ginkgo-stage'
+  'form, input, textarea, select, label, button, a, [role="button"], summary, [contenteditable], .cm-editor, .dialogue, .article, .prose, pre, code, dialog, canvas, .audio-capsule, .ginkgo-stage'
 
 // 温润真诚、微带诗意的祝愿短词，不堆砌辞藻。
 const clickWords = [
@@ -37,7 +37,7 @@ let sample: PointerEvent | undefined
 let frame = 0
 let revealObserver: IntersectionObserver | null = null
 let beamTimer = 0
-let downPos: { x: number; y: number } | null = null
+let downPos: { id: number; x: number; y: number } | null = null
 let lastWordAt = 0
 let wordCursor = Math.floor(Math.random() * clickWords.length)
 
@@ -52,6 +52,7 @@ function reset(el: HTMLElement | null) {
 }
 
 function clear() {
+  downPos = null
   cancelAnimationFrame(frame)
   frame = 0
   sample = undefined
@@ -225,8 +226,20 @@ function finishBeam(signal = beamSignal) {
   }, 420)
 }
 
+function allowWord(e: PointerEvent) {
+  return (
+    e.button === 0 &&
+    e.isPrimary &&
+    particlesOn() &&
+    !/^\/studio(?:\/|$)/.test(location.pathname) &&
+    e.target instanceof Element &&
+    !e.target.closest(quietClickSelector) &&
+    !window.getSelection()?.toString().trim()
+  )
+}
+
 function spawnGlint(e: PointerEvent) {
-  if (e.button === 0) downPos = { x: e.clientX, y: e.clientY }
+  downPos = allowWord(e) ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null
   if (!particlesOn() || e.button !== 0 || !(e.target instanceof Element)) return
   if (e.target.closest('#arrival-veil, .cm-editor')) return
   if (!e.target.closest(tapSelector)) return
@@ -242,20 +255,21 @@ function spawnGlint(e: PointerEvent) {
 function spawnClickWord(e: PointerEvent) {
   const origin = downPos
   downPos = null
-  if (!particlesOn() || e.button !== 0 || !(e.target instanceof Element)) return
-  if (origin && Math.hypot(e.clientX - origin.x, e.clientY - origin.y) > 8) return
-  if (window.getSelection()?.toString().trim()) return
-  if (e.target.closest(quietClickSelector)) return
+  if (!origin || origin.id !== e.pointerId || !allowWord(e)) return
+  if (Math.hypot(e.clientX - origin.x, e.clientY - origin.y) > 8) return
   const now = performance.now()
   if (now - lastWordAt < 180) return
   lastWordAt = now
 
   const idx = wordCursor++ % clickWords.length
+  // 给最长的五字祝福、48px 上浮和两颗星屑留出边距。
+  const x = Math.max(50, Math.min(e.clientX, document.documentElement.clientWidth - 50))
+  const y = Math.max(62, Math.min(e.clientY, innerHeight - 12))
   const word = document.createElement('span')
   word.className = `click-word tone-${wordTones[idx % wordTones.length]}`
   word.textContent = clickWords[idx]
-  word.style.left = `${e.clientX}px`
-  word.style.top = `${e.clientY}px`
+  word.style.left = `${x}px`
+  word.style.top = `${y}px`
   word.style.setProperty('--tilt', `${((idx % 5) - 2) * 1.4}deg`)
   word.addEventListener('animationend', () => word.remove(), { once: true })
   document.body.append(word)
@@ -268,8 +282,8 @@ function spawnClickWord(e: PointerEvent) {
   ]) {
     const dot = document.createElement('span')
     dot.className = 'click-dot'
-    dot.style.left = `${e.clientX}px`
-    dot.style.top = `${e.clientY}px`
+    dot.style.left = `${x}px`
+    dot.style.top = `${y}px`
     dot.style.setProperty('--dx', `${dx}px`)
     dot.style.setProperty('--dy', `${dy}px`)
     dot.addEventListener('animationend', () => dot.remove(), { once: true })
@@ -294,6 +308,9 @@ new MutationObserver(() => {
 }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-particles'] })
 document.addEventListener('visibilitychange', syncVisibility)
 document.addEventListener('pointerdown', spawnGlint, { passive: true })
+document.addEventListener('dragstart', () => {
+  downPos = null
+})
 document.addEventListener('pointerup', spawnClickWord, { passive: true })
 document.addEventListener('astro:before-preparation', startBeam)
 document.addEventListener('kumoma:route-cancel', () => finishBeam())

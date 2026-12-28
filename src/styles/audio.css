@@ -31,6 +31,10 @@
   border-radius: 999px;
   padding: 7px;
 }
+.audio-capsule[data-raised][data-compact='false'] {
+  top: calc(86px + env(safe-area-inset-top, 0px));
+  bottom: auto;
+}
 .capsule-drawer {
   display: grid;
   grid-template-columns: 1fr;
@@ -59,6 +63,9 @@
   padding-left: 0;
   transform: translate3d(18px, 0, 0);
 }
+.audio-capsule[data-compact='true'][data-adaptive='true'] .capsule-drawer {
+  transition: none;
+}
 .record-button {
   position: relative;
   flex-shrink: 0;
@@ -81,6 +88,12 @@
 }
 [data-compact='true'] .record-button svg {
   transform: rotate(180deg);
+}
+[data-compact='true'][data-playing='true'] .record-button svg {
+  width: 18px;
+  height: 18px;
+  padding: 3px;
+  transform: none;
 }
 .audio-capsule[data-playing='true'] .record-button {
   animation: record-glow 3.5s ease-in-out infinite alternate;
@@ -269,7 +282,8 @@ body:has(.audio-capsule[data-playing='true']) .supply-track i {
   background: var(--tint);
   border-color: var(--accent-gold);
 }
-.modal-music:empty {
+.modal-music:empty,
+.writer-music:empty {
   display: none;
 }
 .music-shortcut {
@@ -284,14 +298,14 @@ body:has(.audio-capsule[data-playing='true']) .supply-track i {
   margin-left: auto;
   flex: none;
 }
-.modal-music .music-shortcut {
+:is(.modal-music, .writer-music) .music-shortcut {
   height: 34px;
   min-height: 34px;
   padding-inline: 10px;
   gap: 6px;
   font-size: 12px;
 }
-.modal-music .record {
+:is(.modal-music, .writer-music) .record {
   display: none;
 }
 .modal-title h2 {
@@ -320,15 +334,8 @@ body:has(.audio-capsule[data-playing='true']) .supply-track i {
 html {
   scroll-padding-bottom: 94px;
 }
-@media (max-width: 640px) {
-  /* 首帧也只显示唱片，避免等待客户端接管时闪出整条控件。 */
-  .audio-capsule[data-adaptive='true'],
-  .audio-capsule[data-compact='true'] {
-    padding: 3px;
-    right: max(6px, env(safe-area-inset-right));
-    bottom: max(16px, env(safe-area-inset-bottom));
-    border-radius: 999px;
-  }
+/* 首帧与 audioPolicy.expandedQuery 一致，触屏或矮屏不闪出完整播放器。 */
+@media not all and (min-width: 1200px) and (min-height: 720px) and (hover: hover) and (pointer: fine) {
   .audio-capsule[data-adaptive='true'] .capsule-drawer {
     grid-template-columns: 0fr;
     opacity: 0;
@@ -339,6 +346,15 @@ html {
   }
   .audio-capsule[data-adaptive='true'] .record-button svg {
     transform: rotate(180deg);
+  }
+}
+@media (max-width: 640px) {
+  .audio-capsule[data-adaptive='true'],
+  .audio-capsule[data-compact='true'] {
+    padding: 3px;
+    right: max(6px, env(safe-area-inset-right));
+    bottom: max(16px, env(safe-area-inset-bottom));
+    border-radius: 999px;
   }
   .audio-capsule .record {
     width: 36px;

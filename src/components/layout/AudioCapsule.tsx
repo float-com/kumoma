@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Bell, BellRing, Pause, Play, ChevronsRight } from 'lucide-react'
 import { site } from '../../config/site'
-import { audioOnEntry, compactQuery, isResumePath, isStudioPath } from '../../lib/audioPolicy'
+import { audioOnEntry, audioPolicy, expandedQuery, isResumePath } from '../../lib/audioPolicy'
 import { notify } from '../../lib/feedback'
 
 const offKey = 'kumoma-music-off'
@@ -26,16 +26,64 @@ function useShortcut(playing: boolean) {
       setDock(null)
       return
     }
-    const place = () => setDock(document.querySelector<HTMLElement>('dialog[open] .modal-music'))
+    const place = () =>
+      setDock(
+        document.querySelector<HTMLElement>('dialog[open] .modal-music') ??
+          document.querySelector<HTMLElement>('.writer-music'),
+      )
     place()
     document.addEventListener('kumoma:dialog', place)
+    document.addEventListener('kumoma:writer-music', place)
     document.addEventListener('astro:after-swap', place)
     return () => {
       document.removeEventListener('kumoma:dialog', place)
+      document.removeEventListener('kumoma:writer-music', place)
       document.removeEventListener('astro:after-swap', place)
     }
   }, [playing])
   return playing && dock?.isConnected ? dock : null
+}
+
+// 只在展开时测量。按未挪动的右下角判断，移到顶栏下方后不会在两个位置之间振荡。
+function useSafePosition(compact: boolean) {
+  const capsule = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const panel = capsule.current
+    if (!panel || compact) return
+    let frame = 0
+    const measure = () => {
+      frame = 0
+      const { left, height } = panel.getBoundingClientRect()
+      const bottom = window.innerHeight - height - 32
+      const controls = document.querySelectorAll(
+        'main form, .copy-val, .feed-copy, [data-copy-post-link], [data-copy-resume], .code-tools',
+      )
+      const raised = [...controls].some((node) => {
+        if (node.closest('dialog')) return false
+        const rect = node.getBoundingClientRect()
+        return rect.right > left && rect.bottom > bottom && rect.top < window.innerHeight
+      })
+      if (panel.hasAttribute('data-raised') !== raised) panel.toggleAttribute('data-raised', raised)
+    }
+    function schedule() {
+      if (!frame) frame = requestAnimationFrame(measure)
+    }
+    const resize = new ResizeObserver(schedule)
+    resize.observe(panel)
+    resize.observe(document.body)
+    window.addEventListener('scroll', schedule, { passive: true })
+    document.addEventListener('astro:page-load', schedule)
+    document.addEventListener('focusin', schedule)
+    return () => {
+      resize.disconnect()
+      cancelAnimationFrame(frame)
+      window.removeEventListener('scroll', schedule)
+      document.removeEventListener('astro:page-load', schedule)
+      document.removeEventListener('focusin', schedule)
+      panel.removeAttribute('data-raised')
+    }
+  }, [compact])
+  return capsule
 }
 
 // 导航的 pointerdown 发生在路由切换之前，直达简历前不提前唤醒音乐。
@@ -73,6 +121,7 @@ export default function AudioCapsule({
   const [muted, setMuted] = useState(false)
   const [waiting, setWaiting] = useState(!initialQuiet)
   const dock = useShortcut(playing)
+  const capsule = useSafePosition(compact || !!dock)
 
   function setPlayingState(next: boolean) {
     playingRef.current = next
@@ -242,7 +291,7 @@ export default function AudioCapsule({
     const first = new AbortController()
     const routes = new AbortController()
     firstGesture.current = first
-    const viewport = matchMedia(compactQuery)
+    const viewport = matchMedia(expandedQuery)
     try {
       userOff.current = sessionStorage.getItem(offKey) === '1'
       if (userOff.current) first.abort()
@@ -250,24 +299,28 @@ export default function AudioCapsule({
       // 禁用存储时仍在本次访问内记住关闭状态。
     }
 
-    let studio = isStudioPath(location.pathname)
-    function sync(pathname: string, reset = false) {
-      const policy = audioOnEntry(pathname, viewport.matches, first.signal.aborted, playingRef.current)
-      const nextStudio = isStudioPath(pathname)
-      if (!reset && policy.quiet === quiet.current && nextStudio === studio) return
-      studio = nextStudio
+    function appearance(nextCompact: boolean) {
+      setDefaultCompact(nextCompact)
+      // 手动收起持续到访客再次主动展开，临时展开仅限当前页面与尺寸。
+      setFolded((previous) => (previous === true ? true : null))
+    }
+    function sync(pathname: string) {
+      const policy = audioOnEntry(pathname, !viewport.matches, first.signal.aborted, playingRef.current)
       quiet.current = policy.quiet
       if (policy.cancelStart) pauseTrack()
       if (policy.quiet) setSound(false)
       setWaiting(policy.waiting)
-      setDefaultCompact(policy.compact)
-      setFolded(null)
+      appearance(policy.compact)
     }
-    sync(location.pathname, true)
+    sync(location.pathname)
 
-    // 若浏览器媒体信任度允许直接播放，在非静默页首帧即尝试静默淡入；被拦截时保留首次交互触发。
+    // 有开场时等自然收幕再探测。点击或按键跳过时，只等待下一次真实交互。
     if (!quiet.current && !first.signal.aborted) {
-      void start('probe')
+      const arrival = (window as Window & { kumomaArrival?: Promise<boolean> }).kumomaArrival
+      if (!arrival) void start('probe')
+      else void arrival.then((completed) => {
+        if (completed && !first.signal.aborted) void start('probe')
+      })
     }
 
     const routeOptions = { signal: routes.signal }
@@ -283,18 +336,14 @@ export default function AudioCapsule({
     window.addEventListener(
       'pageshow',
       (event) => {
-        if (event.persisted) sync(location.pathname, true)
+        if (event.persisted) sync(location.pathname)
       },
       routeOptions,
     )
-    viewport.addEventListener(
-      'change',
-      () => {
-        setDefaultCompact(quiet.current || studio || viewport.matches)
-        setFolded(null)
-      },
-      routeOptions,
-    )
+    const resize = () =>
+      appearance(audioPolicy(location.pathname, !viewport.matches, first.signal.aborted).compact)
+    viewport.addEventListener('change', resize, routeOptions)
+    window.addEventListener('resize', resize, routeOptions)
 
     let touch: { id: number; x: number; y: number } | null = null
     function activate(event: PointerEvent | KeyboardEvent) {
@@ -402,7 +451,7 @@ export default function AudioCapsule({
 
   useEffect(() => {
     const meter = analyser.current
-    if (!playing || muted || !meter || !bars.current) return
+    if (compact || dock || !playing || muted || !meter || !bars.current) return
     const sticks = [...bars.current.querySelectorAll('i')]
     const data = new Uint8Array(meter.frequencyBinCount)
     let frame = 0,
@@ -415,7 +464,8 @@ export default function AudioCapsule({
       sticks.forEach((stick, i) => {
         const start = 3 + i * 3
         const peak = Math.max(data[start], data[start + 1], data[start + 2])
-        stick.style.setProperty('--level', String(Math.max(0.14, peak / 255)))
+        const level = String(Math.max(0.14, peak / 255))
+        if (stick.style.getPropertyValue('--level') !== level) stick.style.setProperty('--level', level)
       })
     }
     function stopMeter() {
@@ -432,12 +482,15 @@ export default function AudioCapsule({
       stopMeter()
       document.removeEventListener('visibilitychange', syncMeter)
     }
-  }, [playing, muted])
+  }, [playing, muted, compact, dock])
 
   const label = playing ? '关闭音乐' : '开启音乐'
   const hint = waiting ? '点击任意处播放' : playing ? '正在播放' : '音乐已关闭'
+  const stopDirectly = compact && playing
+  const recordLabel = stopDirectly ? '关闭音乐' : compact ? '展开音乐控制' : '收起音乐控制'
   return (
     <div
+      ref={capsule}
       className="audio-capsule"
       data-music-control=""
       data-playing={playing && !muted}
@@ -449,13 +502,17 @@ export default function AudioCapsule({
       <button
         className="record-button"
         type="button"
-        aria-label={compact ? '展开音乐控制' : '收起音乐控制'}
-        aria-expanded={!compact}
-        onClick={() => setFolded(!compact)}
-        title={compact ? '展开音乐控制 · ' + hint : '收起音乐控制'}
+        aria-label={recordLabel}
+        aria-expanded={stopDirectly ? undefined : !compact}
+        onClick={() => (stopDirectly ? stop() : setFolded(!compact))}
+        title={compact ? recordLabel + ' · ' + hint : recordLabel}
       >
         <span className="record" aria-hidden="true" />
-        <ChevronsRight size={12} aria-hidden="true" />
+        {stopDirectly ? (
+          <Pause size={12} fill="currentColor" aria-hidden="true" />
+        ) : (
+          <ChevronsRight size={12} aria-hidden="true" />
+        )}
       </button>
       <div className="capsule-drawer" aria-hidden={compact ? 'true' : undefined}>
         <div className="capsule-drawer-inner">

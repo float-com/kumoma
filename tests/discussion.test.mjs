@@ -31,6 +31,48 @@ const ok = (body) => Response.json(body)
 const fail = () => Response.json({}, { status: 503 })
 const submit = (view, fields) => view.find((n) => n.type === 'form').onSubmit(formEvent(fields))
 
+test('公开纸笺在确认空墙后才显示一张邀请，真实留言出现时撤下示例', async (t) => {
+  const { queue } = setup(t)
+  const first = Promise.withResolvers()
+  const fresh = { id: 1, nickname: '茶', mood: '晴朗', content: '你好', created_at: '2026-12-01' }
+  queue.push(() => first.promise, ok([fresh]))
+  const view = mount(() => PaperWall({}))
+  const read = () => text(view.draw())
+  assert.match(read(), /加载中/)
+  assert.doesNotMatch(read(), /公开 0|Kumo 的邀请/)
+  first.resolve(ok([]))
+  await view.flush()
+  assert.equal(read().match(/示例 · Kumo 的邀请/g)?.length, 1)
+  assert.doesNotMatch(read(), /公开 0/)
+  assert.ok(view.button('公开投递纸笺'))
+  document.dispatchEvent(new Event('visibilitychange'))
+  await view.flush()
+  assert.match(read(), /公开 1/)
+  assert.doesNotMatch(read(), /Kumo 的邀请/)
+})
+
+test('读取失败、本机内容和本地数据不可读均不误报空墙，删除最后一张后恢复邀请', async (t) => {
+  const { queue, storage } = setup(t)
+  queue.push(fail(), ok([]))
+  const key = 'kumoma-guestbook'
+  storage.set(key, JSON.stringify([{ id: 'a', name: '风', mood: '晴朗', message: '云', date: '2026-11-02' }]))
+  const view = mount(() => PaperWall({ embedded: true }))
+  await view.flush()
+  const read = () => text(view.draw())
+  assert.match(read(), /读取失败/)
+  assert.doesNotMatch(read(), /公开 0|Kumo 的邀请/)
+  await view.button('重新连接').onClick()
+  await view.flush()
+  assert.match(read(), /仅本机可见 1/)
+  assert.doesNotMatch(read(), /读取失败|Kumo 的邀请/)
+  view.find((n) => n.props.paper?.id === 'a').remove()
+  assert.match(read(), /示例 · Kumo 的邀请/)
+  storage.set(key, 'invalid')
+  window.dispatchEvent(Object.assign(new Event('storage'), { key }))
+  assert.match(read(), /无法读取本机/)
+  assert.doesNotMatch(read(), /Kumo 的邀请/)
+})
+
 for (const [label, Component, fields] of [
   ['纸笺', PaperWall, { name: '风', message: '你好' }],
   ['评论', Conversation, { nickname: '茶', content: '你好' }],

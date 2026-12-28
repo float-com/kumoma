@@ -414,12 +414,14 @@
     0 8px 20px -8px color-mix(in srgb, var(--accent-gold) 34%, transparent);
 }
 .dialogue {
+  --portrait-size: 56px;
+  --dialogue-inset: 15px;
   position: relative;
   display: flex;
   align-items: center;
   gap: 14px;
   min-height: 84px;
-  padding: 12px 20px 12px 15px;
+  padding: 12px 20px 12px var(--dialogue-inset);
   border: 1px solid color-mix(in srgb, var(--accent-gold) 65%, var(--border-line));
   border-radius: 9px;
   background: color-mix(in srgb, var(--bg-surface) 92%, transparent);
@@ -437,8 +439,8 @@
   background: linear-gradient(90deg, var(--accent-amber), var(--accent-gold));
 }
 .portrait {
-  width: 56px;
-  height: 56px;
+  width: var(--portrait-size);
+  height: var(--portrait-size);
   flex-shrink: 0;
   border-radius: 50%;
   background: linear-gradient(45deg, var(--accent-gold), var(--bg-subtle));
@@ -464,12 +466,14 @@
 .dialogue-step {
   margin-left: auto;
   flex-shrink: 0;
+  min-width: 44px;
+  min-height: 44px;
 }
-/* 让台词与按钮在语义上独立，同时保留整条对话的点击范围。 */
+/* 台词也可触发下一句，左侧头像保留独立的五连击热区。 */
 .dialogue-step::before {
   content: '';
   position: absolute;
-  inset: 0;
+  inset: 0 0 0 calc(var(--portrait-size) + var(--dialogue-inset));
   border-radius: 9px;
 }
 .dialogue-step:focus-visible {
@@ -491,16 +495,19 @@
 }
 .words strong span {
   font: 500 11px var(--mono);
-  color: var(--text-muted);
+  color: var(--step);
 }
 .type-line {
   display: block;
   white-space: pre-wrap;
+  line-break: strict;
+  overflow-wrap: normal;
   font-size: 14px;
   min-height: 1.65em;
 }
 .type-line > span {
   display: inline-block;
+  white-space: nowrap;
 }
 :root:not([data-particles='off']) .dialogue[data-typing='true'] .type-line > span {
   animation: letter-in 190ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
@@ -535,6 +542,7 @@
 }
 .next {
   font-size: 12px;
+  justify-content: center;
   min-height: 38px;
   font-weight: 600;
   transition: transform 0.2s;
@@ -606,7 +614,6 @@
 .node-stack span {
   font: 600 12px var(--mono);
   background: var(--bg-subtle);
-  border: 1px solid var(--border-line);
   border-radius: 4px;
   padding: 4px 8px;
 }
@@ -618,7 +625,6 @@
     var(--accent-gold)
   );
   color: var(--deep);
-  border-color: var(--accent-gold);
 }
 .now-list {
   display: grid;
@@ -809,16 +815,7 @@
 }
 .game-info > h2 {
   font: 900 32px/1.25 var(--serif);
-  display: flex;
-  align-items: center;
-  gap: 15px;
-}
-.game-info > h2 span {
-  font: 600 15px var(--serif);
-  color: var(--tea);
-  padding-left: 14px;
-  border-left: 1px solid var(--rule);
-  letter-spacing: 0.065em;
+  text-wrap: balance;
 }
 .engine {
   display: flex;
@@ -1083,9 +1080,11 @@
     width: 100%;
   }
   .dialogue {
+    --portrait-size: 44px;
+    --dialogue-inset: 8px;
     order: 2;
     min-height: 82px;
-    padding: 8px;
+    padding: var(--dialogue-inset);
     gap: 9px;
   }
   .words strong,
@@ -1097,10 +1096,6 @@
   }
   .next span {
     display: none;
-  }
-  .portrait {
-    width: 41px;
-    height: 41px;
   }
   .side-stack {
     grid-template-columns: 1fr;
@@ -1240,13 +1235,7 @@
   }
   .game-info > h2 {
     font-size: clamp(22px, 6.7vw, 26px);
-    gap: 9px;
     padding-right: 12px;
-  }
-  .game-info > h2 span {
-    font-size: 12px;
-    padding-left: 8px;
-    white-space: nowrap;
   }
   .game-info .btn {
     font-size: 12px;

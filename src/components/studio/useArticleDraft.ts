@@ -98,9 +98,15 @@ export function useArticleDraft({
   const revision = useRef(0)
   const sessionRef = useRef(0)
   const latest = useRef({ draft, tags })
-  const plan = autosavePlan(record, !!draft.title.trim() && validSlug(draft.slug))
+  const titleLength = Array.from(draft.title.trim()).length
+  const plan = autosavePlan(record, titleLength > 0 && titleLength <= 150 && validSlug(draft.slug))
   const localOnly =
-    plan?.target === 'snapshot' || missing || !!conflict || failed === 'server' || failed === 'auth'
+    titleLength > 150 ||
+    plan?.target === 'snapshot' ||
+    missing ||
+    !!conflict ||
+    failed === 'server' ||
+    failed === 'auth'
   const readOnly = job !== null && job !== 'autosave'
 
   useLayoutEffect(() => {
@@ -235,6 +241,11 @@ export function useArticleDraft({
       setMessage('发布前请先填写文章标题。')
       return
     }
+    // 与后端一致，去除首尾空白后按 Unicode 码点计数。保留输入，避免截断粘贴或输入法组字。
+    if (Array.from(title).length > 150) {
+      setMessage('文章标题需为 1–150 字，请缩短后再保存。')
+      return
+    }
     if (!validSlug(slug)) {
       setMessage('Slug 可含汉字、小写字母、数字、下划线和短横线，请用汉字或字母数字开头。')
       return
@@ -308,7 +319,8 @@ export function useArticleDraft({
             : '文章已发布'
           : '草稿已保存'
       setStamp({ label: newer ? '等待自动保存' : label, at: Date.parse(saved.updated_at) })
-      if (!auto) notify(label, 'note', saved.title)
+      // 写作中底栏的实时状态已显示结果和时间，重复的悬浮通知会盖住当前行。
+      if (!auto && !active) notify(label, 'note', saved.title)
       void reload()
       return true
     } catch (e) {
@@ -471,6 +483,7 @@ export function useArticleDraft({
     if (snapshot) return '等待确认本地快照'
     if (failed === 'server' || missing) return '变更暂存本机 · 等待手动保存'
     if (failed) return '保存失败'
+    if (titleLength > 150) return '标题超过 150 字 · 暂停同步'
     if (dirty && !plan) return '请保存草稿以补全文章信息'
     return stamp.label
   }
@@ -481,6 +494,7 @@ export function useArticleDraft({
     reload,
     error,
     draft,
+    titleLength,
     tags,
     original,
     published,

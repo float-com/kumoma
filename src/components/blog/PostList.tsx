@@ -4,7 +4,7 @@ import { presets } from '../../lib/api'
 export type Post = Listing
 export default function PostList({ posts }: { posts: Post[] }) {
   return (
-    <div className="post-list">
+    <div className="post-list" data-all-paper={posts.every((p) => (p.preset ?? 'paper') === 'paper')}>
       {posts.map((post, i) => (
         <a key={post.href} href={post.href}>
           <span className="number">{String(i + 1).padStart(2, '0')}</span>

@@ -7,37 +7,6 @@ import { useRemote } from '../../lib/remote'
 import WebsiteField from '../layout/WebsiteField'
 import { notify } from '../../lib/feedback'
 
-const samples: Paper[] = [
-  {
-    id: 'leaf',
-    name: '远山',
-    mood: '晴朗',
-    message: '路过捡到一片银杏。夹进书里，等下个秋天再翻开。',
-    date: '2026-12-16',
-  },
-  {
-    id: 'game',
-    name: '白露',
-    mood: '打气',
-    message: '终于接满一篮了！小松鼠落地时，尾巴还会抖一下。',
-    date: '2026-12-11',
-  },
-  {
-    id: 'rust',
-    name: '木子',
-    mood: '松弛',
-    message: '跟着手记把服务跑起来了。今晚可以早点关电脑啦。',
-    date: '2026-12-07',
-  },
-  {
-    id: 'tea',
-    name: '南窗',
-    mood: '想喝茶',
-    message: '窗外刚下过雨，耳机里是这里的风铃。要不要续一杯焙茶？',
-    date: '2026-12-01',
-  },
-]
-
 const colors = { amber: '琥珀', sage: '青瓷', cream: '米纸' }
 type WallPaper = Paper & { style?: GuestPaper['paper_style']; pinned?: boolean; public?: boolean }
 function display(p: GuestPaper): WallPaper {
@@ -72,12 +41,15 @@ function PaperCard({ paper, remove }: { paper: WallPaper; remove?: () => void })
               <X size={16} />
             </button>
           ) : (
-            <small>{paper.pinned ? '置顶' : paper.public ? '公开' : '示例'}</small>
+            <small>{paper.pinned ? '置顶' : '公开'}</small>
           )}
         </header>
         <p>{paper.message}</p>
         <footer>
-          <strong>{paper.name}</strong>
+          <strong>
+            {paper.name}
+            {!paper.public && <small> · 仅本机可见</small>}
+          </strong>
           <time dateTime={paper.date}>{paper.date.slice(5).replace('-', ' / ')}</time>
         </footer>
       </article>
@@ -101,21 +73,24 @@ export default function PaperWall({ embedded = false }: { embedded?: boolean }) 
   useEffect(() => {
     if (offline) setMode((current) => (current === 'public' ? 'offline' : current))
   }, [offline])
-  const loading = !data && !offline
   const visible = data?.map(display) ?? []
   const [mine, setMine] = useState<Paper[]>([])
   const [mood, setMood] = useState<string>(moods[0])
   const [length, setLength] = useState(0)
   const [error, setError] = useState('')
   const [ready, setReady] = useState(false)
+  const [localUnreadable, setLocalUnreadable] = useState(false)
+  const loading = !ready || (!data && !offline)
+  const empty = !loading && !offline && !localUnreadable && !visible.length && !mine.length
   const wall = useRef<HTMLUListElement>(null)
   useEffect(() => {
     function read() {
       try {
         setMine(parsePapers(localStorage.getItem(paperKey)))
+        setLocalUnreadable(false)
         setError('')
       } catch {
-        setError('无法读取本机纸笺，请检查浏览器的存储权限或本地数据。')
+        setLocalUnreadable(true)
       }
     }
     read()
@@ -132,6 +107,7 @@ export default function PaperWall({ embedded = false }: { embedded?: boolean }) 
       const updated = change(parsePapers(localStorage.getItem(paperKey)))
       localStorage.setItem(paperKey, JSON.stringify(updated))
       setMine(updated)
+      setLocalUnreadable(false)
       setError('')
       return true
     } catch {
@@ -220,12 +196,35 @@ export default function PaperWall({ embedded = false }: { embedded?: boolean }) 
           <Bell size={20} />
           {embedded ? '暖茶留言笺' : '风铃纸笺'}
         </h2>
-        <span className="mono">
-          公开 {visible.length}
-          {mine.length > 0 ? ` · 本机 ${mine.length}` : ''}
+        <span className="wall-status" role="status">
+          {loading ? (
+            '纸笺加载中…'
+          ) : offline ? (
+            <>
+              公开纸笺读取失败
+              <button type="button" onClick={reload}>
+                重新连接
+              </button>
+            </>
+          ) : visible.length > 0 ? (
+            `公开 ${visible.length}`
+          ) : null}
+          {mine.length > 0 && <span>仅本机可见 {mine.length}</span>}
+          {localUnreadable && <span>无法读取本机纸笺，请检查存储权限或本地数据。</span>}
         </span>
       </div>
-      {visible.length > 0 || mine.length > 0 || !embedded ? (
+      {empty && (
+        <div className="pinned-note paper-invite">
+          <article className="paper cut">
+            <strong className="note-mood">
+              <Leaf size={16} />
+              示例 · Kumo 的邀请
+            </strong>
+            <p>茶还温着，风铃也在等你。今天有什么小事，想和路过的人分享吗？</p>
+          </article>
+        </div>
+      )}
+      {(visible.length > 0 || mine.length > 0) && (
         <ul ref={wall} tabIndex={-1} aria-labelledby="wall-title" className="paper-wall">
           {visible.map((p) => (
             <PaperCard key={p.id} paper={p} />
@@ -240,12 +239,7 @@ export default function PaperWall({ embedded = false }: { embedded?: boolean }) 
               }}
             />
           ))}
-          {!embedded && !visible.length && samples.map((p) => <PaperCard key={p.id} paper={p} />)}
         </ul>
-      ) : (
-        <div className="paper-empty">
-          风正轻，茶还温。欢迎在下方写下第一句问候，或留下你的站点地址交换友链。
-        </div>
       )}
       <section className={embedded ? 'paper-desk embedded-desk' : 'panel paper-desk'} id="post">
         <div>
@@ -268,14 +262,6 @@ export default function PaperWall({ embedded = false }: { embedded?: boolean }) 
                   : '本机预览中。已保存的纸笺不会上传。'
               : '写下问候、交流想法或申请友链。投递后实时展示，请勿填写私人信息。'}
           </p>
-          {offline && (
-            <p className="sync-info">
-              暂时无法同步。{' '}
-              <button type="button" onClick={reload}>
-                重新连接
-              </button>
-            </p>
-          )}
           {!offline && data && (
             <button type="button" disabled={sending} className="mode-switch" onClick={switchMode}>
               {local ? '切回公开留言' : '仅在本机预览'}

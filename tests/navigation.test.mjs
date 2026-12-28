@@ -28,7 +28,7 @@ function fire(el, type, params = {}) {
   return e
 }
 
-test('滚落后聚焦顶栏立即展开，焦点移出恢复，触屏不折叠，收起菜单同步滚动状态', () => {
+test('滚动后仍可访问导航，回顶环按百分比去重，保留键盘与触屏子菜单', () => {
   class Node extends EventTarget {
     dataset = {}
     classes = new Set()
@@ -55,6 +55,16 @@ test('滚落后聚焦顶栏立即展开，焦点移出恢复，触屏不折叠�
   caret.focus = () => {
     doc.activeElement = caret
   }
+  const offsets = []
+  const ring = {
+    style: {
+      set strokeDashoffset(value) {
+        offsets.push(Number(value))
+      },
+    },
+  }
+  header.querySelector = (selector) => selector === '[data-scroll-ring]' ? ring : null
+  toggle.focus = () => { doc.activeElement = toggle }
   const hover = Object.assign(new EventTarget(), { matches: true })
   const doc = Object.assign(new EventTarget(), {
     documentElement: { scrollHeight: 2300, dataset: {} },
@@ -72,21 +82,33 @@ test('滚落后聚焦顶栏立即展开，焦点移出恢复，触屏不折叠�
     onPage: (fn) => fn(controller.signal),
     matchMedia: (q) => (q.includes('hover') ? hover : new EventTarget()),
   })
-  const state = () => header.dataset.scrolled
-  assert.equal(state(), 'true')
+  assert.equal(header.dataset.pastFold, 'true')
+  assert.equal(offsets.length, 1)
+  window.scrollY++
+  fire(window, 'scroll')
+  assert.equal(offsets.length, 1)
+  window.scrollY = 750
+  fire(window, 'scroll')
+  assert.equal(offsets.length, 2)
+  assert.equal(offsets[1], Math.PI * 12)
   fire(header, 'focusin')
-  assert.equal(state(), 'false')
-  fire(header, 'focusout', { relatedTarget: header })
-  assert.equal(state(), 'false')
   fire(header, 'focusout', { relatedTarget: null })
-  assert.equal(state(), 'true')
+  assert.equal(header.dataset.scrolled, undefined)
+  assert.doesNotMatch(readFileSync('src/components/layout/TopBar.astro', 'utf8'), /NodeStatus|data-scroll-pct|nav-scroll-pill/)
+  assert.doesNotMatch(readFileSync('src/styles/global.css', 'utf8'), /data-scrolled/)
   fire(toggle, 'click')
-  assert.equal(state(), 'false')
+  assert.equal(toggle['aria-expanded'], 'true')
   fire(doc, 'keydown', { ctrlKey: true, key: 'k' })
-  assert.equal(state(), 'true')
+  assert.equal(toggle['aria-expanded'], 'false')
   hover.matches = false
   fire(hover, 'change')
-  assert.equal(state(), 'false')
+  fire(toggle, 'click')
+  fire(doc, 'keydown', { key: 'Escape' })
+  assert.equal(doc.activeElement, toggle)
+  assert.equal(toggle['aria-expanded'], 'false')
+  window.scrollY = 0
+  fire(window, 'scroll')
+  assert.equal(header.dataset.pastFold, 'false')
   fire(caret, 'click')
   assert.equal(caret['aria-expanded'], 'true')
   fire(doc, 'keydown', { key: 'Escape' })

@@ -27,6 +27,7 @@ function visit(
   document.prerendering = prerendering
   document.visibilityState = visibilityState
   const timers = new Map()
+  let now = 0
   let veil, template
   window.setTimeout = (fn, ms) => {
     const id = Symbol()
@@ -49,6 +50,7 @@ function visit(
     URLSearchParams,
     AbortController,
     performance: {
+      now: () => now,
       getEntriesByType: (type) => (type === 'navigation' ? [{ type: navType }] : []),
     },
     clearTimeout: (id) => timers.delete(id),
@@ -103,6 +105,12 @@ function visit(
     get state() {
       return root.dataset.arrival
     },
+    get paused() {
+      return root.dataset.arrivalPaused
+    },
+    advance(ms) {
+      now += ms
+    },
     activate() {
       document.prerendering = false
       document.visibilityState = 'visible'
@@ -112,6 +120,7 @@ function visit(
     finished() {
       assert.ok(!template && !veil)
       assert.ok(!('arrival' in root.dataset))
+      assert.ok(!('arrivalPaused' in root.dataset))
       assert.equal(timers.size, 0)
     },
     expire() {
@@ -233,6 +242,22 @@ test('Chrome 地址栏预渲染或后台标签期间冻结在第 0 帧，切到�
     page.veil.dispatchEvent(new Event('animationend'))
     page.finished()
   }
+})
+
+test('云幕中途转后台不消耗剩余时长，恢复后续播，实际粒子随幕布暂停', () => {
+  const page = visit('/')
+  page.advance(620)
+  page.document.visibilityState = 'hidden'
+  page.document.dispatchEvent(new Event('visibilitychange'))
+  assert.equal(page.paused, 'true')
+  assert.equal(page.timers, 0)
+  page.advance(6000)
+  page.activate()
+  assert.equal(page.paused, undefined)
+  assert.equal(page.timers, 1)
+  assert.equal(page.expire(), 1240)
+  page.finished()
+  assert.match(styles, /\[data-arrival\] :is\(\.particles, \.particles-veil\) > :is\(\.ginkgo-leaf, \.sun-mote[^{}]*\{\s*animation-play-state: paused/)
 })
 
 test('站内主动关闭动效时跳过自动开场，但允许显式 replay=1 重温', () => {

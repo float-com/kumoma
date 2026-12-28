@@ -14,6 +14,7 @@ import { markdownKeymap, markdownLanguage } from '@codemirror/lang-markdown'
 import { tags } from '@lezer/highlight'
 import { formatChange, type Format, type EditRange } from '../../lib/studioMarkdown'
 import { cursorPosition, historyState, runHistory } from '../../lib/studioCommands'
+import { trackVisibleCaret } from './visibleCaret'
 
 export type CursorPosition = ReturnType<typeof cursorPosition>
 export type HistoryState = ReturnType<typeof historyState>
@@ -43,7 +44,7 @@ const kumoma = EditorView.theme({
     height: '100%',
     backgroundColor: 'var(--bg-surface)',
     color: 'var(--text-body)',
-    fontSize: '14px',
+    fontSize: 'var(--editor-font-size, 14px)',
   },
   '&.cm-focused': { outline: 'none' },
   '.cm-content': { padding: '17px 0 32px', caretColor: 'var(--tea)' },
@@ -63,7 +64,7 @@ const kumoma = EditorView.theme({
   '.cm-activeLineGutter': { backgroundColor: 'var(--tint)', color: 'var(--tea)', fontWeight: 'bold' },
   '.cm-activeLine': { backgroundColor: 'color-mix(in srgb, var(--accent-gold) 8%, transparent)' },
   '.cm-placeholder': { color: 'var(--step)', fontFamily: 'var(--sans)' },
-  '@media (max-width: 640px)': { '&': { fontSize: '16px' }, '.cm-line': { padding: '0 10px' } },
+  '@media (max-width: 640px)': { '.cm-line': { padding: '0 10px' } },
 })
 
 const ink = HighlightStyle.define([
@@ -111,6 +112,7 @@ export default function MarkdownEditor({
   }, [onChange, onCursor, onHistory])
   useLayoutEffect(() => {
     const lock = new Compartment()
+    let caret: ReturnType<typeof trackVisibleCaret> | undefined
     function report(state: EditorState, historyChanged: boolean) {
       callbacks.current.onCursor?.(cursorPosition(state))
       if (historyChanged) callbacks.current.onHistory?.(historyState(state))
@@ -157,10 +159,12 @@ export default function MarkdownEditor({
         EditorView.updateListener.of((update) => {
           if (update.docChanged) callbacks.current.onChange(update.state.doc.toString())
           if (update.docChanged || update.selectionSet) report(update.state, update.docChanged)
+          if (update.docChanged || update.selectionSet || update.focusChanged) caret?.remember()
         }),
       ],
     })
     active.current = { view, lock }
+    caret = trackVisibleCaret(view)
     report(view.state, true)
     function travel(action: 'undo' | 'redo') {
       if (runHistory(view, action)) view.focus()
@@ -214,6 +218,7 @@ export default function MarkdownEditor({
       },
     })
     return () => {
+      caret?.destroy()
       active.current = null
       onReady(null)
       view.destroy()

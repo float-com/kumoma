@@ -4,6 +4,7 @@ import { runInNewContext } from 'node:vm'
 import assert from 'node:assert/strict'
 import { bindBackdrop } from '../src/lib/backdrop.ts'
 import { guardStudio } from '../src/lib/studioGuard.ts'
+import { trackVisibleCaret } from '../src/components/studio/visibleCaret.ts'
 
 function fire(node, type, props = {}) {
   const event = new Event(type, { cancelable: true })
@@ -11,6 +12,77 @@ function fire(node, type, props = {}) {
   node.dispatchEvent(event)
   return event
 }
+
+test('只显露缩放前可见且仍在输入的光标，测量后再操作，阅读、选字、失焦与弹窗均不抢滚动', async (t) => {
+  let resize, dialog = false
+  const original = Object.getOwnPropertyDescriptors(globalThis)
+  const env = {
+    ResizeObserver: class {
+      constructor(callback) { resize = callback }
+      observe() {}
+      disconnect() { resize = null }
+    },
+    document: { querySelector: () => dialog ? {} : null },
+  }
+  for (const [key, value] of Object.entries(env)) {
+    Object.defineProperty(globalThis, key, { value, configurable: true })
+    t.after(() => original[key] ? Object.defineProperty(globalThis, key, original[key]) : delete globalThis[key])
+  }
+  const panes = new EventTarget()
+  const scrollDOM = Object.assign(new EventTarget(), {
+    clientHeight: 600,
+    clientWidth: 390,
+    closest: (selector) => selector === '.writing-area' ? panes : null,
+    getBoundingClientRect: () => ({ top: 0, bottom: scrollDOM.clientHeight }),
+  })
+  const main = { empty: true, head: 35 }
+  let top = 550
+  const requests = [], actions = []
+  const view = {
+    scrollDOM,
+    state: { selection: { main, ranges: [main] } },
+    hasFocus: true,
+    coordsAtPos: () => ({ top, bottom: top + 18 }),
+    requestMeasure: (request) => requests.push(request),
+    dispatch: (action) => actions.push(action),
+  }
+  async function measure() {
+    for (const request of requests.splice(0)) {
+      const value = request.read()
+      request.write?.(value)
+    }
+    await Promise.resolve()
+  }
+  const tracker = trackVisibleCaret(view)
+  for (const mode of ['旋转', '报错', '看前文', '框选', '弹窗', '失焦', '预览', '移动光标', '卸载']) {
+    top = mode === '看前文' ? 730 : 550
+    main.head = 35
+    main.empty = mode !== '框选'
+    view.hasFocus = true
+    dialog = false
+    scrollDOM.clientHeight = 600
+    resize()
+    await measure()
+    fire(scrollDOM, 'scroll')
+    await measure()
+    const count = actions.length
+    scrollDOM.clientHeight = mode === '报错' ? 544 : 200
+    resize()
+    assert.equal(actions.length, count)
+    if (mode === '弹窗') dialog = true
+    if (mode === '失焦') view.hasFocus = false
+    if (mode === '预览') fire(panes, 'wheel')
+    if (mode === '移动光标') main.head = 8
+    if (mode === '卸载') tracker.destroy()
+    await measure()
+    if (mode === '旋转' || mode === '报错') {
+      assert.equal(actions.length, count + 1, mode)
+      assert.equal(actions.at(-1).effects.value.range.head, 35)
+      assert.equal(actions.at(-1).selection, undefined)
+    } else assert.equal(actions.length, count, mode)
+  }
+  assert.equal(resize, null)
+})
 
 test('弹窗仅在主指针从遮罩按下、在同一遮罩完成点击时关闭', () => {
   const dialog = new EventTarget()

@@ -31,13 +31,17 @@
 }
 [data-arrival='skip'] .arrival-film {
   will-change: opacity;
-  animation: arrival-skip 150ms ease-out both;
+  animation: arrival-skip 110ms ease-out both;
 }
-/* 仅在主开场期暂停幕后粒子和星盘，避免争抢首帧，绝不全局开关毛玻璃诱发黑屏。 */
-[data-arrival='yes'] .particles,
-[data-arrival='yes'] .particles-veil,
-[data-arrival='yes'] .star-field svg,
-[data-arrival='yes'] .character {
+/* play-state 不继承，直接暂停两层中真正执行动画的叶片、微尘和光束。 */
+[data-arrival] :is(.particles, .particles-veil) > :is(.ginkgo-leaf, .sun-mote, .komorebi-rays),
+[data-arrival] .star-field svg,
+[data-arrival] .character,
+[data-arrival-paused] #arrival-veil,
+[data-arrival-paused] #arrival-veil *,
+[data-arrival-paused] #arrival-veil *::before,
+[data-arrival-paused] #arrival-veil *::after,
+[data-arrival-paused] .bento {
   animation-play-state: paused !important;
 }
 

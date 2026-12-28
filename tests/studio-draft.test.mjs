@@ -182,6 +182,43 @@ test('发布表单隐式提交不公开，确认按钮保留独立提交动作�
   assert.ok(elements(dialog(), 'button').slice(-3).every((button) => button.disabled))
 })
 
+test('发布设置按真实状态区分保存和下线，静态归档禁止下线', async () => {
+  const { default: PublishDialog } = await import('../src/components/studio/PublishDialog.tsx')
+  reset()
+  const model = { draft: start, tags: '', published: false, archived: false }
+  const action = () => {
+    const dialog = render(() => PublishDialog({ model }))
+    return elements(dialog, 'button').at(-2)
+  }
+  assert.equal(action().children.at(-1), '保存草稿')
+  model.published = true
+  assert.equal(action().children.at(-1), '转为草稿')
+  assert.equal(action().disabled, false)
+  model.archived = true
+  assert.equal(action().disabled, true)
+})
+
+test('标题按 Unicode 码点去空白后校验，单字与 150 字可保存，超限保留原输入', async (t) => {
+  const { model, responses, writes, tick, records } = setup(t)
+  await model().edit(start.slug)
+  for (const title of ['云', '🌿'.repeat(150)]) {
+    model().update({ title: '  ' + title + '  ' })
+    assert.equal(model().titleLength, Array.from(title).length)
+    responses.push([200, { ...start, title }])
+    await model().save('draft')
+    assert.equal(writes().at(-1).body.title, title)
+  }
+  const tooLong = '云'.repeat(151)
+  model().update({ title: tooLong })
+  model()
+  await tick(1500)
+  assert.equal(JSON.parse([...records.values()][0]).draft.title, tooLong)
+  await model().save('published')
+  assert.equal(model().draft.title, tooLong)
+  assert.match(model().message, /1–150 字/)
+  assert.equal(writes().length, 2)
+})
+
 test('冲突对照显示两端不同的标题、分类、标签、摘要、系列和样式', async () => {
   const { default: VersionDialog } = await import('../src/components/studio/VersionDialog.tsx')
   reset()
@@ -675,9 +712,13 @@ async function stranded(t) {
 test('关闭后新标签恢复新稿，保存或发布成功后不再出现同一份快照', async (t) => {
   for (const status of ['draft', 'published']) {
     const { model, responses, records, writes } = await stranded(t)
+    const notices = []
+    document.addEventListener('kumoma:toast', (event) => notices.push(event.detail.title))
     model().restore(model().snapshot)
     responses.push([201, { ...start, ...model().draft, slug: '待恢复', status }])
     assert.equal(await model().save(status), true)
+    assert.equal(model().status, status === 'draft' ? '草稿已保存' : '文章已发布')
+    assert.deepEqual(notices, [], '编辑态用底栏实时反馈，不再浮层遮住正文')
     assert.equal(writes()[0].body.content_md, '一行正文')
     assert.equal(records.size, 0)
     assert.ok(model().leave())

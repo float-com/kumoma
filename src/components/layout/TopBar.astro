@@ -3,13 +3,12 @@ import { ArrowUp, ChevronDown, Menu, X } from 'lucide-react'
 import { moreLinks, navigation, site } from '../../config/site'
 import SearchModal from './SearchModal'
 import Preferences from './Preferences'
-import NodeStatus from './NodeStatus.astro'
 
 const current = Astro.url.pathname.split('/')[1]
 const aboutActive = ['about', 'notes', 'assets', 'guestbook'].includes(current)
 ---
 
-<header class="topbar" data-scrolled="false" data-past-fold="false">
+<header class="topbar" data-past-fold="false">
   <div class="wrap top-inner">
     <a class="brand" href="/" title={site.name + '首页'}>
       <img src="/images/placeholders/seal.svg" alt="" width="37" height="37" />
@@ -50,14 +49,8 @@ const aboutActive = ['about', 'notes', 'assets', 'guestbook'].includes(current)
           )
         }
       </nav>
-      <div class="nav-scroll-pill" aria-hidden="true">
-        <span class="pill-dot"></span>
-        <span class="pill-title" data-scroll-title>{site.name}</span>
-        <span class="pill-pct mono" data-scroll-text>0%</span>
-      </div>
     </div>
     <div class="top-tools">
-      <NodeStatus />
       <SearchModal client:load transition:persist="search" />
       <Preferences client:load transition:persist="preferences" />
       <button
@@ -71,7 +64,6 @@ const aboutActive = ['about', 'notes', 'assets', 'guestbook'].includes(current)
           <circle class="ring-track" cx="15" cy="15" r="12"></circle>
           <circle class="ring-fill" cx="15" cy="15" r="12" data-scroll-ring></circle>
         </svg>
-        <span class="ring-pct" data-scroll-pct>0</span>
         <ArrowUp size={13} className="ring-arrow" aria-hidden="true" />
       </button>
       <button
@@ -96,27 +88,16 @@ const aboutActive = ['about', 'notes', 'assets', 'guestbook'].includes(current)
     const caret = nav.querySelector<HTMLButtonElement>('.nav-caret-btn')!
     const compact = matchMedia('(max-width: 820px)')
     const scrollBtn = header.querySelector<HTMLButtonElement>('[data-scroll-top]')
-    const titleEl = header.querySelector<HTMLElement>('[data-scroll-title]')
-    const pctTextEl = header.querySelector<HTMLElement>('[data-scroll-text]')
     const ringEl = header.querySelector<SVGCircleElement>('[data-scroll-ring]')
-    const pctEl = header.querySelector<HTMLElement>('[data-scroll-pct]')
-    const main = document.querySelector<HTMLElement>('#main')
-    const h1Text = main?.querySelector('h1')?.textContent?.trim()
-    const viewTitle = main?.dataset.viewTitle?.trim()
-    const displayTitle =
-      location.pathname === '/' ? '云隙 · KUMOMA' : viewTitle || h1Text || document.title.split('·')[0].trim()
-    if (titleEl) titleEl.textContent = displayTitle
 
     const setOpen = (open: boolean) => {
       header.classList.toggle('menu-open', open)
       toggle.setAttribute('aria-expanded', String(open))
       toggle.setAttribute('aria-label', open ? '收起导航' : '展开导航')
-      updateScroll()
     }
 
     const circumference = 2 * Math.PI * 12
-    let hovering = false
-    let focused = header.contains(document.activeElement)
+    let previousPercent = -1
     const hover = matchMedia('(hover: hover)')
     let more: 'hover' | 'open' | null = null
     function setMore(state: typeof more) {
@@ -136,42 +117,15 @@ const aboutActive = ['about', 'notes', 'assets', 'guestbook'].includes(current)
       const pct = max > 40 ? Math.max(0, Math.min(100, Math.round((window.scrollY / max) * 100))) : 0
       const pastFold =
         window.scrollY > 240 && max > 320 && document.documentElement.dataset.studioFocus !== 'true'
-      const showTitlePill =
-        pastFold && hover.matches && !hovering && !focused && !header.classList.contains('menu-open')
-      header.dataset.pastFold = pastFold ? 'true' : 'false'
-      header.dataset.scrolled = showTitlePill ? 'true' : 'false'
-      if (ringEl) ringEl.style.strokeDashoffset = String(circumference * (1 - pct / 100))
-      if (pctEl) pctEl.textContent = String(pct)
-      if (pctTextEl) pctTextEl.textContent = `${pct}%`
+      if (header.dataset.pastFold !== String(pastFold)) header.dataset.pastFold = String(pastFold)
+      if (ringEl && pct !== previousPercent) {
+        ringEl.style.strokeDashoffset = String(circumference * (1 - pct / 100))
+        previousPercent = pct
+      }
     }
     updateScroll()
-    hover.addEventListener('change', updateScroll, { signal })
-    header.addEventListener('focusin', () => {
-      focused = true
-      updateScroll()
-    }, { signal })
-    header.addEventListener('focusout', (e) => {
-      focused = e.relatedTarget instanceof Node && header.contains(e.relatedTarget)
-      updateScroll()
-    }, { signal })
     window.addEventListener('scroll', updateScroll, { passive: true, signal })
     window.addEventListener('resize', updateScroll, { passive: true, signal })
-    header.addEventListener(
-      'mouseenter',
-      () => {
-        hovering = true
-        updateScroll()
-      },
-      { signal },
-    )
-    header.addEventListener(
-      'mouseleave',
-      () => {
-        hovering = false
-        updateScroll()
-      },
-      { signal },
-    )
     scrollBtn?.addEventListener(
       'click',
       () => {
@@ -197,13 +151,13 @@ const aboutActive = ['about', 'notes', 'assets', 'guestbook'].includes(current)
       (e) => {
         if (more && e.key === 'Escape') {
           setMore(null)
-          caret.focus()
+          caret.focus({ preventScroll: true })
           return
         }
         if (!header.classList.contains('menu-open')) return
         if (e.key === 'Escape') {
           setOpen(false)
-          toggle.focus()
+          toggle.focus({ preventScroll: true })
         } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') setOpen(false)
       },
       { signal },

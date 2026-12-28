@@ -233,39 +233,58 @@ const dust = [
       const { signal } = controller
       let timer
       let skipTimer
-      let started = false
+      let startedAt
+      let remaining = 1860
+      // React 可能在跳过手势后才接管音频。保留本次开场的完成结果，避免把跳过当成播放许可。
+      let resolveArrival
+      window.kumomaArrival = new Promise((resolve) => {
+        resolveArrival = resolve
+      })
 
-      function finish() {
+      function finish(completed = false) {
         clearTimeout(timer)
         clearTimeout(skipTimer)
         controller.abort()
         veil.remove()
+        delete root.dataset.arrivalPaused
         delete root.dataset.arrival
+        resolveArrival(completed)
       }
 
-      function start() {
-        if (started) return
-        if (document.prerendering || document.visibilityState === 'hidden') return
-        started = true
-        root.dataset.arrival = 'yes'
-        // 重放参数在页面真正激活后清理一次，防止地址栏预渲染阶段提前抹掉参数。
-        const url = new URL(location.href)
-        if (url.searchParams.get('replay') === '1') {
-          url.searchParams.delete('replay')
-          history.replaceState(history.state, '', url)
+      function syncVisibility() {
+        if (root.dataset.arrival === 'skip') return
+        if (document.prerendering || document.visibilityState === 'hidden') {
+          if (startedAt === undefined) return
+          // 暂停而非重新挂载，回到前台接着播，兜底时钟也只计算可见时间。
+          root.dataset.arrivalPaused = 'true'
+          clearTimeout(timer)
+          remaining = Math.max(0, remaining - (performance.now() - startedAt))
+          startedAt = undefined
+          return
         }
+        if (startedAt !== undefined) return
+        if (!root.dataset.arrivalPaused) {
+          root.dataset.arrival = 'yes'
+          const url = new URL(location.href)
+          if (url.searchParams.get('replay') === '1') {
+            url.searchParams.delete('replay')
+            history.replaceState(history.state, '', url)
+          }
+        }
+        delete root.dataset.arrivalPaused
+        startedAt = performance.now()
         // 正常由 CSS 的 animationend 在 1800ms 收尾；兜底定时器留 60ms 余量。
-        timer = window.setTimeout(finish, 1860)
+        timer = window.setTimeout(() => finish(true), remaining)
       }
 
       function skip(event) {
         event.preventDefault()
         event.stopImmediatePropagation()
         if (root.dataset.arrival !== 'yes' && root.dataset.arrival !== 'hold') return
-        started = true
+        delete root.dataset.arrivalPaused
         clearTimeout(timer)
         root.dataset.arrival = 'skip'
-        skipTimer = window.setTimeout(finish, 170)
+        skipTimer = window.setTimeout(finish, 135)
       }
 
       veil.addEventListener('click', skip, { signal })
@@ -288,21 +307,20 @@ const dust = [
       veil.addEventListener(
         'animationend',
         (event) => {
-          if (event.target === veil || event.animationName === 'arrival-skip') finish()
+          if (event.target === veil || event.animationName === 'arrival-skip') {
+            finish(root.dataset.arrival === 'yes')
+          }
         },
         { signal },
       )
-      document.addEventListener('astro:before-swap', finish, { signal })
-      window.addEventListener('pagehide', finish, { signal })
+      document.addEventListener('astro:before-swap', () => finish(), { signal })
+      window.addEventListener('pagehide', () => finish(), { signal })
       template.replaceWith(veil)
 
-      if (mode === 'hold' || document.prerendering || document.visibilityState === 'hidden') {
-        root.dataset.arrival = 'hold'
-        document.addEventListener('prerenderingchange', start, { signal })
-        document.addEventListener('visibilitychange', start, { signal })
-      } else {
-        start()
-      }
+      if (document.prerendering || document.visibilityState === 'hidden') root.dataset.arrival = 'hold'
+      document.addEventListener('prerenderingchange', syncVisibility, { signal })
+      document.addEventListener('visibilitychange', syncVisibility, { signal })
+      syncVisibility()
     }
     mount()
     document.addEventListener('astro:after-swap', mount)

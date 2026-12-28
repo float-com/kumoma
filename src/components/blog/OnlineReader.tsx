@@ -1,64 +1,26 @@
 import { siteDate } from '../../lib/siteDate.ts'
 import { useEffect, useState } from 'react'
-import { ArrowUpRight, CalendarDays, Clock3, List, RotateCw } from 'lucide-react'
+import { ArrowUpRight, CalendarDays, Clock3, RotateCw } from 'lucide-react'
 import { presets, type PublishedPost } from '../../lib/api'
 import { site } from '../../config/site'
-import { projects, kinds } from '../../config/projects'
+import { projects, kinds, projectTitle } from '../../config/projects'
 import { useRemote } from '../../lib/remote'
 import { recordView } from '../../lib/metrics'
 import { words, readUrl, validSlug, type Listing } from '../../lib/articles'
 import type { Heading } from '../../lib/markdown'
-import { fragmentText } from '../../lib/headingAnchors'
 import Conversation from './Conversation'
+import Contents, { useReadingDetails } from './Contents'
 import MarkdownView from './MarkdownView'
 import SeriesLinks from './SeriesLinks'
 
-function Contents({ items }: { items: Heading[] }) {
-  const [active, setActive] = useState('')
-  useEffect(() => {
-    const update = () => {
-      let selected = items[0]?.id
-      for (const { id } of items) {
-        const node = document.getElementById(id)
-        if (node && node.getBoundingClientRect().top < 185) selected = id
-      }
-      setActive(selected || '')
-    }
-    if (location.hash) {
-      const name = fragmentText(location.hash)
-      const anchor = document.getElementById(name)
-      if (anchor?.matches('.online-markdown :is(h1,h2,h3,h4,h5,h6)')) anchor.scrollIntoView()
-      else if (/^section-\d+$/.test(name)) {
-        // 兼容之前分享出去的数字目录链接。
-        const legacy = items[Number(name.slice(8)) - 1]
-        if (legacy) document.getElementById(legacy.id)?.scrollIntoView()
-      }
-    }
-    update()
-    window.addEventListener('scroll', update, { passive: true })
-    window.addEventListener('resize', update)
-    return () => {
-      window.removeEventListener('scroll', update)
-      window.removeEventListener('resize', update)
-    }
-  }, [items])
-  if (!items.length) return null
+function ArticleIntro({ post }: { post: PublishedPost }) {
+  const ref = useReadingDetails()
   return (
-    <aside className="panel toc">
-      <h2>
-        <List size={18} />
-        文章目录
-      </h2>
-      {items.map((item) => (
-        <a
-          key={item.id}
-          className={(item.sub ? 'sub ' : '') + (active === item.id ? 'active' : '')}
-          href={'#' + item.id}
-        >
-          {item.text}
-        </a>
-      ))}
-    </aside>
+    <details ref={ref} className="article-intro">
+      <summary>{post.summary && post.cover ? '摘要与封面' : post.summary ? '查看摘要' : '查看封面'}</summary>
+      {post.summary && <p className="lead-summary">{post.summary}</p>}
+      {post.cover && <img className="article-cover" src={post.cover} alt="" referrerPolicy="no-referrer" />}
+    </details>
   )
 }
 
@@ -117,27 +79,29 @@ export default function OnlineReader({ posts }: { posts: Listing[] }) {
   return (
     <div className="article-grid">
       <article className="article panel" data-preset={post.style_preset}>
-        <div className="tags">
-          <span className="chip">{post.category}</span>
-          {post.tags.map((t) => (
-            <span key={t} className="mono">
-              # {t}
-            </span>
-          ))}
-          <small className="preset-label" data-style={post.style_preset}>
-            {presets[post.style_preset]}
-          </small>
-        </div>
-        <h1>{post.title}</h1>
-        <div className="meta">
-          <CalendarDays size={16} />
-          <time dateTime={post.created_at}>{siteDate(post.created_at)}</time>
-          <span>{count} 字</span>
-          <Clock3 size={16} />约 {Math.max(1, Math.ceil(count / 350))} 分钟
-        </div>
+        <header className="article-heading">
+          <div className="tags">
+            <span className="chip">{post.category}</span>
+            {post.tags.map((t) => (
+              <span key={t} className="mono">
+                # {t}
+              </span>
+            ))}
+            <small className="preset-label" data-style={post.style_preset}>
+              {presets[post.style_preset]}
+            </small>
+          </div>
+          <h1>{post.title}</h1>
+          <div className="meta">
+            <CalendarDays size={16} />
+            <time dateTime={post.created_at}>{siteDate(post.created_at)}</time>
+            <span>{count} 字</span>
+            <Clock3 size={16} />约 {Math.max(1, Math.ceil(count / 350))} 分钟
+          </div>
+        </header>
         {post.migrated_from && (
           <div className="migrated">
-            原载于 {post.migrated_from}
+            <span>原载于 {post.migrated_from}</span>
             {post.original_url && (
               <a href={post.original_url} rel="noreferrer">
                 查看原文 ↗
@@ -145,10 +109,13 @@ export default function OnlineReader({ posts }: { posts: Listing[] }) {
             )}
           </div>
         )}
-        {post.summary && <p className="lead-summary">{post.summary}</p>}
-        {post.cover && <img className="article-cover" src={post.cover} alt="" referrerPolicy="no-referrer" />}
-        {post.series && <SeriesLinks series={post.series} slug={post.slug} posts={posts} />}
+        <div className="reading-tools">
+          <Contents items={headings} online />
+          {post.series && <span data-series-position="" />}
+        </div>
+        {(post.summary || post.cover) && <ArticleIntro post={post} />}
         <MarkdownView text={post.content_md} preset={post.style_preset} headings={setHeadings} />
+        {post.series && <SeriesLinks series={post.series} slug={post.slug} posts={posts} />}
         {related.length > 0 && (
           <section className="related-works">
             <h2>关联作品</h2>
@@ -165,7 +132,7 @@ export default function OnlineReader({ posts }: { posts: Listing[] }) {
                   />
                   <div>
                     <small className="mono">{kinds[p.kind]}</small>
-                    <strong>{p.kind === 'game' ? p.subtitle : p.name}</strong>
+                    <strong>{projectTitle(p)}</strong>
                   </div>
                   <ArrowUpRight size={17} />
                 </a>
@@ -175,7 +142,6 @@ export default function OnlineReader({ posts }: { posts: Listing[] }) {
         )}
         <Conversation key={post.slug} slug={post.slug} initialLikes={post.likes} />
       </article>
-      <Contents items={headings} />
     </div>
   )
 }

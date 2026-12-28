@@ -5,9 +5,12 @@
     const bar = document.querySelector<HTMLElement>('#reading')
     const article = document.querySelector<HTMLElement>('.online-reader, .article')
     if (!bar || !article) return
+    let previous = -1
     const progress = () => {
       const distance = Math.max(1, scrollY + article.getBoundingClientRect().bottom - innerHeight)
       const read = Math.min(1, Math.max(0, scrollY / distance))
+      if (read === previous) return
+      previous = read
       bar.style.transform = `scaleX(${read})`
     }
     progress()

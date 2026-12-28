@@ -29,38 +29,48 @@ import { Award, CheckCheck, MailCheck, CircleAlert } from 'lucide-react'
 </template>
 
 <script>
-  import { unlock, notify, type Notice } from '../../lib/feedback'
+  import { unlock, watchAchievements, type Notice } from '../../lib/feedback'
 
   function reveal(hud: HTMLElement) {
     if (hud.showPopover && !hud.matches(':popover-open')) hud.showPopover()
   }
-  document.addEventListener('kumoma:toast', (event) => {
-    const { title, kind, detail } = (event as CustomEvent<Notice>).detail
+  function show({ title, kind, detail, merged }: Notice, finished?: () => void) {
     const hud = document.getElementById('feedback-hud')!
     const template = document.querySelector<HTMLTemplateElement>('#notification')!
     const card = template.content.firstElementChild!.cloneNode(true) as HTMLElement
     const time = kind === 'achievement' ? 3900 : 2600
     card.dataset.kind = kind
     card.style.setProperty('--toast-time', time + 'ms')
-    card.querySelector('strong')!.textContent = title
+    const heading = card.querySelector('strong')!
+    heading.textContent = title
+    if (merged) {
+      const link = document.createElement('a')
+      link.href = '/about/#badges'
+      link.textContent = '查看收藏'
+      heading.append(' · ', link)
+    }
     card.querySelector('p')!.textContent = detail || ''
     if (hud.childElementCount >= 2) hud.firstElementChild?.remove()
     hud.append(card)
-    // 原生弹窗位于顶层，使用手动 popover 使解锁通知也能在试玩时看到。
+    // 保证复制和保存等即时反馈位于当前操作层之上。
     if (hud.hidePopover && hud.matches(':popover-open')) hud.hidePopover()
     reveal(hud)
-    window.setTimeout(() => {
+    function remove() {
+      clearTimeout(timer)
       card.remove()
-      if (!hud.childElementCount) hud.hidePopover?.()
+      if (hud.isConnected && !hud.childElementCount) hud.hidePopover?.()
+    }
+    const timer = window.setTimeout(() => {
+      remove()
+      finished?.()
     }, time)
-  })
+    return remove
+  }
+  document.addEventListener('kumoma:toast', (event) => show((event as CustomEvent<Notice>).detail))
+  watchAchievements(show)
   document.addEventListener('astro:after-swap', () => {
     const hud = document.getElementById('feedback-hud')!
     if (hud.childElementCount) reveal(hud)
-  })
-  document.addEventListener('kumoma:achievement', (event) => {
-    const { name, detail } = (event as CustomEvent).detail
-    notify(name, 'achievement', detail)
   })
   const firstVisit = new AbortController()
   function arrive() {

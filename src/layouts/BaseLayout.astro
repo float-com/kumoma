@@ -73,7 +73,7 @@ const track = !['/studio/', '/blog/read/'].includes(viewPath)
             // 不能记录会话时仍允许手动刷新或显式重放。
             if (!replay && !isReload) return
           }
-          const waiting = initial && (document.prerendering || document.visibilityState === 'hidden')
+          const waiting = document.prerendering || document.visibilityState === 'hidden'
           target.dataset.arrival = waiting ? 'hold' : 'yes'
         }
         entrance(root, location, true)
