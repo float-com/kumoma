@@ -6,16 +6,18 @@
 
 **雲間の光 · 写几行代码，画一片会发光的云。**
 
-一座为 2 核 4 GB 服务器精心打磨的「暖茶宣纸 × 暗夜焙茶」全栈个人主页与在线写作工坊<br />
-融合 **在线简历 · 作品集与 H5 试玩台 · 素材画廊 · 技术博客 · 银杏风铃留言墙 · 碎碎念时间轴 · CodeMirror 6 沉浸式写作台**
+一座为 2 核 4 GB 服务器精心打磨的「暖茶宣纸 × 暗夜焙茶」全栈个人主页与可视内容工坊<br />
+融合 **日夜动态大厅 · 云隙银杏手账 · 作品集与 H5 试玩台 · 素材画廊 · KaTeX / Mermaid 技术博客 · 在线简历与原版 PDF · 五标签可视 CMS & CodeMirror 6 写作台**
 
 <p>
+  <a href="https://github.com/float-com/kumoma/releases/tag/v1.0.0"><img src="https://img.shields.io/badge/Release-v1.0.0-b8532a?style=flat-square" alt="Release v1.0.0" /></a>
   <img src="https://img.shields.io/badge/Astro-5-bc52ee?style=flat-square&logo=astro&logoColor=white" alt="Astro 5" />
   <img src="https://img.shields.io/badge/React-19-149eca?style=flat-square&logo=react&logoColor=white" alt="React 19" />
   <img src="https://img.shields.io/badge/Tailwind_CSS-4-06b6d4?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS 4" />
   <img src="https://img.shields.io/badge/FastAPI-Python_3.12-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI" />
-  <img src="https://img.shields.io/badge/SQLite-WAL_Mode-003b57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite WAL" />
+  <img src="https://img.shields.io/badge/SQLite-WAL_7_Tables-003b57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite WAL" />
   <img src="https://img.shields.io/badge/CodeMirror_6-公开页_0_B-c87d32?style=flat-square" alt="CodeMirror 6 公开页 0 B" />
+  <img src="https://img.shields.io/badge/KaTeX-按需_0_B-8b6d3c?style=flat-square" alt="KaTeX 按需 0 B" />
   <img src="https://img.shields.io/badge/Tests-461_Passing-2e7d32?style=flat-square" alt="461 项自动化测试通过" />
 </p>
 
@@ -42,14 +44,14 @@
 
 ## 🎬 实机漫游演示
 
-> 37 秒完整实机录屏（1280×720 · 含站内原创氛围配乐《木漏れ日》）：依次展示 **1.8 秒双层云幕开场 → 昼夜主题切换 → 页脚 8 帧漫步云隙小跑踩叶 → 秋日拾果记 H5 试玩台 → 银杏风铃留言墙 → 技术博客 Mermaid 架构图 → 在线简历 → 云隙写作台 CodeMirror 6 分栏画布与发布设置**。
+> 35 秒完整实机录屏（1280×720 · 含站内原创氛围配乐《木漏れ日》）：依次展示 **1.8 秒双层云幕开场 → 日夜动态大厅与「问问 Kumo」七表情互动 → 页脚八帧漫步云隙与小胡桃松鼠互动剧场 → 秋日拾果记 H5 试玩台 → 在线博客（Mermaid × KaTeX 数学公式 × Java 语法高亮）→ 云隙银杏手账与银杏风铃留言墙 → 在线简历 → 五标签可视 CMS（作品集 / 在线简历）与 CodeMirror 6 分栏写作台**。
 
 <div align="center">
-  <a href="docs/showcase/kumoma-showcase.mp4" title="点击查看或下载 37 秒 720p 带配乐完整实机视频">
-    <img src="docs/showcase/preview.webp" alt="云隙 KUMOMA 实机漫游动态预览" width="100%" />
+  <a href="docs/showcase/kumoma-showcase.mp4" title="点击查看或下载 35 秒 720p 带配乐完整实机视频">
+    <img src="docs/showcase/preview.webp" alt="云隙 KUMOMA v1.0.0 实机漫游动态预览" width="100%" />
   </a>
   <p>
-    <strong>▶ <a href="docs/showcase/kumoma-showcase.mp4">观看 / 下载 37 秒 720p 带配乐完整实机视频（MP4 · 6.5 MB）</a></strong>
+    <strong>▶ <a href="docs/showcase/kumoma-showcase.mp4">观看 / 下载 35 秒 720p 带配乐完整实机视频（MP4 · 4.0 MB）</a></strong>
   </p>
 </div>
 
@@ -57,37 +59,48 @@
 
 ## 🖼️ 界面实拍画廊
 
-### 1. 暖茶双主题首页（暗夜焙茶 × 日间宣纸）
+### 1. 日夜动态大厅（暗夜焙茶 × 日间宣纸）
 
-| 暗夜焙茶（Dark） | 日间宣纸（Light） |
+- 首页支持日夜双轨无缝循环动态大厅（`窗边小灯` / `沐浴夕照`），按当前主题单轨按需加载，离屏自动暂停，省流/2G 弱网或关闭顶栏 ✨ 后自动降级为高清海报（0 B 视频流量）。
+- 看板少女 **Kumo** 拥有 7 种表情与 4 支「问问 Kumo」情境对话分支，可联动推荐最新文章、主推作品与访客上次夹入的阅读书签。
+
+| 暗夜焙茶（Dark · 窗边小灯） | 日间宣纸（Light · 沐浴夕照） |
 | :---: | :---: |
-| <img src="docs/showcase/home-dark.webp" alt="暗夜焙茶首页" width="100%" /> | <img src="docs/showcase/home-light.webp" alt="日间宣纸首页" width="100%" /> |
+| <img src="docs/showcase/home-dark.webp" alt="暗夜焙茶动态大厅首页" width="100%" /> | <img src="docs/showcase/home-light.webp" alt="日间宣纸动态大厅首页" width="100%" /> |
 
-### 2. 页脚八帧漫步看板娘 × 金秋落叶堆 × 左侧月相进度轨
+### 2. 页脚漫步看板娘 × 小胡桃松鼠剧场 × 云隙银杏手账
 
-- 左侧栏五相古铜金月相（`朔 → 眉 → 弦 → 盈 → 望`）随滚动逐相点亮；页脚为 Canvas 渲染的双层起伏银杏落叶堆与 8 帧连续步态 Q 版云隙。
-- 点击落叶堆任意处会欢快小跑奔赴并踩起旋转银杏叶，悬停自动收步立正并弹出暖茶气泡，点击本人欢快一跳回顶部；关闭顶栏 ✨ 后自动停帧零空转。
+- 左侧栏五相古铜金月相（`朔 → 眉 → 弦 → 盈 → 望`）随滚动逐相点亮；页脚为 Canvas 双层起伏金秋银杏叶堆、8 帧连续步态 Q 版云隙与伴行小松鼠 **小胡桃**，内置 5 组互动小剧场（含抱起小胡桃、转圈、拾叶等）；关闭顶栏 ✨ 后停帧零空转。
+- 「关于我」内嵌 **云隙银杏手账**，集成 6 枚木版套色探索纪念笺与跨标签同步的 **银杏阅读书签**，可记住访客上次读到的文章与章节。
 
 <div align="center">
-  <img src="docs/showcase/footer-chibi.webp" alt="页脚八帧漫步看板娘与金秋落叶堆" width="100%" />
+  <img src="docs/showcase/footer-chibi.webp" alt="页脚八帧漫步看板娘、小胡桃互动剧场与金秋落叶堆" width="100%" />
 </div>
 
-### 3. 云隙写作台（CodeMirror 6 沉浸式分栏画布）
+<div align="center">
+  <img src="docs/showcase/ginkgo-album.webp" alt="云隙银杏手账与银杏阅读书签" width="100%" />
+</div>
 
-- 公开页面严格保持 **0 B** 编辑器引入，登录进入写作画布才按需懒加载（gzip `106,961 B`）。
-- 支持分栏 / 仅编辑 / 仅预览 / 全屏专注、双向源行锚点滚动同步、拖拽/粘贴传图、导入 `.md`、409 版本冲突对照与多标签活跃心跳本地快照。
+### 3. 五标签可视 CMS × CodeMirror 6 沉浸式写作台
 
-| 日间宣纸模式 | 暗夜灯火模式 |
+- 写作台已升级为五标签可视后台（`文章管理 · 作品与素材 · 在线简历 · 互动与图床 · 看板 & 备份`），可直接在浏览器零代码维护作品集、短视频、素材画廊与原版 PDF 简历。
+- **20 个公开 HTML 入口**严格保持 CodeMirror 6（gzip `107,002 B`）、KaTeX（JS gzip `78,261 B`）及新增管理面板初始 **0 B** 引入；写作台支持三态文章（草稿 / 仅自己可见 / 已发布）、多专栏归属、双向锚点滚动同步、409 版本差异对照与多标签活跃心跳快照。
+
+<div align="center">
+  <img src="docs/showcase/studio-cms.webp" alt="五标签可视 CMS 作品与素材管理面板" width="100%" />
+</div>
+
+| 写作台 · 日间宣纸分栏画布 | 写作台 · 暗夜灯火分栏画布 |
 | :---: | :---: |
 | <img src="docs/showcase/studio-day.webp" alt="云隙写作台日间模式" width="100%" /> | <img src="docs/showcase/studio-night.webp" alt="云隙写作台夜间模式" width="100%" /> |
 
 ### 4. 核心功能全景
 
-| 秋日拾果记 · H5 试玩控制台 | 技术博客 · 目录与 Mermaid 架构图 |
+| 秋日拾果记 · H5 试玩控制台 | 技术博客 · Mermaid × KaTeX 公式 × Java 高亮 |
 | :---: | :---: |
-| <img src="docs/showcase/works-console.webp" alt="小胡桃 H5 试玩控制台" width="100%" /> | <img src="docs/showcase/blog-mermaid.webp" alt="技术博客与 Mermaid 架构图" width="100%" /> |
-| **银杏风铃 · 暖茶三色留言墙** | **在线简历 · A4 浅色打印与原版 PDF** |
-| <img src="docs/showcase/guestbook-chime.webp" alt="风铃留言墙" width="100%" /> | <img src="docs/showcase/resume-dark.webp" alt="在线简历" width="100%" /> |
+| <img src="docs/showcase/works-console.webp" alt="小胡桃 H5 试玩控制台" width="100%" /> | <img src="docs/showcase/blog-mermaid.webp" alt="技术博客 Mermaid 与 KaTeX 数学公式渲染" width="100%" /> |
+| **银杏风铃 · 暖茶三色留言墙** | **在线简历 · 金属徽章、A4 打印与原版 PDF** |
+| <img src="docs/showcase/guestbook-chime.webp" alt="风铃留言墙" width="100%" /> | <img src="docs/showcase/resume-dark.webp" alt="在线简历与金属荣誉徽章" width="100%" /> |
 
 ### 5. 移动端自适应（390px 零横向溢出）
 
@@ -104,11 +117,11 @@
 ```mermaid
 flowchart LR
   Browser["访客 / 站长浏览器"] --> Proxy["Nginx / Caddy 入口代理<br/>HTTPS · 10 MiB 上限 · /rss.xml 兜底"]
-  Proxy -->|静态页面 & 搜索索引| Dist["Astro 5 静态产物 dist/<br/>React 19 交互岛 · CodeMirror 公开页 0 B"]
-  Proxy -->|/api/* & /rss.xml| API["FastAPI 单进程 API<br/>ASGI 鉴权前置 · 流式限流 · scrypt 并发预算"]
-  API --> DB[("SQLite WAL<br/>外键 · 持久化词数 · 在线原生备份")]
+  Proxy -->|静态页面 & 搜索索引| Dist["Astro 5 静态产物 dist/<br/>20 个公开入口 · 编辑器与公式首屏 0 B"]
+  Proxy -->|/api/* & /rss.xml| API["FastAPI 单进程 API<br/>ASGI 鉴权前置 · 流式限流 · 并发删图保护"]
+  API --> DB[("SQLite WAL · 7 张业务表<br/>修订乐观锁 · 站点可视配置 · 在线备份")]
   API -->|local 模式| Local["本机 /uploads/"]
-  API -->|cos 模式| COS["腾讯云 COS 私有桶 + CDN 回源"]
+  API -->|cos 模式 & 30 MiB 预签名直传| COS["腾讯云 COS 私有桶 + CDN 回源"]
   Proxy -->|/uploads/*| Local
 ```
 
@@ -116,13 +129,14 @@ flowchart LR
 
 | 维度 | 实现细节 |
 | --- | --- |
-| **前端静态层** | Astro 5（`output: 'static'`）+ React 19 Islands + Tailwind CSS 4 + Lucide + Framer Motion |
-| **写作台编辑器** | CodeMirror 6（按需懒加载，19 个公开入口 **0 B**、gzip **106,961 B** ≤ 160,000 B 硬预算） |
-| **后端与数据** | Python 3.12 + FastAPI + Uvicorn 单 Worker + SQLite（WAL 模式、外键约束、原生在线备份） |
-| **图床双引擎** | 默认本机 WebP 优化转码存储（`/uploads/`），环境变量一键切换 **腾讯云 COS 私有桶 + CDN** |
-| **全站搜索与性能** | 静态搜索索引独立导出至 `/search-index.json` 按需缓存，支持 200+ 篇文章仍保持极轻量 HTML |
-| **自动化验证** | 前端 `287` + 后端 `174` = **461 项自动化测试**，构建后校验 **640 个站内地址**及分块体积和路径大小写 |
-| **设计文档** | [GitHub 主页](https://github.com/float-com) · [项目仓库](https://github.com/float-com/kumoma) · [视觉设计](DESIGN_SPEC.md) · [全栈方案](FULLSTACK_DESIGN_SPEC.md) |
+| **前端静态层** | Astro 5（`output: 'static'`）+ React 19 Islands + Tailwind CSS 4 + Lucide + Framer Motion（20 个公开入口，中文字体静载减重约 40%） |
+| **编辑器与公式** | CodeMirror 6（20 个公开入口 **0 B**、gzip **107,002 B** ≤ 160,000 B）；KaTeX 按需懒加载（公开首屏 **0 B**、JS gzip **78,261 B**）；代码高亮内置 TypeScript / Java / C++ / C / Go / Python / Rust 等 |
+| **可视 CMS 面板** | 作品集、素材库与在线简历管理面板按需拆包，公开页与未登录写作台初始引入均为 **0 B** |
+| **后端与数据** | Python 3.12 + FastAPI + Uvicorn 单 Worker + SQLite WAL（7 张业务表、外键约束、两阶段 `deleting` 并发防断链、原生在线备份） |
+| **图床与直传** | 默认本机 WebP 优化转码存储（`/uploads/`），一键切换 **腾讯云 COS 私有桶 + CDN**，支持 30 MiB MP4/WebM 浏览器预签名直传 |
+| **全站搜索与性能** | 独立静态索引 `/search-index.json` 按需缓存；200+ 篇文章仍保持极轻量 HTML；动态大厅按主题单轨加载，弱网自动降级海报 |
+| **自动化与代码量** | 前端 `287` + 后端 `174` = **461 项自动化测试**；巡检 **640 个站内地址** 0 缺失；纯手写工程与测试代码约 **4.88 万行** |
+| **发布与设计文档** | [`v1.0.0` 开源封版](https://github.com/float-com/kumoma/releases/tag/v1.0.0) · [GitHub 主页](https://github.com/float-com) · [项目仓库](https://github.com/float-com/kumoma) · [视觉设计](DESIGN_SPEC.md) · [全栈方案](FULLSTACK_DESIGN_SPEC.md) |
 
 ---
 
