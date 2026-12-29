@@ -11,7 +11,7 @@ import {
   Star,
 } from 'lucide-react'
 import { site } from '../../config/site'
-import { api, errorText, type Popular, type SiteNow, type Stats } from '../../lib/api'
+import { api, ApiError, errorText, type Popular, type SiteNow, type Stats } from '../../lib/api'
 import { useRemote } from '../../lib/remote'
 import { notify } from '../../lib/feedback'
 import { useFormRevision } from './useFormRevision'
@@ -175,12 +175,31 @@ function NowEditor({ token, setDirty }: Props) {
   const { data, error, reload, setData } = useRemote<Partial<SiteNow>>('/api/site-now')
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')
+  const [conflict, setConflict] = useState(false)
   const now = { ...site.now, ...data }
   const { changed, checkpoint } = useFormRevision(token, setDirty)
 
+  async function readLatest() {
+    if (busy) return
+    const current = checkpoint()
+    setBusy(true)
+    try {
+      const latest = await api<Partial<SiteNow>>('/api/site-now')
+      if (!current()) return
+      setData(latest)
+      setDirty(false)
+      setFailure('')
+      setConflict(false)
+    } catch (e) {
+      if (current()) setFailure(errorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function save(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (busy || !data) return
+    if (busy || !data || conflict) return
     const current = checkpoint()
     const form = new FormData(event.currentTarget)
     const body = {
@@ -206,7 +225,10 @@ function NowEditor({ token, setDirty }: Props) {
         channel.close()
       }
     } catch (e) {
-      if (current()) setFailure(errorText(e))
+      if (current()) {
+        setFailure(errorText(e))
+        setConflict(e instanceof ApiError && e.status === 409)
+      }
     } finally {
       setBusy(false)
     }
@@ -233,7 +255,7 @@ function NowEditor({ token, setDirty }: Props) {
         </p>
       )}
       {data ? (
-        <form onSubmit={save} onChange={changed}>
+        <form key={data.updated_at} onSubmit={save} onChange={changed}>
           <fieldset disabled={busy}>
             <label>
               当前在做
@@ -268,9 +290,17 @@ function NowEditor({ token, setDirty }: Props) {
             </label>
           </fieldset>
           {failure && <p role="alert">{failure}</p>}
+          {conflict && (
+            <p className="dashboard-hint">
+              读取后将替换本页尚未保存的近况。{' '}
+              <button className="more" type="button" disabled={busy} onClick={() => void readLatest()}>
+                读取最新版
+              </button>
+            </p>
+          )}
           <div className="section-head">
             <small className="dashboard-hint">{data.focus ? '已使用在线近况' : '当前使用站点默认值'}</small>
-            <button className="btn primary cut" type="submit" disabled={busy}>
+            <button className="btn primary cut" type="submit" disabled={busy || conflict}>
               <Save size={16} />
               {busy ? '保存中…' : '保存近况'}
             </button>

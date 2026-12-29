@@ -138,6 +138,38 @@ test('作品集首存显式传 null，409 后保留草稿与旧版本，只有�
   assert.equal(flags.dirty, false)
 })
 
+test('失效文件冲突保持可编辑，修复后重试携带原版本，级联统计不混入下次保存', async (t) => {
+  const writes = []
+  const initial = { items: [] }
+  const { view, flags } = setting(t, 'works', initial, async (_, init) => {
+    if (init.method === 'GET') return Response.json({ configured: true, updated_at: 'v1', ...initial })
+    const body = JSON.parse(init.body)
+    writes.push(body)
+    if (writes.length === 1)
+      return Response.json({ detail: { code: 'MEDIA_UNAVAILABLE', message: '文件失效，请重新上传' } }, { status: 409 })
+    return Response.json({
+      items: body.items, configured: true, updated_at: 'v2', synced: { resume: 1, posts: 3 },
+    })
+  })
+  await view.flush()
+  const draft = { items: [{ slug: 'new', name: '本机输入', cover: '/uploads/broken' }] }
+  view.draw().edit(draft)
+  assert.equal(await view.draw().save(), false)
+  assert.equal(view.draw().value, draft)
+  assert.equal(view.draw().conflict, false)
+  assert.match(view.draw().error, /请重新上传/)
+  assert.equal(flags.dirty, true)
+  const fixed = { items: [{ ...draft.items[0], cover: '/images/ok.webp' }] }
+  view.draw().edit(fixed)
+  assert.equal(await view.draw().save(), true)
+  assert.equal(flags.dirty, false)
+  assert.match(view.draw().message, /1 条简历经历、3 篇关联文章/)
+  assert.deepEqual(view.draw().value, fixed)
+  await view.draw().save()
+  assert.deepEqual(writes.map((w) => w.expected_updated_at), ['v1', 'v1', 'v2'])
+  assert.equal('synced' in writes[2], false)
+})
+
 test('在线简历保存和还原示例均沿用最新乐观锁，复位也保留版本', async (t) => {
   const writes = []
   const initial = { name: '示例', sample: false }
@@ -264,7 +296,7 @@ test('COS 视频先签发再 PUT，进度取自浏览器，直传不携带密钥
     }
     send(body) {
       assert.equal(body, video)
-      assert.deepEqual(this.headers, { 'Content-Type': content_type })
+      assert.deepEqual(this.headers, { 'Content-Type': content_type, 'x-cos-forbid-overwrite': 'true' })
       this.upload.onprogress({ lengthComputable: true, loaded: 3, total: 12 })
       this.status = 200
       this.onload()
@@ -279,7 +311,8 @@ test('COS 视频先签发再 PUT，进度取自浏览器，直传不携带密钥
       calls.push([path, JSON.parse(init.body)])
       return Response.json(
         path.endsWith('/presign')
-          ? { mode: 'cos', key, upload_url, content_type }
+          ? { mode: 'cos', key, upload_url, content_type,
+              headers: { 'Content-Type': content_type, 'x-cos-forbid-overwrite': 'true' } }
           : { url: '/uploads/demo.mp4' },
       )
     },
@@ -337,6 +370,33 @@ test('伪造视频、扩展名不匹配、SVG 与超限文件在请求前拦截'
     status: 413,
   })
   assert.deepEqual(calls, [])
+})
+
+test('图床按原名或地址查找，待清理文件禁用复制且允许按原身份重试', async (t) => {
+  const media = { id: 4, filename: '云图.png', url: '/uploads/test.webp', mime_type: 'image/webp',
+    size_bytes: 1024, created_at: '2026-01-01', deleting: true }
+  const requests = []
+  mockGlobals(t, {
+    confirm: () => true,
+    document: new EventTarget(),
+    fetch: async (path, init) => {
+      if (init.method !== 'GET') {
+        requests.push(path)
+        return new Response(null, { status: 204 })
+      }
+      return Response.json(requests.length ? [] : [media])
+    },
+  })
+  const view = mount(() => Moderation({ token, mode: 'media' }))
+  t.after(unmount)
+  await view.flush()
+  assert.equal(view.find((n) => n.props.type === 'search').placeholder, '按文件名或地址搜索')
+  assert.equal(view.button('复制 Markdown').disabled, true)
+  assert.equal(walk(view.draw()).filter((n) => n.type === 'img').length, 0)
+  view.button('待重试清理').onClick()
+  await view.flush()
+  assert.deepEqual(requests, ['/api/studio/media/4?expected_url=%2Fuploads%2Ftest.webp'])
+  assert.equal(view.button('待重试清理'), undefined)
 })
 
 test('图床分页附件使用文件标签，409 同步列出三类站点配置，取消时不会强制删除', async (t) => {

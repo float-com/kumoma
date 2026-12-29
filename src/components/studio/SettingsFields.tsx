@@ -230,12 +230,16 @@ export function RowTools({
   move,
   remove,
   label,
+  moveDisabled = false,
+  warning = '',
 }: {
   index: number
   count: number
   move: (offset: number) => void
   remove: () => void
   label: string
+  moveDisabled?: boolean
+  warning?: string
 }) {
   return (
     <div className="desk-row-tools">
@@ -243,7 +247,7 @@ export function RowTools({
         type="button"
         title="上移"
         aria-label={'上移' + label}
-        disabled={index === 0}
+        disabled={moveDisabled || index === 0}
         onClick={() => move(-1)}
       >
         <ArrowUp size={16} />
@@ -252,7 +256,7 @@ export function RowTools({
         type="button"
         title="下移"
         aria-label={'下移' + label}
-        disabled={index === count - 1}
+        disabled={moveDisabled || index === count - 1}
         onClick={() => move(1)}
       >
         <ArrowDown size={16} />
@@ -262,7 +266,7 @@ export function RowTools({
         title="删除"
         aria-label={'删除' + label}
         onClick={() => {
-          if (confirm('确认移除“' + label + '”？保存后生效，已上传文件会保留。')) remove()
+          if (confirm('确认移除“' + label + '”？保存后生效，已上传文件会保留。' + warning)) remove()
         }}
       >
         <Trash2 size={15} />

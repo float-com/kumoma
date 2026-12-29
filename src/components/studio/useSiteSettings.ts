@@ -11,10 +11,12 @@ export type Transfer = {
 }
 type Job = 'load' | 'save' | 'upload'
 type FormState<T> = { value: T; version: string | null; configured: boolean }
-type ResponseData<T> = Snapshot<T> | { configured: false; updated_at?: string | null }
+type ResponseData<T> = (Snapshot<T> | { configured: false; updated_at?: string | null }) & {
+  synced?: { resume: number; posts: number }
+}
 
 function unpack<T extends object>(data: ResponseData<T>, defaults: () => T): FormState<T> {
-  const { configured, updated_at, ...fields } = data
+  const { configured, updated_at, synced: _synced, ...fields } = data
   if (configured !== false && (configured !== true || !updated_at))
     throw new ApiError('未取得配置版本，请重试。', 502)
   return {
@@ -63,7 +65,7 @@ export function useSiteSettings<T extends object>(
       return !signal.aborted
     } catch (err) {
       if (signal.aborted) return false
-      if (type === 'save' && err instanceof ApiError && err.status === 409) {
+      if (type === 'save' && err instanceof ApiError && err.status === 409 && err.code !== 'MEDIA_UNAVAILABLE') {
         setConflict(true)
       } else {
         setError(errorText(err))
@@ -117,7 +119,15 @@ export function useSiteSettings<T extends object>(
       const data = await api<ResponseData<T>>('/api/studio/' + section, { token, method: 'PUT', signal, body })
       if (signal.aborted) return
       accept(data)
-      setMessage(reset ? '已还原为默认示例。' : '已保存，公开页面已更新。')
+      if (section !== 'resume' && typeof document !== 'undefined') {
+        document.dispatchEvent(new CustomEvent('kumoma:catalog-saved', { detail: section }))
+      }
+      const updated = data.synced
+      setMessage(
+        updated
+          ? `已保存，已同步更新 ${updated.resume} 条简历经历、${updated.posts} 篇关联文章。`
+          : reset ? '已还原为默认示例。' : '已保存，公开页面已更新。',
+      )
     })
   }
   const transfer: Transfer = {
@@ -133,7 +143,7 @@ export function useSiteSettings<T extends object>(
             const show = (progress?: number) => {
               if (!signal.aborted) setActive({ name, file: file.name, progress })
             }
-            show(kind === 'video' ? 0 : undefined)
+            show()
             const media = await uploadManaged(kind, file, token, signal, show)
             signal.throwIfAborted()
             result.push(media)
@@ -147,6 +157,7 @@ export function useSiteSettings<T extends object>(
   }
   return {
     value,
+    original: saved?.value,
     dirty: !!draft,
     version: saved?.version,
     configured: saved?.configured,

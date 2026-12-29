@@ -93,7 +93,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     api.state.settings = settings
     api.state.media_storage = (
-        CosMediaStorage(settings) if settings.media_storage == "cos" else LocalMediaStorage(settings.uploads)
+        CosMediaStorage(settings) if settings.media_storage == "cos"
+        else LocalMediaStorage(settings.uploads, settings.site_url)
     )
     api.state.login_limiter = RateLimiter()
     api.state.login_slots = asyncio.Semaphore(2)
@@ -118,7 +119,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             CORSMiddleware, allow_origins=list(settings.origins),
             allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
             allow_headers=["Authorization", "Content-Type"],
-            expose_headers=["X-Total-Count"],
+            expose_headers=["X-Total-Count", "Content-Disposition", "Retry-After"],
         )
     for module in (public, auth, studio, uploads):
         api.include_router(module.router)

@@ -15,9 +15,18 @@
     if (!dialog || dialog.dataset.ready) return
     dialog.dataset.ready = 'true'
     const syncMusic = () => document.dispatchEvent(new Event('kumoma:dialog'))
-    dialog.addEventListener('close', syncMusic)
     const preview = new Image()
     preview.className = 'light-image'
+    dialog.addEventListener('close', () => {
+      if (!dialog.open) preview.removeAttribute('src')
+      syncMusic()
+    }, { signal })
+    signal.addEventListener('abort', () => {
+      dialog.close()
+      preview.removeAttribute('src')
+      preview.remove()
+      delete dialog.dataset.ready
+    }, { once: true })
     document.querySelectorAll<HTMLImageElement>('[data-zoom] img').forEach((img) => {
       if (img.closest('button, a')) return
       const button = document.createElement('button')
@@ -32,6 +41,7 @@
         if (!(e.target instanceof Element)) return
         const img = e.target.closest('[data-zoom] .zoom-button')?.querySelector('img')
         if (img instanceof HTMLImageElement) {
+          preview.removeAttribute('src')
           preview.referrerPolicy = img.referrerPolicy
           preview.src = img.currentSrc || img.src
           preview.alt = img.alt

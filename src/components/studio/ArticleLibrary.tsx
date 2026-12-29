@@ -72,22 +72,34 @@ export function ImportMarkdown({ model, dropzone = false }: { model: ArticleMode
   )
 }
 
-type Props = { model: ArticleModel; compact?: boolean; open: (slug: string, preview?: boolean) => void }
-export default function ArticleLibrary({ model, open, compact = false }: Props) {
+const batchSize = 30
+type Props = {
+  model: ArticleModel
+  compact?: boolean
+  suspended?: boolean
+  hidden?: boolean
+  open: (slug: string, preview?: boolean) => void
+}
+export default function ArticleLibrary({ model, open, compact = false, suspended, hidden }: Props) {
   const { entries, original, busy, loading, message, error, reload, remove } = model
   const [scope, setScope] = useState<Filter>('all')
   const [column, setColumn] = useState('')
   const [query, setQuery] = useState('')
+  const [limit, setLimit] = useState(batchSize)
+  // 切走列表时保留筛选和分页，不生成隐藏行。正在写作时保留返回按钮的焦点锚点。
+  if (suspended) return null
   const columns = [...new Set(entries.flatMap(libraryColumns))]
+  const selectedColumn = columns.includes(column) ? column : ''
   const term = query.trim().toLowerCase()
   const shown = entries.filter(
     (p) =>
       (scope === 'all' || scope === p.status) &&
-      (!column || libraryColumns(p).includes(column)) &&
+      (!selectedColumn || libraryColumns(p).includes(selectedColumn)) &&
       (!term || [p.title, p.slug, ...libraryColumns(p)].join(' ').toLowerCase().includes(term)),
   )
   return (
     <section
+      hidden={hidden}
       aria-label={compact ? '快切文章' : '文章管理'}
       className={'article-library ' + (compact ? 'mini-library' : 'panel library-panel')}
     >
@@ -111,7 +123,10 @@ export default function ArticleLibrary({ model, open, compact = false }: Props) 
               key={id}
               aria-label={label}
               aria-pressed={scope === id}
-              onClick={() => setScope(id)}
+              onClick={() => {
+                setScope(id)
+                setLimit(batchSize)
+              }}
             >
               {label}
               {!compact && (
@@ -122,8 +137,11 @@ export default function ArticleLibrary({ model, open, compact = false }: Props) 
             </button>
           ))}
         </div>
-        {(columns.length > 1 || column) && (
-          <select aria-label="筛选专栏" value={column} onChange={(e) => setColumn(e.target.value)}>
+        {(columns.length > 1 || selectedColumn) && (
+          <select aria-label="筛选专栏" value={selectedColumn} onChange={(e) => {
+            setColumn(e.target.value)
+            setLimit(batchSize)
+          }}>
             <option value="">全部专栏</option>
             {columns.map((item) => <option key={item} value={item}>{item}</option>)}
           </select>
@@ -135,7 +153,10 @@ export default function ArticleLibrary({ model, open, compact = false }: Props) 
             placeholder="搜索标题、专栏或 Slug"
             aria-label="搜索文章"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value)
+              setLimit(batchSize)
+            }}
           />
         </label>
       </div>
@@ -163,6 +184,7 @@ export default function ArticleLibrary({ model, open, compact = false }: Props) 
                 setQuery('')
                 setScope('all')
                 setColumn('')
+                setLimit(batchSize)
               }}
             >
               清除筛选
@@ -171,7 +193,7 @@ export default function ArticleLibrary({ model, open, compact = false }: Props) 
         </div>
       )}
       <ul className="library-list">
-        {shown.map((p) => {
+        {shown.slice(0, limit).map((p) => {
           const published = p.status === 'published'
           return (
             <li key={p.id} aria-current={compact && original === p.slug ? 'true' : undefined}>
@@ -241,6 +263,14 @@ export default function ArticleLibrary({ model, open, compact = false }: Props) 
           )
         })}
       </ul>
+      {shown.length > limit && (
+        <div className="desk-pagination">
+          <button type="button" className="more" onClick={() => setLimit(limit + batchSize)}>
+            加载更多（剩余 {shown.length - limit} 篇）
+          </button>
+          <button type="button" className="more" onClick={() => setLimit(shown.length)}>展开全部</button>
+        </div>
+      )}
     </section>
   )
 }

@@ -69,6 +69,7 @@ export default function Studio() {
   const dirtyRef = useRef(unsaved)
   const [navigating, setNavigating] = useState(false)
   const [expired, setExpired] = useState(false)
+  const passwordField = useRef<HTMLInputElement>(null)
 
   function clearSettings() {
     setWorksDirty(false)
@@ -140,6 +141,13 @@ export default function Studio() {
     return () => document.removeEventListener('kumoma:auth-expired', lock)
   }, [token])
   useLayoutEffect(() => {
+    if (!expired || navigating) return
+    // 长列表隐藏后浏览器可能仍停在页脚。等子弹窗释放焦点，再对齐整块验证表单。
+    const field = passwordField.current
+    field?.focus({ preventScroll: true })
+    field?.closest('.gate-form')?.scrollIntoView({ block: 'center', behavior: 'instant' })
+  }, [expired, navigating])
+  useLayoutEffect(() => {
     dirtyRef.current = unsaved
   }, [unsaved])
   useEffect(() => guardStudio(() => dirtyRef.current, setNavigating), [])
@@ -187,7 +195,7 @@ export default function Studio() {
   return (
     <div className="studio" inert={navigating}>
       {(!token || expired) && (
-        <section className="panel gate">
+        <section className="panel gate" data-renew={expired || undefined}>
           <div className="gate-landscape">
             <div className="code-label">
               <b>SYS.02</b>
@@ -210,16 +218,18 @@ export default function Studio() {
               <label>
                 管理密码
                 <input
+                  ref={passwordField}
                   type="password"
                   disabled={!ready || busy}
                   name="password"
                   required
                   maxLength={512}
                   autoComplete="current-password"
+                  aria-describedby={message ? 'gate-message' : undefined}
                   placeholder="输入工坊密钥"
                 />
               </label>
-              {message && <p role="alert">{message}</p>}
+              {message && <p id="gate-message" role="alert">{message}</p>}
               <button className="btn primary cut" type="submit" disabled={!ready || busy}>
                 {busy ? '正在验证…' : '进入写作台'}
                 <ArrowRight size={17} />
@@ -311,7 +321,8 @@ export default function Studio() {
             </div>
           )}
           {tab === 3 && community !== 0 && (
-            <Moderation key={community} token={token} mode={community === 1 ? 'discussion' : 'media'} />
+            <Moderation key={community} token={token} mode={community === 1 ? 'discussion' : 'media'}
+              suspended={expired || navigating} />
           )}
           {tab === 4 && <Dashboard token={token} setDirty={setNowDirty} />}
         </div>

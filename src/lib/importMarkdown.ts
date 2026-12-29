@@ -47,7 +47,7 @@ function safeLink(raw: unknown, field: string) {
 }
 
 function seriesOrder(raw: unknown) {
-  if (raw == null) return null
+  if (raw == null || (typeof raw === 'string' && !raw.trim())) return null
   const number = typeof raw === 'string' && /^\d+$/.test(raw.trim()) ? Number(raw) : raw
   if (typeof number !== 'number' || !Number.isInteger(number) || number < 1 || number > 100000)
     throw new Error('series_order 篇序必须是 1 到 100000 之间的整数。')
@@ -55,7 +55,7 @@ function seriesOrder(raw: unknown) {
 }
 
 function relatedProjects(value: unknown): string[] {
-  if (value == null) return []
+  if (value == null || (typeof value === 'string' && !value.trim())) return []
   const items = typeof value === 'string' ? value.split(/[、,，]/) : value
   if (
     !Array.isArray(items) ||

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, errorText, type Media } from '../../lib/api'
 
 const pageSize = 24
-type Page = { items: Media[]; total: number; offset: number }
+type Page = { items: Media[]; total: number; firstTotal: number; more: boolean }
 
 export function useMediaPages(token: string, enabled = true) {
   const [search, setSearch] = useState('')
@@ -11,6 +11,7 @@ export function useMediaPages(token: string, enabled = true) {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const pending = useRef<AbortController | null>(null)
+  const append = useRef(false)
 
   const load = useCallback(async (previous?: Page) => {
     if (!enabled || (previous && pending.current)) return
@@ -20,8 +21,11 @@ export function useMediaPages(token: string, enabled = true) {
     const { signal } = controller
     setLoading(true)
     setError('')
-    const offset = previous?.offset ?? 0
-    const params = new URLSearchParams({ limit: String(pageSize), offset: String(offset) })
+    append.current = !!previous
+    const params = new URLSearchParams({ limit: String(pageSize) })
+    const before = previous?.items.at(-1)?.id
+    if (before != null) params.set('before_id', String(before))
+    else params.set('offset', '0')
     if (query) params.set('q', query)
     try {
       let count = NaN
@@ -33,12 +37,15 @@ export function useMediaPages(token: string, enabled = true) {
         },
       })
       if (signal.aborted) return
-      // 分页期间可能有其他标签上传图片，按 ID 去重，游标仍按实际读到的条数推进。
+      // 以这一页的末项为边界。其他标签在列表前端新增或删除文件不会挪动下一页。
       const items = new Map(previous?.items.map((item) => [item.id, item]))
       for (const row of rows) items.set(row.id, row)
-      const next = offset + rows.length
-      const total = Number.isSafeInteger(count) && count >= 0 ? count : next
-      setPage({ items: [...items.values()], total, offset: rows.length ? next : total })
+      const known = Number.isSafeInteger(count) && count >= 0
+      const total = known ? count : items.size
+      // 其他标签可能删除了已加载的行。整页返回时，不能用缩小的实时总数提前截断游标。
+      const firstTotal = previous?.firstTotal ?? total
+      const more = rows.length === pageSize && (!known || items.size < Math.max(firstTotal, total))
+      setPage({ items: [...items.values()], total, firstTotal, more })
     } catch (reason) {
       if (!signal.aborted) setError(errorText(reason))
     } finally {
@@ -62,15 +69,31 @@ export function useMediaPages(token: string, enabled = true) {
     }
   }, [load, query])
 
+  function remove(photo: Media) {
+    setPage((current) => {
+      if (!current) return current
+      const items = current.items.filter((item) => item.id !== photo.id || item.url !== photo.url)
+      if (items.length === current.items.length) return current
+      return {
+        ...current,
+        items,
+        firstTotal: Math.max(0, current.firstTotal - 1),
+        total: Math.max(0, current.total - 1),
+      }
+    })
+  }
+
   return {
     search,
     setSearch,
     data: page?.items,
     total: page?.total,
-    more: !!page && page.offset < page.total,
+    more: page?.more,
     loading,
     error,
     reload: () => load(),
     next: () => load(page),
+    retry: () => load(append.current ? page : undefined),
+    remove,
   }
 }

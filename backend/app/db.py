@@ -51,7 +51,8 @@ CREATE TABLE IF NOT EXISTS post_comments (
 );
 CREATE TABLE IF NOT EXISTS media_assets (
     id INTEGER PRIMARY KEY AUTOINCREMENT, filename TEXT NOT NULL, url TEXT NOT NULL UNIQUE,
-    mime_type TEXT NOT NULL, size_bytes INTEGER NOT NULL, created_at TEXT NOT NULL
+    mime_type TEXT NOT NULL, size_bytes INTEGER NOT NULL, created_at TEXT NOT NULL,
+    deleting INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS page_views (
     path TEXT NOT NULL, day TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('blog','work','page')),
@@ -243,6 +244,8 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
         with conn:
             conn.executescript("BEGIN IMMEDIATE;\n" + _TABLES)
             _migrate_posts(conn)
+            if "deleting" not in {row["name"] for row in conn.execute("PRAGMA table_info(media_assets)")}:
+                conn.execute("ALTER TABLE media_assets ADD COLUMN deleting INTEGER NOT NULL DEFAULT 0")
             if conn.execute("PRAGMA foreign_key_check").fetchone() is not None:
                 raise sqlite3.IntegrityError("存在无效外键，数据库升级已回滚")
     finally:

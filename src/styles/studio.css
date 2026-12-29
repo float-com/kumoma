@@ -94,6 +94,25 @@
   gap: 20px;
   margin-top: 24px;
 }
+@media (max-height: 460px) {
+  .gate[data-renew] .gate-form {
+    align-self: center;
+    padding-block: 12px;
+    /* 居中定位时给固定顶栏预留空间，短横屏也能看全验证标题。 */
+    scroll-margin-top: 40px;
+  }
+  .gate[data-renew] :is(.gate-key, .gate-form > p, .gate-form > small) {
+    display: none;
+  }
+  .gate[data-renew] .gate-form h1 {
+    margin: 0;
+    font-size: 22px;
+  }
+  .gate[data-renew] .gate-form form {
+    gap: 10px;
+    margin-top: 10px;
+  }
+}
 .gate-form small {
   display: flex;
   align-items: center;
@@ -312,6 +331,21 @@
   border-radius: 6px;
   background: var(--bg-canvas);
   padding: 12px;
+}
+.media-shelf [data-deleting] .media-kind {
+  color: var(--tea);
+  border: 1px dashed var(--accent-amber);
+}
+.desk-pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-top: 14px;
+}
+.desk-pagination button {
+  min-height: 38px;
 }
 .media-shelf strong {
   display: block;

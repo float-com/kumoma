@@ -1,3 +1,6 @@
+.demo-video {
+  scroll-margin-top: 88px;
+}
 .demo-video h2 {
   display: flex;
   align-items: center;

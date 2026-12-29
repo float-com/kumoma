@@ -1,13 +1,17 @@
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from functools import lru_cache
 from io import BytesIO
+import json
+import logging
 from pathlib import Path
 import re
 import sqlite3
 from threading import BoundedSemaphore, Lock
 from time import monotonic
 from typing import Protocol
-from urllib.parse import urlsplit
+import unicodedata
+from urllib.parse import unquote, urlsplit
 from uuid import uuid4
 
 from fastapi import HTTPException, UploadFile
@@ -41,14 +45,16 @@ MEDIA_TYPES.update({ext: spec[1][0] for ext, spec in FILE_TYPES.items()})
 FILE_LIMIT = 10 * 1024**2
 VIDEO_LIMIT = 30 * 1024**2
 VIDEO_TTL = 300
+CONFIRM_GRACE = 120
 VIDEO_CAPACITY = 256
+_OBJECT_KEY = r"[0-9]{4}(?:0[1-9]|1[0-2])/[a-f0-9]{32}\.[a-z0-9]+"
 
 
 def _image_extension(filename: str, content_type: str | None) -> str:
     ext = Path(filename).suffix.lower()
     if ext == ".jpeg":
         ext = ".jpg"
-    if ext not in FORMATS or content_type != FORMATS[ext][0]:
+    if ext not in FORMATS or (content_type or "").partition(";")[0].strip().lower() != FORMATS[ext][0]:
         raise HTTPException(415, "仅支持扩展名与媒体类型一致的 PNG、JPEG、WebP、GIF")
     return ext
 
@@ -61,14 +67,45 @@ def file_extension(filename: str, content_type: str, kind: str | None) -> str:
         return _image_extension(filename, content_type)
     ext = Path(filename).suffix.lower()
     spec = FILE_TYPES.get(ext)
-    if not spec or (kind is not None and kind != spec[0]) or content_type not in spec[1]:
+    if not spec or (kind is not None and kind != spec[0]) or content_type.partition(";")[0].strip().lower() not in spec[1]:
         raise HTTPException(415, "文件扩展名、媒体类型或用途不匹配")
     return ext
+
+
+def _gif_metadata(data: bytes) -> bool:
+    """只遍历块头，检查首帧之后的注释与应用扩展；不展开大动画的全部帧。"""
+    def palette(flags: int) -> int:
+        return 3 << ((flags & 7) + 1) if flags & 128 else 0
+
+    pos = 13 + palette(data[10])
+    while pos < len(data):
+        block = data[pos]
+        if block == 0x3B:  # trailer
+            return False
+        if block == 0x2C and pos + 10 < len(data):
+            pos += 11 + palette(data[pos + 9])  # 图像描述符、局部色表和 LZW 码长
+        elif block == 0x21 and pos + 1 < len(data):
+            label = data[pos + 1]
+            if label == 0xFF:
+                if data[pos + 3:pos + 14] not in (b"NETSCAPE2.0", b"ANIMEXTS1.0", b"ICCRGBG1012"):
+                    return True
+            elif label != 0xF9:  # 仅保留图形控制扩展，拒绝注释与纯文本块。
+                return True
+            pos += 2
+        else:
+            raise ValueError("GIF 块不完整")
+        while pos < len(data) and data[pos]:
+            pos += 1 + data[pos]
+        pos += 1
+    raise ValueError("缺少 GIF 结束符")
 
 
 def optimize(image: Image.Image, data: bytes, ext: str) -> tuple[bytes, str]:
     # 动画逐字节保留，不将首帧误当成静态图重编码。
     if getattr(image, "is_animated", False):
+        if (any(image.info.get(k) for k in ("exif", "xmp", "comment", "XML:com.adobe.xmp"))
+                or image.getexif() or (ext == ".gif" and _gif_metadata(data))):
+            raise HTTPException(415, "动图包含设备或注释元数据，请清除元数据后重新上传")
         return data, ext
     if (ext in (".webp", ".gif") and max(image.size) <= 2048 and not image.info.get("exif")
             and not image.info.get("xmp") and not image.info.get("comment")):
@@ -121,8 +158,10 @@ def _checked_image(data: bytes, ext: str, *, original: bool) -> tuple[bytes, str
         # verify 不会解码所有格式，额外解码首帧以拒绝伪造文件头或截断的图片。
         with Image.open(BytesIO(data), formats=[fmt]) as image:
             image.load()
-            # 仅明确选择下载原件时保留全部字节（含 EXIF 等元数据）。图床预览仍按原逻辑优化。
-            return (data, ext) if original else optimize(image, data, ext)
+            # 静态下载原件保持原样。两条上传路径的动图都先查元数据，通过后逐字节保留。
+            if original and not getattr(image, "is_animated", False):
+                return data, ext
+            return optimize(image, data, ext)
     except Image.DecompressionBombError:
         raise HTTPException(413, "图片分辨率超过 3200 万像素") from None
     except (OSError, SyntaxError, ValueError, EOFError):
@@ -143,11 +182,18 @@ class MediaStorage(Protocol):
     def delete(self, url: str) -> None: ...
 
 
+def _object_key(url: str, base: str) -> str | None:
+    # 比对引用与实际存储操作共用对象键规则，不解码外来路径或接受相似域名。
+    if url.startswith(base):
+        key = url[len(base):]
+        if re.fullmatch(_OBJECT_KEY, key) and Path(key).suffix in MEDIA_TYPES:
+            return key
+    return None
+
+
 def checked_key(url: str, base: str) -> str:
-    # 仅接受本站生成的年月及 UUID，不解码外来路径或接受相似域名。
-    key = url.removeprefix(base)
-    if (not url.startswith(base) or not re.fullmatch(r"[0-9]{4}(?:0[1-9]|1[0-2])/[a-f0-9]{32}\.[a-z0-9]+", key)
-            or Path(key).suffix not in MEDIA_TYPES):
+    key = _object_key(url, base)
+    if key is None:
         raise HTTPException(400, "图床路径无效")
     return key
 
@@ -155,8 +201,9 @@ def checked_key(url: str, base: str) -> str:
 class LocalMediaStorage:
     base = "/uploads/"
 
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, site_url: str = ""):
         self.root = root.resolve()
+        self.site_url = site_url
 
     def _path(self, url: str) -> Path:
         path = self.root / checked_key(url, self.base)
@@ -196,7 +243,7 @@ class VideoTicket:
 class CosMediaStorage:
     def __init__(self, settings: Settings, client=None):
         self.settings = settings
-        self.local = LocalMediaStorage(settings.uploads)
+        self.local = LocalMediaStorage(settings.uploads, settings.site_url)
         self.base = f"{settings.cos_cdn_base}/{settings.cos_prefix}/"
         self._client = client
         self._client_lock = Lock()
@@ -269,12 +316,13 @@ class CosMediaStorage:
             self._expire()
             if len(self._tickets) >= VIDEO_CAPACITY:
                 raise HTTPException(429, "待确认视频较多，请稍后再试")
-            ticket = VideoTicket(key, filename, mime, size, monotonic() + VIDEO_TTL, public_url)
+            ticket = VideoTicket(key, filename, mime, size, monotonic() + VIDEO_TTL + CONFIRM_GRACE, public_url)
             self._tickets[key] = ticket
+        headers = {"Content-Type": mime, "x-cos-forbid-overwrite": "true"}
         try:
             url = client.get_presigned_url(
                 Bucket=self.settings.cos_bucket, Key=key, Method="PUT", Expired=VIDEO_TTL, SignHost=True,
-                Headers={"Content-Type": mime, "Content-Length": str(size)},
+                Headers={**headers, "Content-Length": str(size)},
             )
             target = urlsplit(url)
             if target.scheme != "https" or not target.hostname or target.username is not None:
@@ -284,7 +332,7 @@ class CosMediaStorage:
                 self._tickets.pop(key, None)
             raise HTTPException(502, "COS 视频签名失败，请检查存储配置") from None
         return {"mode": "cos", "upload_url": url, "key": key, "public_url": public_url,
-                "content_type": mime, "expires_in": VIDEO_TTL}
+                "content_type": mime, "headers": headers, "expires_in": VIDEO_TTL}
 
     def _ticket(self, key: str) -> VideoTicket:
         with self._tickets_lock:
@@ -297,7 +345,32 @@ class CosMediaStorage:
     def _discard(self, ticket: VideoTicket) -> None:
         with self._tickets_lock:
             self._tickets.pop(ticket.key, None)
-        self.delete(ticket.public_url)
+        try:
+            self.delete(ticket.public_url)
+        except Exception:
+            # 不记签名、SDK 异常或用户文件名。随机对象名可供管理员核对。
+            logging.warning("未确认视频清理失败，请核对对象 %s", ticket.key.rsplit("/", 1)[-1])
+
+    def _video_header(self, ticket: VideoTicket) -> bytes:
+        try:
+            body = self.client.get_object(
+                Bucket=self.settings.cos_bucket, Key=ticket.key, Range="bytes=0-11",
+            )["Body"]
+            # SDK StreamBody 仅包装响应流。即使服务端忽略 Range，也至多读取 12 字节。
+            stream = body.get_raw_stream() if hasattr(body, "get_raw_stream") else body
+            if isinstance(stream, bytes):
+                return stream[:12]
+            try:
+                header = stream.read(12)
+                if not isinstance(header, bytes):
+                    raise OSError("无法读取二进制文件头")
+                return header
+            finally:
+                close = getattr(stream, "close", None)
+                if close:
+                    close()
+        except Exception:
+            raise HTTPException(502, "无法读取 COS 视频文件头，请检查读取权限后重试") from None
 
     def complete(self, key: str, filename: str, mime: str, conn: sqlite3.Connection) -> dict:
         ticket = self._ticket(key)
@@ -308,9 +381,9 @@ class CosMediaStorage:
             self._ticket(key)  # 前一次确认可能已清理违规对象，或等待期间已过期。
             if ticket.completed:
                 row = conn.execute("SELECT * FROM media_assets WHERE url=?", (ticket.public_url,)).fetchone()
-                if row is None:
+                if row is None or row["deleting"]:
                     raise HTTPException(409, "视频记录已删除，请重新上传")
-                return dict(row)
+                return media_record(row)
             client = self.client
             try:
                 result = client.head_object(Bucket=self.settings.cos_bucket, Key=ticket.key)
@@ -321,9 +394,14 @@ class CosMediaStorage:
             if not re.fullmatch(r"[1-9][0-9]{0,7}", length) or int(length) != ticket.max_bytes:
                 self._discard(ticket)
                 raise HTTPException(400, "云端视频大小与签发时不符")
-            if headers.get("contenttype", "").lower() != ticket.expected_content_type:
+            if headers.get("contenttype", "").partition(";")[0].strip().lower() != ticket.expected_content_type:
                 self._discard(ticket)
                 raise HTTPException(415, "云端视频媒体类型不匹配")
+            header = self._video_header(ticket)
+            ext = Path(key).suffix
+            if not header.startswith(FILE_TYPES[ext][2], 4 if ext == ".mp4" else 0):
+                self._discard(ticket)
+                raise HTTPException(415, "云端视频文件头与声明的格式不符")
             try:
                 record = register_media(conn, filename, ticket.public_url, mime, int(length))
             except sqlite3.Error:
@@ -333,21 +411,114 @@ class CosMediaStorage:
             return record
 
 
+def safe_display_name(raw: str | None, fallback: str) -> str:
+    # 同时处理拖入的 Windows 和 POSIX 名称。展示名只进管理员清单，不用作对象键。
+    name = (raw or "").replace("\\", "/").rsplit("/", 1)[-1]
+    name = "".join(ch for ch in name if not unicodedata.category(ch).startswith("C")).strip()
+    if name in ("", ".", ".."):
+        return fallback[:120]
+    return name[:120].rstrip()
+
+
+def _origin(parts) -> tuple[str, str | None, int | None]:
+    return parts.scheme.lower(), parts.hostname, parts.port or {"http": 80, "https": 443}.get(parts.scheme)
+
+
+@lru_cache(maxsize=8)
+def _managed_base(base: str):
+    parts = urlsplit(base)
+    return _origin(parts), parts.path
+
+
+def managed_media_url(raw: str | None, storage: MediaStorage) -> str | None:
+    """仅返回本站生成的对象地址。第三方签名链接及静态资源不参与数据库校验。"""
+    if not raw or raw.startswith("//") or re.search(r"[\x00-\x20\x7f\\]", raw):
+        return None
+    try:
+        parts = urlsplit(raw)
+        if (parts.username is not None or parts.netloc.endswith(":") or parts.port == 0
+                or re.search(r"%(?:2f|5c)", parts.path, re.I)):
+            return None
+        path = unquote(parts.path, errors="strict")
+        if (not path.startswith("/") or re.search(r"[\x00-\x20\x7f\\]", path)
+                or any(part in ("", ".", "..") for part in path[1:].split("/"))):
+            return None
+        if not parts.scheme and not parts.netloc:
+            return path if _object_key(path, LocalMediaStorage.base) else None
+        if parts.scheme not in ("http", "https") or not parts.hostname:
+            return None
+        origin = _origin(parts)
+    except ValueError:
+        return None
+    if isinstance(storage, CosMediaStorage):
+        cdn, prefix = _managed_base(storage.base)
+        if origin == cdn and (key := _object_key(path, prefix)):
+            return storage.base + key
+        # 切换到 COS 后仍保护历史本地对象。
+        storage = storage.local
+    if isinstance(storage, LocalMediaStorage) and storage.site_url:
+        if origin == _managed_base(storage.site_url)[0] and _object_key(path, storage.base):
+            return path
+    return None
+
+
+# 先取完整路径，再由 managed_media_url 判断来源和对象键。属性名不得来自第三方的查询串。
+_markdown_objects = re.compile(
+    r"""(?:^|[\s("'<>（：:]|(?<![^\s"'<>])(?i:src|href|poster)\s*=\s*)"""
+    r"""((?:(?i:https?)://[^\s/?#"'<>（）()]+)?/(?!/)[^\s"'<>?#（）()]{1,2048}?)"""
+    r"""(?=$|[\s)"'>?#）]|/\s*>)"""
+)
+
+
+def post_media(cover: str | None, content: str | None, storage: MediaStorage) -> set[str]:
+    urls = {link} if (link := managed_media_url(cover, storage)) else set()
+    if not content or "/" not in content:
+        return urls
+    for match in _markdown_objects.finditer(content):
+        if link := managed_media_url(match[1], storage):
+            urls.add(link)
+    return urls
+
+
+def note_media(image: str | None, link: str | None, storage: MediaStorage) -> set[str]:
+    return {url for raw in (image, link) if (url := managed_media_url(raw, storage))}
+
+
+def check_media(conn: sqlite3.Connection, urls: set[str], previous: set[str] | None = None) -> None:
+    """在保存的写事务内检查，旧断链可以移除或保留，待清理的对象一律不能写入。"""
+    if not urls:
+        return
+    current = conn.execute("""
+        SELECT url,deleting FROM media_assets WHERE url IN (SELECT value FROM json_each(?))
+    """, (json.dumps(list(urls)),))
+    states = dict(current)
+    if any(states.values()) or urls.difference(states, previous or ()):
+        raise HTTPException(409, detail={
+            "code": "MEDIA_UNAVAILABLE",
+            "message": "部分引用的图床文件已失效或正在删除，请重新上传或移除后再保存",
+        })
+
+
+def media_record(row: sqlite3.Row) -> dict:
+    return {**dict(row), "deleting": bool(row["deleting"])}
+
+
 def register_media(conn: sqlite3.Connection, name: str, url: str, mime: str, size: int) -> dict:
+    name = safe_display_name(name, url.rsplit("/", 1)[-1])
     with conn:
-        return dict(conn.execute("""
+        return media_record(conn.execute("""
             INSERT INTO media_assets(filename,url,mime_type,size_bytes,created_at)
             VALUES (?,?,?,?,?) RETURNING *
         """, (name, url, mime, size, timestamp())).fetchone())
 
 
 def _save(data: bytes, ext: str, storage: MediaStorage, conn: sqlite3.Connection,
-          filename: str | None = None) -> dict:
+          filename: str | None = None, *, image_name: str | None = None) -> dict:
     name = uuid4().hex + ext
     mime = MEDIA_TYPES[ext]
     url = storage.save(f"{datetime.now(UTC):%Y%m}/{name}", data, mime, attachment=filename is not None)
     try:
-        return register_media(conn, filename or name, url, mime, len(data))
+        return register_media(conn, filename or image_name or name, url, mime, len(data))
     except Exception:
         storage.delete(url)
         raise
@@ -374,7 +545,9 @@ def save_file(filename: str, content_type: str, kind: str | None, data: bytes,
 def save_upload(file: UploadFile, storage: MediaStorage, conn: sqlite3.Connection) -> dict:
     with _processing:
         data, ext, original_size = validate(file)
-    record = _save(data, ext, storage, conn)
+    record = _save(data, ext, storage, conn, image_name=file.filename)
+    # 优化接口仍只返回随机存储名，显示名通过鉴权的图床清单读取。
+    record["filename"] = record["url"].rsplit("/", 1)[-1]
     return {
         **record, "original_size_bytes": original_size,
         "saved_percent": max(0, round(100 * (original_size - len(data)) / original_size, 1)),

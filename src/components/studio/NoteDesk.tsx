@@ -1,4 +1,5 @@
 import { siteDateTime } from '../../lib/siteDate.ts'
+import { imageReferrerPolicy } from '../../lib/mediaPolicy'
 import { useRef, useState, type SubmitEvent } from 'react'
 import { ArrowUpRight, ImagePlus, Send, Trash2 } from 'lucide-react'
 import {
@@ -38,7 +39,7 @@ export default function NoteDesk({ token, setDirty, setUploading }: Props) {
     } catch (e) {
       if (!current()) return
       setMessage(describe(e))
-      if (e instanceof ApiError && e.status === 409) await reload()
+      if (e instanceof ApiError && e.status === 409 && e.code !== 'MEDIA_UNAVAILABLE') await reload()
     } finally {
       locked.current = false
       setBusy(false)
@@ -161,7 +162,7 @@ export default function NoteDesk({ token, setDirty, setUploading }: Props) {
         {!notes.length && !error && <p className="blank-row">暂无在线动态。静态随记继续由配置文件维护。</p>}
         {notes.map((n) => (
           <div className="desk-row" key={n.id}>
-            {n.image && <img loading="lazy" src={n.image} alt="" width={64} height={56} />}
+            {n.image && <img loading="lazy" src={n.image} referrerPolicy={imageReferrerPolicy(n.image)} alt="" width={64} height={56} />}
             <div>
               <strong>
                 {n.tag} · {n.mood}

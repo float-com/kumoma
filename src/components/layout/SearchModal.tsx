@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowUpRight, Search } from 'lucide-react'
 import { useRemote } from '../../lib/remote'
-import type { WorksData, AssetsData } from '../../lib/showcase'
+import { workCategory, workTitle, workUrl, type WorksData, type AssetsData } from '../../lib/showcase'
 import { readUrl } from '../../lib/articles'
 import type { PostSummary } from '../../lib/api'
 import { unlock } from '../../lib/feedback'
@@ -10,6 +10,7 @@ import { loadSearchIndex, navigationEntries, type SearchItem } from '../../lib/s
 
 export default function SearchModal() {
   const [open, show] = useState(false)
+  const [requested, setRequested] = useState(false)
   const [index, setIndex] = useState<SearchItem[]>()
   const [failed, setFailed] = useState(false)
   const [retry, setRetry] = useState(0)
@@ -38,8 +39,30 @@ export default function SearchModal() {
     reload: reloadOnline,
   } = useRemote<PostSummary[]>(open ? '/api/posts' : '')
   const onlineFailed = !onlineLoading && !!onlineError
-  const loading = onlineLoading || (!index && !failed)
-  const unavailable = failed || onlineFailed
+  // 目录独立于静态索引。首次打开后保留请求及结果，关窗不会短暂恢复已隐藏的示例。
+  const workList = useRemote<WorksData>(requested ? '/api/works' : '')
+  const assetList = useRemote<AssetsData>(requested ? '/api/assets' : '')
+  const { data: works, setData: setWorks, reload: reloadWorks } = workList
+  const { data: assets, setData: setAssets, reload: reloadAssets } = assetList
+  useEffect(() => {
+    if (!requested) return
+    // 仅在本页成功修改目录时失效，不能让重新打开的搜索框显示刚隐藏的作品。
+    function refresh(event: Event) {
+      const section = (event as CustomEvent<string>).detail
+      if (section === 'works') {
+        setWorks(undefined)
+        void reloadWorks()
+      } else if (section === 'assets') {
+        setAssets(undefined)
+        void reloadAssets()
+      }
+    }
+    document.addEventListener('kumoma:catalog-saved', refresh)
+    return () => document.removeEventListener('kumoma:catalog-saved', refresh)
+  }, [requested, setWorks, setAssets, reloadWorks, reloadAssets])
+  const catalogsFailed = !!(workList.error || assetList.error)
+  const loading = onlineLoading || (!index && !failed) || workList.loading || assetList.loading
+  const unavailable = failed || onlineFailed || catalogsFailed
   const published = onlineFailed ? [] : data
   const live = published.map((p) => ({
     title: p.title,
@@ -48,14 +71,6 @@ export default function SearchModal() {
     href: readUrl(p.slug),
   }))
   const online = new Set(published.map((p) => `/blog/${p.slug}/`))
-  // 仅打开搜索框时拉取。保留静态索引兜底，避免隐藏的示例被重新列出。
-  // 纯文章索引无需发起作品和素材请求。先确认当前站点提供相应栏目。
-  const works = useRemote<WorksData>(
-    open && index?.some((e) => e.type === '作品' || e.href === '/works/') ? '/api/works' : '',
-  ).data
-  const assets = useRemote<AssetsData>(
-    open && index?.some((e) => e.type === '素材' || e.href === '/assets/') ? '/api/assets' : '',
-  ).data
   const shadows = new Set([
     ...(works?.hidden_static_slugs || []).map((s) => '/works/' + s + '/'),
     ...(works?.items || []).map((p) => '/works/' + p.slug + '/'),
@@ -64,10 +79,13 @@ export default function SearchModal() {
   ])
   const local = [
     ...(works?.items || []).map((p) => ({
-      title: p.name,
-      href: '/works/view/?slug=' + encodeURIComponent(p.slug),
+      title: workTitle(p),
+      href: workUrl(p.slug),
       type: '作品',
-      keywords: [p.subtitle, p.summary, p.kind_label, ...p.tags].join(' '),
+      keywords: [
+        p.subtitle, p.summary, workCategory(p), p.kind === 'skill' ? 'Agent Skill' : p.kind,
+        ...p.tags, ...p.frontend, ...p.backend, p.engine,
+      ].join(' '),
     })),
     ...(assets?.items || []).map((a) => ({
       title: a.name,
@@ -75,7 +93,9 @@ export default function SearchModal() {
       type: '素材',
       keywords: a.category,
     })),
-    ...(index ?? navigationEntries).filter((x) => !shadows.has(x.href)),
+    ...(index ?? navigationEntries).filter((x) =>
+      (x.type !== '作品' || !!works) && (x.type !== '素材' || !!assets) && !shadows.has(x.href),
+    ),
   ]
   const filtered = [
     ...local.filter((e) => e.type === '作品'),
@@ -91,11 +111,17 @@ export default function SearchModal() {
     setQuery('')
     select({ href: '', index: 0 })
   }
+  function openSearch() {
+    setRequested(true)
+    show(true)
+  }
   useEffect(() => {
     function keydown(e: KeyboardEvent) {
+      if (e.defaultPrevented || e.isComposing || e.shiftKey || e.altKey ||
+          document.documentElement.dataset.studioFocus === 'true') return
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
-        if (!document.querySelector('dialog[open]')) show(true)
+        if (!document.querySelector('dialog[open]')) openSearch()
       }
     }
     window.addEventListener('keydown', keydown)
@@ -122,7 +148,7 @@ export default function SearchModal() {
         className="search-trigger icon-button"
         aria-label="站内搜索 Ctrl K"
         title="站内搜索 (Ctrl / ⌘ + K)"
-        onClick={() => show(true)}
+        onClick={openSearch}
       >
         <Search size={18} />
         <kbd>Ctrl K</kbd>
@@ -160,16 +186,16 @@ export default function SearchModal() {
               {loading && (onlineLoading ? '正在同步在线文章…' : '正在读取搜索结果…')}
               {unavailable && (
                 <>
-                  {failed && onlineFailed
-                    ? '搜索索引和在线文章暂不可用，仍可搜索页面导航。'
-                    : failed
-                      ? '搜索索引暂不可用，仍可搜索页面导航和在线文章。'
-                      : '在线文章暂不可用，当前仅检索本地内容。'}{' '}
+                  {failed && '搜索索引暂不可用。'}
+                  {onlineFailed && '在线文章暂不可用。'}
+                  {catalogsFailed && '部分作品或素材暂不可用。'}仍可搜索页面导航。{' '}
                   <button
                     type="button"
                     onClick={() => {
                       if (failed) setRetry((n) => n + 1)
                       if (onlineFailed) void reloadOnline()
+                      if (workList.error) void workList.reload()
+                      if (assetList.error) void assetList.reload()
                     }}
                   >
                     重试

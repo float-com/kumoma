@@ -115,6 +115,13 @@ class Comment(Form):
     nickname: str = Field(min_length=1, max_length=24)
     content: str = Field(min_length=1, max_length=600)
 
+    @field_validator("nickname", "mood", mode="before", check_fields=False)
+    @classmethod
+    def single_line(cls, value):
+        if isinstance(value, str) and re.search(r"[\r\n\v\f\x1c-\x1e\x85\u2028\u2029]", value):
+            raise ValueError("昵称与心情请使用单行文字")
+        return value
+
     @field_validator("nickname", "content", "mood", check_fields=False)
     @classmethod
     def plain(cls, value: str) -> str:
@@ -177,11 +184,13 @@ def _direct_file(value: str, roots: tuple[str, ...], extensions: tuple[str, ...]
     if "%" in url.netloc or re.search(r"%(?![0-9a-fA-F]{2})", value):
         return False
     try:
-        decoded = unquote(value, errors="strict")
+        decoded = unquote(url.path, errors="strict")
+        if re.search(r"[\x00-\x1f\x7f\\]", unquote(value, errors="strict")):
+            return False
     except UnicodeDecodeError:
         return False
     return (not re.search(r"[\s\\\x00-\x1f\x7f]", decoded)
-            and all(part not in ("", ".", "..") for part in unquote(url.path)[1:].split("/")))
+            and all(part not in ("", ".", "..") for part in decoded[1:].split("/")))
 
 
 def _work_slug(value: str) -> str:
@@ -302,6 +311,7 @@ Highlight = Annotated[tuple[Name, Description], Field(strict=False)]
 
 
 class Work(SiteForm):
+    id: Annotated[str, StringConstraints(pattern=r"^w_[0-9a-f]{16}$")] | None = None
     slug: WorkSlug
     kind: Literal["ai", "skill", "fullstack", "backend", "game", "rust", "tool", "custom"]
     kind_label: str = Field(default="", max_length=20)
@@ -356,6 +366,11 @@ class WorksUpdate(SiteUpdate):
     def unique_works(self):
         if len({item.slug for item in self.items}) != len(self.items):
             raise ValueError("作品 Slug 不能重复")
+        ids = [item.id for item in self.items if item.id is not None]
+        if len(set(ids)) != len(ids):
+            raise ValueError("作品 ID 不能重复")
+        if self.featured_slug and self.featured_slug == self.secondary_slug:
+            raise ValueError("主推作品与第二推荐位不能相同")
         self.hidden_static_slugs = list(dict.fromkeys(self.hidden_static_slugs))
         return self
 

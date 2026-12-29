@@ -1,7 +1,10 @@
+import json
 from pathlib import Path
 import sqlite3
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, UploadFile
+from fastapi import Path as PathParam
 from fastapi.responses import FileResponse
 
 from ..auth import require_admin
@@ -10,14 +13,15 @@ from ..db import (
     DB, as_post, insert_post, next_revision, post_time, post_values, public_entry,
     remember_post_clock, require, timestamp, update_post,
 )
-from ..media import save_upload
+from ..media import MediaStorage, check_media, media_record, note_media, post_media, save_upload
 from ..metrics import stats, today
 from ..models import (
     AssetsUpdate, Note, Pin, Post, PostUpdate, ResumeReset, ResumeUpdate, SiteNowUpdate, SiteUpdate, Slug, WorksUpdate,
 )
-from ..site_settings import SITE_LABELS, media_settings
+from ..site_settings import SITE_LABELS, media_settings, prepare_works, setting_media
 
 router = APIRouter(prefix="/api/studio", dependencies=[Depends(require_admin)], tags=["写作台"])
+RowId = Annotated[int, PathParam(ge=1, le=2**63 - 1)]
 
 
 def online(conn: sqlite3.Connection, slug: str):
@@ -42,11 +46,12 @@ def get_post(slug: Slug, conn: DB):
 
 
 @router.post("/posts", status_code=201)
-def create_post(body: Post, conn: DB):
+def create_post(body: Post, conn: DB, request: Request):
     data = post_values(body)
     try:
         with conn:
             conn.execute("BEGIN IMMEDIATE")
+            check_media(conn, post_media(body.cover, body.content_md, request.app.state.media_storage))
             # 仅认领已经下架的静态占位行，保留原主键、评论及点赞。
             retired = conn.execute(
                 "SELECT updated_at FROM posts WHERE slug=? AND status='draft' AND content_md IS NULL", (body.slug,)
@@ -83,6 +88,9 @@ def edit_post(slug: Slug, body: PostUpdate, request: Request, conn: DB):
             conn.execute("BEGIN IMMEDIATE")
             existing = online(conn, slug)
             check_version(existing, body.expected_updated_at)
+            storage = request.app.state.media_storage
+            check_media(conn, post_media(body.cover, body.content_md, storage),
+                        post_media(existing["cover"], existing["content_md"], storage))
             if slug in request.app.state.static_posts and (slug != body.slug or body.status != "published"):
                 raise HTTPException(409, "静态源文件仍在发布，请先移除静态源并重建，再改名、转为草稿或设为私密")
             # 旧客户端没有来源标识字段，编辑正文时不能丢失迁移身份。
@@ -126,8 +134,10 @@ def delete_post(slug: Slug, request: Request, conn: DB, expected_updated_at: str
 
 
 @router.post("/notes", status_code=201)
-def write_note(body: Note, conn: DB):
+def write_note(body: Note, conn: DB, request: Request):
     with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        check_media(conn, note_media(body.image, body.link, request.app.state.media_storage))
         return dict(conn.execute("""
             INSERT INTO notes(tag,mood,content,image,link,created_at)
             VALUES(:tag,:mood,:content,:image,:link,:created_at) RETURNING *
@@ -142,7 +152,7 @@ def require_identity(row: sqlite3.Row | None, expected: str | None) -> sqlite3.R
 
 
 @router.delete("/notes/{id}", status_code=204)
-def remove_note(id: int, conn: DB, expected_created_at: str | None = None):
+def remove_note(id: RowId, conn: DB, expected_created_at: str | None = None):
     with conn:
         row = conn.execute("""
             DELETE FROM notes WHERE id=? AND (? IS NULL OR created_at=?) RETURNING id
@@ -151,7 +161,7 @@ def remove_note(id: int, conn: DB, expected_created_at: str | None = None):
 
 
 @router.delete("/guestbook/{id}", status_code=204)
-def remove_paper(id: int, conn: DB, expected_created_at: str | None = None):
+def remove_paper(id: RowId, conn: DB, expected_created_at: str | None = None):
     with conn:
         row = conn.execute("""
             DELETE FROM guestbook WHERE id=? AND (? IS NULL OR created_at=?) RETURNING id
@@ -160,7 +170,7 @@ def remove_paper(id: int, conn: DB, expected_created_at: str | None = None):
 
 
 @router.patch("/guestbook/{id}/pin")
-def pin(id: int, conn: DB, body: Pin | None = None, expected_created_at: str | None = None):
+def pin(id: RowId, conn: DB, body: Pin | None = None, expected_created_at: str | None = None):
     with conn:
         row = conn.execute("""
             UPDATE guestbook SET is_pinned=COALESCE(?, 1-is_pinned)
@@ -177,7 +187,7 @@ def all_comments(conn: DB):
 
 
 @router.delete("/comments/{id}", status_code=204)
-def remove_comment(id: int, conn: DB, expected_created_at: str | None = None):
+def remove_comment(id: RowId, conn: DB, expected_created_at: str | None = None):
     with conn:
         row = conn.execute("""
             DELETE FROM post_comments WHERE id=? AND (? IS NULL OR created_at=?) RETURNING id
@@ -192,49 +202,76 @@ def upload(file: UploadFile, request: Request, conn: DB):
 
 @router.get("/media")
 def media(conn: DB, response: Response, limit: int | None = Query(None, ge=1, le=200),
-          offset: int = Query(0, ge=0, le=2**63 - 1), q: str = ""):
-    where = " WHERE instr(lower(filename),lower(:q))>0 OR instr(lower(url),lower(:q))>0" if q.strip() else ""
-    params = {"q": q.strip(), "limit": limit if limit is not None else -1, "offset": offset}
+          offset: int = Query(0, ge=0, le=2**63 - 1), q: str = "",
+          before_id: int | None = Query(None, ge=1, le=2**63 - 1)):
+    where = " WHERE (instr(lower(filename),lower(:q))>0 OR instr(lower(url),lower(:q))>0)" if q.strip() else ""
+    params = {"q": q.strip(), "limit": limit if limit is not None else -1, "offset": offset, "before": before_id}
     # 总量与当前页来自同一读快照。未指定 limit 的旧客户端仍得到完整数组。
     with conn:
         conn.execute("BEGIN")
         total = conn.execute("SELECT COUNT(*) FROM media_assets" + where, params).fetchone()[0]
         response.headers["X-Total-Count"] = str(total)
+        if before_id is not None:
+            where += (" AND" if where else " WHERE") + " id < :before"
         rows = conn.execute("SELECT * FROM media_assets" + where +
                             " ORDER BY id DESC LIMIT :limit OFFSET :offset", params)
-        return [dict(row) for row in rows]
+        return [media_record(row) for row in rows]
+
+
+def check_references(conn: sqlite3.Connection, url: str, storage: MediaStorage) -> None:
+    # 先在 SQLite 过滤无关的大篇幅正文，再使用和保存时相同的对象边界规则。
+    # 主机大小写、默认端口与对象本身无关。路径有百分号编码时交给同一个解析器复核。
+    params = {"key": "/".join(url.rsplit("/", 2)[-2:]).lower()}
+    candidates = conn.execute("""
+        SELECT slug,title,status,cover,content_md FROM posts
+        WHERE instr(lower(cover),:key)>0 OR instr(lower(content_md),:key)>0
+           OR instr(cover,'%')>0 OR instr(content_md,'%')>0 ORDER BY id
+    """, params)
+    posts = [{key: row[key] for key in ("slug", "title", "status")} for row in candidates
+             if url in post_media(row["cover"], row["content_md"], storage)]
+    notes = [row["id"] for row in conn.execute("""
+        SELECT id,image,link FROM notes
+        WHERE instr(lower(image),:key)>0 OR instr(lower(link),:key)>0
+           OR instr(image,'%')>0 OR instr(link,'%')>0 ORDER BY id
+    """, params) if url in note_media(row["image"], row["link"], storage)]
+    settings = media_settings(conn, url, storage)
+    if posts or notes or settings:
+        raise HTTPException(409, detail={
+            "code": "MEDIA_IN_USE",
+            "message": ("该文件仍被站点内容引用，删除后将导致文件无法加载。" if settings else
+                        "该图片仍被文章或微动态引用，删除后将导致图片无法加载。"),
+            "posts": posts, "notes": notes, "settings": settings,
+        })
 
 
 @router.delete("/media/{id}", status_code=204)
-def remove_media(id: int, request: Request, conn: DB, expected_url: str | None = None, force: bool = False):
-    row = require_identity(conn.execute("SELECT url FROM media_assets WHERE id=?", (id,)).fetchone(), expected_url)
-    url = row["url"]
-    if expected_url is not None and url != expected_url:
-        raise HTTPException(409, "图片列表已过期，请刷新后重新确认。")
-    if not force:
-        posts = [dict(row) for row in conn.execute("""
-            SELECT slug,title,status FROM posts WHERE cover=:url OR instr(content_md,:url)>0 ORDER BY id
-        """, {"url": url})]
-        notes = [row["id"] for row in conn.execute("SELECT id FROM notes WHERE image=? ORDER BY id", (url,))]
-        settings = media_settings(conn, url)
-        if posts or notes or settings:
-            raise HTTPException(409, detail={
-                "code": "MEDIA_IN_USE",
-                "message": ("该文件仍被站点内容引用，删除后将导致文件无法加载。" if settings else
-                            "该图片仍被文章或微动态引用，删除后将导致图片无法加载。"),
-                "posts": posts, "notes": notes, "settings": settings,
-            })
-    # 本地和 COS 均按不可复用的 URL 幂等删除。存储等待期间不持有 SQLite 写锁。
+def remove_media(id: RowId, request: Request, conn: DB, expected_url: str | None = None, force: bool = False):
+    storage = request.app.state.media_storage
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = require_identity(conn.execute(
+            "SELECT url,deleting FROM media_assets WHERE id=?", (id,)
+        ).fetchone(), expected_url)
+        url = row["url"]
+        if expected_url is not None and url != expected_url:
+            raise HTTPException(409, "图片列表已过期，请刷新后重新确认。")
+        if not force and not row["deleting"]:
+            check_references(conn, url, storage)
+        conn.execute("UPDATE media_assets SET deleting=1 WHERE id=? AND url=?", (id, url))
+    # 占位已提交，存储 I/O 不持锁。超时也可能已经删除，保留占位供原地址幂等重试。
     try:
-        request.app.state.media_storage.delete(url)
-    except HTTPException as error:
-        if error.status_code in (400, 503):
+        storage.delete(url)
+    except Exception as error:
+        if isinstance(error, HTTPException) and error.status_code == 400:
+            if not row["deleting"]:
+                with conn:
+                    conn.execute("BEGIN IMMEDIATE")
+                    conn.execute("UPDATE media_assets SET deleting=0 WHERE id=? AND url=?", (id, url))
             raise
-        raise HTTPException(502, "图片删除失败，已保留清单，请稍后重试") from None
-    except Exception:
-        raise HTTPException(502, "图片删除失败，已保留清单，请稍后重试") from None
+        raise HTTPException(502, "文件删除未确认，已保留清单，请在图床重试清理") from None
     try:
         with conn:
+            conn.execute("BEGIN IMMEDIATE")
             deleted = conn.execute("DELETE FROM media_assets WHERE id=? AND url=?", (id, url))
             if not deleted.rowcount and (
                 expected_url is not None or conn.execute("SELECT 1 FROM media_assets WHERE id=?", (id,)).fetchone()
@@ -249,45 +286,52 @@ def dashboard(request: Request, conn: DB):
     return stats(conn, request.app.state.static_posts, request.app.state.work_titles)
 
 
-def save_setting(conn: sqlite3.Connection, key: str, body: SiteNowUpdate | SiteUpdate):
+def save_setting(conn: sqlite3.Connection, key: str, body: SiteNowUpdate | SiteUpdate, storage: MediaStorage):
     reset = isinstance(body, ResumeReset)
-    fields = "null" if reset else body.model_dump_json(exclude={"expected_updated_at"})
+    synced = {}
     with conn:
         conn.execute("BEGIN IMMEDIATE")
-        row = conn.execute("SELECT updated_at FROM site_settings WHERE key=?", (key,)).fetchone()
+        row = conn.execute("SELECT value_json,updated_at FROM site_settings WHERE key=?", (key,)).fetchone()
         previous = row["updated_at"] if row else None
         # 显式 null 只允许首次写入。旧客户端省略字段时兼容无条件更新。
         if "expected_updated_at" in body.model_fields_set and body.expected_updated_at != previous:
             raise HTTPException(409, f"{SITE_LABELS[key]}已在其他页面更新，请先复制未保存的内容，再刷新核对。")
         revision = next_revision(timestamp(), previous)
+        old = json.loads(row["value_json"]) if row and key != "now" else None
+        if isinstance(body, WorksUpdate):
+            synced = prepare_works(conn, body, old, revision)
+        payload = {} if reset else body.model_dump(mode="json", exclude={"expected_updated_at"})
+        check_media(conn, setting_media(key, payload, storage), setting_media(key, old, storage))
+        fields = json.dumps(None if reset else payload, ensure_ascii=False, separators=(",", ":"))
         conn.execute("""
             INSERT INTO site_settings(key,value_json,updated_at) VALUES(?,?,?)
             ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json, updated_at=excluded.updated_at
         """, (key, fields, revision))
-    payload = {} if reset else body.model_dump(mode="json", exclude={"expected_updated_at"})
+    if any(synced.values()):
+        payload["synced"] = synced
     if key != "now":
         payload["configured"] = not reset
     return {**payload, "updated_at": revision}
 
 
 @router.put("/site-now")
-def set_now(body: SiteNowUpdate, conn: DB):
-    return save_setting(conn, "now", body)
+def set_now(body: SiteNowUpdate, conn: DB, request: Request):
+    return save_setting(conn, "now", body, request.app.state.media_storage)
 
 
 @router.put("/resume")
-def set_resume(body: ResumeUpdate | ResumeReset, conn: DB):
-    return save_setting(conn, "resume", body)
+def set_resume(body: ResumeUpdate | ResumeReset, conn: DB, request: Request):
+    return save_setting(conn, "resume", body, request.app.state.media_storage)
 
 
 @router.put("/works")
-def set_works(body: WorksUpdate, conn: DB):
-    return save_setting(conn, "works", body)
+def set_works(body: WorksUpdate, conn: DB, request: Request):
+    return save_setting(conn, "works", body, request.app.state.media_storage)
 
 
 @router.put("/assets")
-def set_assets(body: AssetsUpdate, conn: DB):
-    return save_setting(conn, "assets", body)
+def set_assets(body: AssetsUpdate, conn: DB, request: Request):
+    return save_setting(conn, "assets", body, request.app.state.media_storage)
 
 
 @router.get("/backup.zip")

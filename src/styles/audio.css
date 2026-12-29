@@ -1,8 +1,14 @@
 /* 全站仅保留一枚播放器，唱片本身就是可丝滑抽屉收合的开关。 */
 .audio-capsule {
   position: fixed;
-  right: max(20px, env(safe-area-inset-right));
-  bottom: max(18px, env(safe-area-inset-bottom));
+  --dock-x: 20px;
+  --dock-y: 18px;
+  right: 0;
+  bottom: 0;
+  margin-right: max(var(--dock-x), env(safe-area-inset-right));
+  margin-left: max(var(--dock-x), env(safe-area-inset-left));
+  margin-bottom: max(var(--dock-y), env(safe-area-inset-bottom));
+  margin-top: calc(86px + env(safe-area-inset-top, 0px));
   z-index: 12;
   max-width: calc(100vw - 24px);
   display: inline-flex;
@@ -30,8 +36,13 @@
   border-radius: 999px;
   padding: 7px;
 }
-.audio-capsule[data-raised][data-compact='false'] {
-  top: calc(86px + env(safe-area-inset-top, 0px));
+.audio-capsule[data-dock='left'] {
+  left: 0;
+  right: auto;
+}
+.audio-capsule[data-raised] {
+  top: 0;
+  right: var(--dock-offset, 0px);
   bottom: auto;
 }
 .capsule-drawer {
@@ -345,8 +356,8 @@ html {
   .audio-capsule[data-adaptive='true'],
   .audio-capsule[data-compact='true'] {
     padding: 3px;
-    right: max(6px, env(safe-area-inset-right));
-    bottom: max(16px, env(safe-area-inset-bottom));
+    --dock-x: 6px;
+    --dock-y: 16px;
     border-radius: 999px;
   }
   .audio-capsule .record {
@@ -370,8 +381,8 @@ html {
 @media (max-width: 530px) {
   .audio-capsule {
     width: auto;
-    bottom: max(12px, env(safe-area-inset-bottom));
-    right: max(12px, env(safe-area-inset-right));
+    --dock-y: 12px;
+    --dock-x: 12px;
     gap: 8px;
     padding: 7px 9px;
   }

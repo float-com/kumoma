@@ -14,6 +14,7 @@ import {
   Printer,
 } from 'lucide-react'
 
+import { useEffect } from 'react'
 import { useRemote } from '../lib/remote'
 import { resume, skillLevels } from '../config/resume'
 import { demoProps } from '../config/projects'
@@ -41,9 +42,31 @@ const sections = [
 ]
 
 const example = defaultResume()
+const linkTarget = (url: string) => /^https?:\/\//i.test(url) ? '_blank' : undefined
+
 export default function ResumeLive() {
-  const { data } = useRemote<Snapshot<ResumeData>>('/api/resume')
+  const { data, error, reload, loading } = useRemote<Snapshot<ResumeData>>('/api/resume')
   const { data: works } = useRemote<WorksData>('/api/works')
+  useEffect(() => {
+    const opened = new Set<HTMLDetailsElement>()
+    function before() {
+      for (const details of document.querySelectorAll<HTMLDetailsElement>('.resume-project details:not([open])')) {
+        opened.add(details)
+        details.open = true
+      }
+    }
+    function after() {
+      for (const details of opened) details.open = false
+      opened.clear()
+    }
+    window.addEventListener('beforeprint', before)
+    window.addEventListener('afterprint', after)
+    return () => {
+      window.removeEventListener('beforeprint', before)
+      window.removeEventListener('afterprint', after)
+      after()
+    }
+  }, [])
   const live = data?.configured ? data : undefined
   const {
     name,
@@ -71,6 +94,7 @@ export default function ResumeLive() {
             <a
               className="btn primary cut"
               href={pdf}
+              rel="noopener noreferrer"
               download
               data-download-resume=""
               referrerPolicy={imageReferrerPolicy(pdf)}
@@ -85,6 +109,14 @@ export default function ResumeLive() {
           </button>
         </div>
         {actions.hint && <small className="resume-print-hint">{actions.hint}</small>}
+        {error && (
+          <small className="resume-print-hint" role="status">
+            在线简历暂时无法读取，当前展示示例资料。{' '}
+            <button className="more" type="button" onClick={() => void reload()} disabled={loading}>
+              {loading ? '读取中…' : '重新读取'}
+            </button>
+          </small>
+        )}
       </div>
       <article className="resume-sheet" aria-labelledby="resume-name">
         <header className="resume-identity">
@@ -110,7 +142,7 @@ export default function ResumeLive() {
               {meta.status}
             </span>
             {meta.github && (
-              <a href={meta.github} target="_blank" rel="noopener noreferrer">
+              <a href={meta.github} target={linkTarget(meta.github)} rel="noopener noreferrer">
                 <GitBranch size={16} />
                 {meta.github.replace(/^https?:\/\//, '')}
                 <ArrowUpRight size={14} />
@@ -212,7 +244,7 @@ export default function ResumeLive() {
                         <PlayableConsoleModal game={demoProps(project.playable)} />
                       ) : (
                         demo && (
-                          <a className="btn cut" href={demo} target="_blank" rel="noopener noreferrer">
+                          <a className="btn cut" href={demo} target={linkTarget(demo)} rel="noopener noreferrer">
                             <Play size={13} fill="currentColor" />
                             在线体验
                           </a>
@@ -225,7 +257,7 @@ export default function ResumeLive() {
                         </a>
                       )}
                       {source && (
-                        <a href={source} target="_blank" rel="noopener noreferrer">
+                        <a href={source} target={linkTarget(source)} rel="noopener noreferrer">
                           <CodeXml size={15} />
                           源码
                         </a>

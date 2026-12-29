@@ -165,7 +165,7 @@
 .asset-tile .section-head:last-child {
   padding: 6px 8px 6px;
 }
-.asset-tile:first-child img[src$='.webp'] {
+.asset-tile img[src='/images/avatar/kumo.webp'] {
   object-position: 50% 24%;
   object-fit: contain;
   background: linear-gradient(120deg, var(--accent-gold), var(--bg-subtle));

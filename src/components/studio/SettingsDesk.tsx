@@ -108,7 +108,14 @@ export default function SettingsDesk(props: SettingsProps) {
           {'pdf_url' in value ? (
             <ResumeDesk value={value} edit={edit} transfer={transfer} token={props.token} />
           ) : (
-            <CatalogDesk value={value} edit={edit} transfer={transfer} editor={editor} open={openEditor} />
+            <CatalogDesk
+              value={value}
+              original={state.original && 'featured_slug' in state.original ? state.original : undefined}
+              edit={edit}
+              transfer={transfer}
+              editor={editor}
+              open={openEditor}
+            />
           )}
         </fieldset>
       )}

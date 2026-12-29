@@ -11,13 +11,14 @@ import {
   type ListedWork,
 } from '../../lib/showcase'
 import { imageReferrerPolicy } from '../../lib/mediaPolicy'
+import { bilibiliPlayer, playableVideo } from '../../lib/video'
 import { useRemote } from '../../lib/remote'
 import PlayableConsoleModal from '../works/PlayableConsoleModal'
 import CredentialsCopy from '../works/CredentialsCopy'
 
 function Cartridge({ work: w, brand }: { work: ListedWork; brand: string }) {
   const title = workTitle(w)
-  const hasVideo = w.video_url || w.bilibili_bvid
+  const hasVideo = playableVideo(w.video_url) || bilibiliPlayer(w.bilibili_bvid)
   return (
     <div className="cartridge" data-tilt="">
       <div className="grip">
@@ -42,7 +43,7 @@ function Cartridge({ work: w, brand }: { work: ListedWork; brand: string }) {
             </span>
           )}
         </a>
-        <div className="game-info">
+        <div className="game-info" data-work={w.slug}>
           <span className="jp" aria-hidden="true" lang="ja">
             作品記録
           </span>
@@ -65,7 +66,8 @@ function Cartridge({ work: w, brand }: { work: ListedWork; brand: string }) {
             {w.playable ? (
               <PlayableConsoleModal game={demoProps(w.playable)} />
             ) : (
-              <a className="btn primary cut" href={w.url || w.href + (hasVideo ? '#video' : '')}>
+              <a className="btn primary cut" href={w.url || w.href + (hasVideo ? '#video' : '')}
+                rel={w.url ? 'noopener noreferrer' : undefined}>
                 {hasVideo && !w.url ? <Play size={16} /> : <ArrowUpRight size={16} />}
                 {w.url ? '访问在线 Demo' : hasVideo ? '观看演示' : '作品详情'}
               </a>
@@ -74,6 +76,7 @@ function Cartridge({ work: w, brand }: { work: ListedWork; brand: string }) {
               <a
                 className="btn outline"
                 href={w.download}
+                rel="noopener noreferrer"
                 download={w.download.endsWith('.html') ? w.slug + '.html' : true}
               >
                 <Download size={17} />
@@ -150,7 +153,7 @@ export default function HomeShowcase({ brand }: { brand: string }) {
           </>
         ) : (
           <h2>
-            <a href="/works/">浏览作品集</a>
+            <a href="/works/">更多作品筹备中 · 进入作品集</a>
           </h2>
         )}
       </section>

@@ -84,6 +84,64 @@ test('只显露缩放前可见且仍在输入的光标，测量后再操作，�
   assert.equal(resize, null)
 })
 
+test('保存抢焦后错误条缩小视口，只滚回原本可见的单光标，不干预主动翻阅、输入法或对话框', async (t) => {
+  let resize, hidden, dialog
+  const panes = new EventTarget()
+  const scroller = Object.assign(new EventTarget(), {
+    clientHeight: 520,
+    clientWidth: 360,
+    closest: (selector) => selector === '.writing-area' ? panes : hidden,
+    getBoundingClientRect: () => ({ top: 0, bottom: scroller.clientHeight }),
+  })
+  const button = {}
+  const env = {
+    ResizeObserver: class {
+      constructor(fn) { resize = fn }
+      observe() {}
+      disconnect() {}
+    },
+    document: { activeElement: button, querySelector: () => dialog },
+  }
+  for (const [key, value] of Object.entries(env)) {
+    const old = Object.getOwnPropertyDescriptor(globalThis, key)
+    Object.defineProperty(globalThis, key, { value, configurable: true })
+    t.after(() => old ? Object.defineProperty(globalThis, key, old) : delete globalThis[key])
+  }
+  for (const mode of ['button', 'wheel', 'touchstart', 'pointerdown', 'composing', 'hidden', 'dialog', 'moved', 'multi']) {
+    hidden = dialog = false
+    const main = { head: 35, empty: true }
+    const actions = []
+    scroller.clientHeight = 520
+    const view = {
+      scrollDOM: scroller, state: { selection: { main, ranges: [main] } }, hasFocus: true,
+      coordsAtPos: () => ({ top: 480, bottom: 499 }),
+      requestMeasure(req) { const result = req.read(); req.write?.(result) },
+      dispatch: (action) => actions.push(action),
+    }
+    const tracker = trackVisibleCaret(view)
+    tracker.remember()
+    view.hasFocus = false
+    tracker.remember()
+    if (mode === 'hidden') hidden = true
+    if (mode === 'dialog') dialog = true
+    if (mode === 'composing') view.composing = true
+    if (mode === 'moved') main.head++
+    if (mode === 'multi') view.state.selection.ranges.push(main)
+    fire(panes, mode)
+    scroller.clientHeight = 430
+    resize()
+    await Promise.resolve()
+    assert.equal(actions.length, mode === 'button' ? 1 : 0, mode)
+    if (mode === 'button') {
+      const effect = actions[0].effects.value
+      assert.deepEqual([effect.range.head, effect.y, effect.yMargin], [35, 'nearest', 8])
+      assert.equal(actions[0].selection, undefined)
+      assert.equal(document.activeElement, button)
+    }
+    tracker.destroy()
+  }
+})
+
 test('弹窗仅在主指针从遮罩按下、在同一遮罩完成点击时关闭', () => {
   const dialog = new EventTarget()
   const controller = new AbortController()

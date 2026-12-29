@@ -34,6 +34,7 @@ type SignedVideo = {
   upload_url: string
   key: string
   content_type: string
+  headers: { 'Content-Type': string; 'x-cos-forbid-overwrite': 'true' }
 }
 type Progress = (percent: number) => void
 
@@ -46,7 +47,8 @@ function putVideo(target: SignedVideo, file: File, signal: AbortSignal, progress
     signal.throwIfAborted()
     const xhr = new XMLHttpRequest()
     xhr.open('PUT', target.upload_url)
-    xhr.setRequestHeader('Content-Type', target.content_type)
+    xhr.setRequestHeader('Content-Type', target.headers['Content-Type'])
+    xhr.setRequestHeader('x-cos-forbid-overwrite', target.headers['x-cos-forbid-overwrite'])
     xhr.timeout = 300_000
     const cancel = () => xhr.abort()
     signal.addEventListener('abort', cancel, { once: true })
@@ -100,7 +102,9 @@ export async function uploadManaged(
       body: { filename, content_type, size_bytes: file.size },
     })
     if (signed.mode === 'cos') {
-      if (!signed.key || signed.content_type !== content_type) throw new ApiError('视频签发信息不完整。', 400)
+      if (!signed.key || signed.content_type !== content_type ||
+          signed.headers?.['Content-Type'] !== content_type || signed.headers['x-cos-forbid-overwrite'] !== 'true')
+        throw new ApiError('视频签发信息不完整。', 400)
       await putVideo(signed, file, signal, progress)
       signal.throwIfAborted()
       return api<Media>('/api/studio/media/complete', {

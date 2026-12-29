@@ -1157,6 +1157,24 @@ html:has(dialog[open]) {
   color: var(--tea);
   text-decoration: underline;
 }
+.photo-modal[open],
+:is(.console-modal, .lightbox)[open],
+:is(.console-modal, .lightbox) > div,
+.photo-modal form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: calc(100dvh - 16px);
+}
+:is(.console-modal, .lightbox) :is(.modal-title, .controls, .light-foot, audio) {
+  flex: 0 0 auto;
+}
+.photo-modal .light-image,
+.console-modal iframe,
+.lightbox .light-image {
+  flex: 1 1 auto;
+  min-height: 0;
+}
 .console-modal {
   width: min(980px, 95vw, 136dvh);
 }
@@ -1203,6 +1221,9 @@ html:has(dialog[open]) {
 .light-foot a {
   margin-left: auto;
 }
+.light-foot .preview-audio {
+  display: none;
+}
 .lightbox audio {
   margin: 10px auto 0;
   width: 92%;
@@ -1225,6 +1246,23 @@ html:has(dialog[open]) {
 .photo-modal p {
   font-size: 13px;
   margin-top: 9px;
+  max-height: 18dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.photo-modal :is(.photo-tools, p) {
+  flex: 0 0 auto;
+}
+@media (max-height: 460px) {
+  .photo-modal form {
+    padding: 6px 10px;
+  }
+  .photo-modal .photo-tools {
+    margin-bottom: 4px;
+  }
+  .photo-modal p {
+    margin-top: 4px;
+  }
 }
 @media (max-width: 1150px) {
   :root {
@@ -1471,6 +1509,45 @@ html:has(dialog[open]) {
   .controls {
     gap: 5px;
     padding-inline: 7px;
+  }
+}
+@media (max-height: 460px) {
+  /* 给标题与操作区各保留 44px，余下空间按游戏的 16:9 比例布置。 */
+  .console-modal {
+    width: min(95vw, calc((100dvh - 108px) * 16 / 9));
+  }
+  :is(.console-modal, .lightbox) :is(.modal-title, .controls, .light-foot) {
+    padding: 4px 10px;
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
+  :is(.console-modal, .lightbox) .modal-title h2 {
+    font-size: 15px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .console-modal .controls div,
+  .lightbox .light-foot span:first-child {
+    display: none;
+  }
+  :is(.console-modal, .lightbox) :is(.icon-button, .music-shortcut, .btn) {
+    flex-shrink: 0;
+    min-width: 36px;
+    min-height: 36px;
+  }
+  .lightbox audio {
+    margin-top: 4px;
+    height: 44px;
+    min-height: 40px;
+  }
+  /* 部分内核将原生播放键压到 31px。保留进度条，另给短横屏一个独立触控入口。 */
+  .light-foot .preview-audio {
+    display: inline-flex;
+    margin-left: auto;
+  }
+  .light-foot .preview-audio + a {
+    margin-left: 0;
   }
 }
 /* 由站内顶栏 ✨ 按钮主动关闭氛围动效，避免被操作系统设置强行锁死；切到后台标签页时也暂停常驻动画省电。 */

@@ -813,10 +813,10 @@
 .thumbs a:hover img {
   transform: scale(1.08);
 }
-.thumbs a:first-child {
+.thumbs a:has(img[src='/images/avatar/kumo.webp']) {
   background: linear-gradient(120deg, var(--accent-gold), var(--bg-subtle));
 }
-.thumbs a:first-child img {
+.thumbs a img[src='/images/avatar/kumo.webp'] {
   object-position: 50% 27%;
   object-fit: contain;
   transform: scale(1.73);

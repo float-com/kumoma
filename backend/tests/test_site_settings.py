@@ -86,9 +86,13 @@ class SiteSettings(unittest.TestCase):
     def test_configured_roundtrip_order_defaults_and_restart(self):
         for key, data in CASES.items():
             saved = self.put(key, {**data, "expected_updated_at": None})
+            if key == "works":
+                identity = saved["items"][0]["id"]
+                self.assertRegex(identity, "^w_[0-9a-f]{16}$")
+                data = dict(data, items=[dict(WORK, id=identity)])
             self.assertEqual(saved, {**data, "updated_at": saved["updated_at"], "configured": True})
             self.assertEqual(self.get(key), saved)
-        self.assertEqual(self.get("works/云"), WORK)
+        self.assertEqual(self.get("works/云"), dict(WORK, id=identity))
         with TestClient(create_app(self.settings)) as restarted:
             for key in CASES:
                 self.assertEqual(restarted.get("/api/" + key).json(), self.get(key))
@@ -253,22 +257,24 @@ class SiteSettings(unittest.TestCase):
             self.assertTrue(visit("/works/xiaohutao/").json()["counted"])
 
     def test_media_references_cover_every_site_field_and_preserve_legacy_detail(self):
-        shared = WORK["cover"]
-        self.put("resume", {**RESUME, "awards": [*RESUME["awards"], {"title": "奖", "certificate_image": shared}]})
-        self.put("works", WORKS)
-        self.put("assets", {"items": [dict(ASSET, image=shared + "?small=1", file="/uploads/sample.ogg"),
-                                      dict(ASSET, id="pic", file="")]})
+        shared, pdf, proof, shot, video, download, picture, audio = [
+            f"/uploads/202601/{i:032x}.{ext}" for i, ext in enumerate("png pdf png jpg mp4 pdf png ogg".split())
+        ]
+        refs = {shared: ["简历", "作品集", "素材库"], pdf: ["简历"], proof: ["简历"], shot: ["作品集"],
+                video: ["作品集"], download: ["作品集"], picture: ["素材库"], audio: ["素材库"]}
+        with closing(connect(self.settings.db)) as db, db:
+            db.executemany("INSERT INTO media_assets(filename,url,mime_type,size_bytes,created_at) "
+                           "VALUES('test',?,'application/octet-stream',10,'2026-01-01')", ((url,) for url in refs))
+        self.put("resume", {**RESUME, "pdf_url": pdf, "awards": [dict(RESUME["awards"][0], certificate_image=proof),
+                                                              {"title": "奖", "certificate_image": shared}]})
+        self.put("works", dict(WORKS, items=[dict(WORK, cover=shared, screenshots=[{"src": shot}],
+                                                   download=download, video_url=video)]))
+        self.put("assets", {"items": [dict(ASSET, image=shared + "?small=1", file=audio),
+                                      dict(ASSET, id="pic", image=picture, file="")]})
         post = {"slug": "demo", "title": "共享图片", "status": "private", "cover": shared}
         self.assertEqual(self.client.post("/api/studio/posts", headers=self.admin, json=post).status_code, 201)
         note = self.client.post("/api/studio/notes", headers=self.admin, json={"content": "微动态", "image": shared})
         self.assertEqual(note.status_code, 201)
-        refs = {shared: ["简历", "作品集", "素材库"], RESUME["pdf_url"]: ["简历"],
-                RESUME["awards"][0]["certificate_image"]: ["简历"], WORK["screenshots"][0]["src"]: ["作品集"],
-                WORK["video_url"]: ["作品集"], WORK["download"]: ["作品集"],
-                ASSET["image"]: ["素材库"], "/uploads/sample.ogg": ["素材库"]}
-        with closing(connect(self.settings.db)) as db, db:
-            db.executemany("INSERT INTO media_assets(filename,url,mime_type,size_bytes,created_at) "
-                           "VALUES('test',?,'application/octet-stream',10,'2026-01-01')", ((url,) for url in refs))
         with patch.object(self.client.app.state.media_storage, "delete") as storage:
             for i, (url, expected) in enumerate(refs.items(), 1):
                 result = self.client.delete(f"/api/studio/media/{i}", headers=self.admin, params={"expected_url": url})
@@ -294,7 +300,9 @@ class SiteSettings(unittest.TestCase):
         now = {"focus": "开发", "progress": 20, "game": "游戏", "gameProgress": 10, "anime": "动画", "stars": 3}
         payloads = {**CASES, "now": now}
         for name, data in payloads.items():
-            self.put("site-now" if name == "now" else name, {**data, "expected_updated_at": None})
+            saved = self.put("site-now" if name == "now" else name, {**data, "expected_updated_at": None})
+            if name == "works":
+                payloads[name] = dict(data, items=[dict(WORK, id=saved["items"][0]["id"])])
         with closing(connect(self.settings.db)) as db, db:
             db.execute("INSERT INTO site_settings VALUES('post_clock','17','2026-01-01')")
         with self.backup() as archive:

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Bell, BellRing, Pause, Play, ChevronsRight } from 'lucide-react'
 import { site } from '../../config/site'
-import { audioOnEntry, audioPolicy, expandedQuery, isResumePath, isStudioPath } from '../../lib/audioPolicy'
+import { audioDock, audioOnEntry, audioPolicy, expandedQuery, isResumePath, isStudioPath } from '../../lib/audioPolicy'
 import { notify } from '../../lib/feedback'
 
 const offKey = 'kumoma-music-off'
@@ -44,12 +44,11 @@ function useShortcut(playing: boolean) {
   return playing && dock?.isConnected ? dock : null
 }
 
-// 只在展开时测量。按未挪动的右下角判断，移到顶栏下方后不会在两个位置之间振荡。
-function useSafePosition(compact: boolean) {
+function useSafePosition() {
   const capsule = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const panel = capsule.current
-    if (!panel || compact) return
+    if (!panel) return
     let frame = 0
     let throttle = 0
     let lastRun = 0
@@ -57,17 +56,24 @@ function useSafePosition(compact: boolean) {
       frame = 0
       throttle = 0
       lastRun = performance.now()
-      const { left, height } = panel.getBoundingClientRect()
-      const bottom = window.innerHeight - height - 32
+      const size = panel.getBoundingClientRect()
+      if (!size.width || !size.height) return
+      const style = getComputedStyle(panel)
       const controls = document.querySelectorAll(
-        'main form, .copy-val, .feed-copy, [data-copy-post-link], [data-copy-resume], .code-tools',
+        'main form, main .section-head a, main .section-head button, .copy-val, .feed-copy, ' +
+        '[data-copy-post-link], [data-copy-resume], .code-tools, .game-info .actions, .moderation .section-head, ' +
+        '.desk-header > button, .desk-tabs, .desk-subtabs, .settings-top .settings-actions, .footer > a',
       )
-      const raised = [...controls].some((node) => {
-        if (node.closest('dialog')) return false
-        const rect = node.getBoundingClientRect()
-        return rect.right > left && rect.bottom > bottom && rect.top < window.innerHeight
+      const boxes = [...controls].filter((node) => !node.closest('dialog')).map((node) => node.getBoundingClientRect())
+      const { dock, offset } = audioDock(boxes, size, {
+        left: parseFloat(style.marginLeft),
+        right: document.documentElement.clientWidth - parseFloat(style.marginRight),
+        top: parseFloat(style.marginTop),
+        bottom: window.innerHeight - parseFloat(style.marginBottom),
       })
-      if (panel.hasAttribute('data-raised') !== raised) panel.toggleAttribute('data-raised', raised)
+      if (panel.dataset.dock !== dock) panel.dataset.dock = dock
+      panel.style.setProperty('--dock-offset', offset + 'px')
+      panel.toggleAttribute('data-raised', dock === 'raised')
     }
     function schedule() {
       if (frame || throttle) return
@@ -81,19 +87,26 @@ function useSafePosition(compact: boolean) {
     const resize = new ResizeObserver(schedule)
     resize.observe(panel)
     resize.observe(document.body)
+    schedule()
+    window.addEventListener('resize', schedule)
     window.addEventListener('scroll', schedule, { passive: true })
     document.addEventListener('astro:page-load', schedule)
     document.addEventListener('focusin', schedule)
+    document.addEventListener('click', schedule)
     return () => {
       resize.disconnect()
       cancelAnimationFrame(frame)
       clearTimeout(throttle)
+      window.removeEventListener('resize', schedule)
       window.removeEventListener('scroll', schedule)
       document.removeEventListener('astro:page-load', schedule)
       document.removeEventListener('focusin', schedule)
+      document.removeEventListener('click', schedule)
       panel.removeAttribute('data-raised')
+      panel.removeAttribute('data-dock')
+      panel.style.removeProperty('--dock-offset')
     }
-  }, [compact])
+  }, [])
   return capsule
 }
 
@@ -132,7 +145,7 @@ export default function AudioCapsule({
   const [muted, setMuted] = useState(false)
   const [waiting, setWaiting] = useState(!initialQuiet)
   const dock = useShortcut(playing)
-  const capsule = useSafePosition(compact || !!dock)
+  const capsule = useSafePosition()
 
   function setPlayingState(next: boolean) {
     playingRef.current = next

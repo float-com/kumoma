@@ -39,7 +39,7 @@ example.com {
 	handle_path /uploads/* {
 		root * /var/www/kumoma/uploads
 		header X-Content-Type-Options nosniff
-		header Content-Security-Policy "default-src 'none'"
+		header Content-Security-Policy "default-src 'none'; img-src 'self'; media-src 'self'; object-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'"
 		file_server
 	}
 	handle {

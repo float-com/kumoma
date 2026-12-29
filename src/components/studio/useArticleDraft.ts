@@ -101,6 +101,10 @@ export function useArticleDraft({
   const locked = useRef<Job | null>(null)
   const revision = useRef(0)
   const sessionRef = useRef(0)
+  const tokenRef = useRef(token)
+  useLayoutEffect(() => {
+    tokenRef.current = token
+  }, [token])
   const latest = useRef({ draft, tags })
   const titleLength = Array.from(draft.title.trim()).length
   const plan = autosavePlan(record, titleLength > 0 && titleLength <= 150 && validSlug(draft.slug))
@@ -339,6 +343,7 @@ export function useArticleDraft({
       return true
     } catch (e) {
       if (session !== sessionRef.current) return
+      if (e instanceof ApiError && e.status === 401 && tokenRef.current !== token) return
       const server = serverConflict(e)
       if (server) {
         // 弹窗的改动只在明确提交后进入冲突版本，保证覆盖重试带上本次填写的信息。
@@ -346,6 +351,19 @@ export function useArticleDraft({
         setConflict({ server, intent: status, message: errorText(e) })
         setComparing(!auto || !settingsOpen)
         persist()
+      } else if (fields && settingsOpen &&
+          (!(e instanceof ApiError) || e.status >= 500 || e.code === 'MEDIA_UNAVAILABLE')) {
+        // 失败时弹窗仍持有设置。只备份原有的未保存正文，取消时不得污染草稿。
+        if (dirty) persist()
+        setMessage(e instanceof ApiError && e.code === 'MEDIA_UNAVAILABLE'
+          ? errorText(e) : '保存结果未确认。请联网后核对版本，发布设置仍保留在本窗口。')
+      } else if (e instanceof ApiError && e.code === 'MEDIA_UNAVAILABLE') {
+        const unchanged = sent === revision.current
+        if (unchanged && fields) update({ ...input, title, slug }, nextTags)
+        if (unchanged) setFailed('invalid')
+        setDirty(true)
+        persist()
+        setMessage(errorText(e))
       } else if (editing && e instanceof ApiError && e.status === 404) {
         if (fields) update({ ...input, title, slug }, nextTags)
         setConflict(null)
@@ -379,7 +397,23 @@ export function useArticleDraft({
     let cached = false
     try {
       latestPost = await api<PublishedPost>(endpoint(conflict.server.slug), { token })
-    } catch {
+    } catch (error) {
+      if (session !== sessionRef.current) return
+      if (error instanceof ApiError && (error.status === 401 || error.status === 404)) {
+        end()
+        if (tokenRef.current !== token) return
+        if (error.status === 401) {
+          setMessage('验证已过期，请重新登录后再拉取。')
+          return
+        }
+        setMissing(true)
+        setConflict(null)
+        setComparing(false)
+        setDirty(true)
+        if (persist()) setMessage('远端文章已改名或删除，变更暂存本机。')
+        void reload()
+        return
+      }
       latestPost = conflict.server
       cached = true
     }

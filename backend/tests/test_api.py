@@ -749,7 +749,9 @@ class API(unittest.TestCase):
                 self.assertEqual(image.get_format_mimetype(), media["mime_type"])
             if fmt in ("GIF", "WEBP"):
                 self.assertEqual(stored.content, data)
-            self.assertEqual(self.client.get("/api/studio/media", headers=self.admin).json(), [media])
+            self.assertEqual(media["filename"], media["url"].rsplit("/", 1)[1])
+            self.assertEqual(self.client.get("/api/studio/media", headers=self.admin).json(),
+                             [dict(media, filename="demo." + ext)])
             path = "/api/studio/media/" + str(media["id"])
             self.assertEqual(self.client.delete(path, headers=self.admin).status_code, 204)
             self.assertEqual(self.client.get(media["url"]).status_code, 404)
@@ -1792,13 +1794,14 @@ class API(unittest.TestCase):
         self.assertEqual(self.client.get("/api/studio/media", headers=self.admin).json()[0]["url"], second["url"])
         self.assertEqual(self.client.get(second["url"]).status_code, 200)
 
-    def test_media_removed_during_or_before_delete_is_conflict_and_cos_503_preserved(self):
+    def test_media_removed_during_or_before_delete_is_conflict_and_cos_503_pending(self):
         asset, _ = self.upload_file(picture(), "png")
         storage = self.client.app.state.media_storage
         path = "/api/studio/media/" + str(asset["id"])
         params = {"expected_url": asset["url"]}
         with patch.object(storage, "delete", side_effect=HTTPException(503, "COS 服务不可用")):
-            self.assertEqual(self.client.delete(path, headers=self.admin, params=params).status_code, 503)
+            self.assertEqual(self.client.delete(path, headers=self.admin, params=params).status_code, 502)
+            self.assertIs(self.client.get("/api/studio/media", headers=self.admin).json()[0]["deleting"], True)
 
         def peer_removed(_url):
             with closing(connect(self.settings.db)) as db, db:

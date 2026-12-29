@@ -20,7 +20,8 @@ export function playableVideo(source?: string) {
     if (!/\.(mp4|webm)$/i.test(path)) return
     const decoded = decodeURIComponent(path)
     if (
-      /[\s\\\x00-\x1f\x7f]/u.test(decodeURIComponent(source)) ||
+      /[\\\x00-\x1f\x7f]/u.test(decodeURIComponent(source)) ||
+      /\s/u.test(decoded) ||
       decoded
         .slice(1)
         .split('/')

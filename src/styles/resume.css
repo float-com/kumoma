@@ -544,6 +544,9 @@
   margin: 14mm 16mm;
 }
 @media print {
+  html {
+    overflow: visible !important;
+  }
   html:has(.resume-sheet) {
     color-scheme: light;
     --bg-surface: white;

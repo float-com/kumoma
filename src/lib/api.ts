@@ -57,6 +57,7 @@ export type GuestPaper = GuestMessage & {
 }
 export type Media = {
   id: number
+  deleting?: boolean
   url: string
   filename: string
   mime_type: string
@@ -85,6 +86,9 @@ export type Stats = {
 export class ApiError extends Error {
   readonly status: number
   readonly data?: unknown
+  get code() {
+    return (this.data as { code?: string } | undefined)?.code
+  }
   constructor(message: string, status: number, data?: unknown) {
     super(message)
     this.status = status
@@ -180,12 +184,20 @@ export async function api<T>(
   }
 }
 
+const imageTypes: Record<string, string> = {
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif',
+}
+
 export async function upload(file: File, token: string, signal?: AbortSignal) {
+  if (!file.size) throw new ApiError('不能上传空文件。', 400)
   if (file.size > 8 * 1024 * 1024) throw new ApiError('单张图片不能超过 8 MB。', 413)
-  if (/\.svgz?$/i.test(file.name) || !['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type))
+  const ext = file.name.match(/\.([a-z0-9]+)$/i)?.[1].toLowerCase() ?? ''
+  const mime = imageTypes[ext]
+  if (!Object.hasOwn(imageTypes, ext) || (file.type && file.type.split(';')[0].trim().toLowerCase() !== mime))
     throw new ApiError('请选择 PNG、JPEG、WebP 或 GIF 图片。', 415)
   const body = new FormData()
-  body.append('file', file)
+  if (file.type === mime) body.append('file', file)
+  else body.append('file', file.slice(0, file.size, mime), file.name)
   return api<UploadResult>('/api/studio/upload', { token, method: 'POST', body, signal, timeout: 60000 })
 }
 

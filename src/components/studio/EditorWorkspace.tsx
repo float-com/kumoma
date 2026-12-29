@@ -1,5 +1,5 @@
 import { siteDateTime } from '../../lib/siteDate.ts'
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { ArrowUpRight, ChevronLeft, CloudAlert, Crosshair, Save, Send } from 'lucide-react'
 import { ApiError, errorText, upload, uploadSummary, type UploadResult, type Preset } from '../../lib/api'
 import { words, readUrl } from '../../lib/articles'
@@ -88,6 +88,12 @@ export default function EditorWorkspace({
   const toggle = useCallback((key: Drawer | null) => setDrawer((prev) => (prev === key ? null : key)), [])
   const jumpingUntil = useRef(0)
   const previousEpoch = useRef(epoch)
+  const uploads = useRef<AbortController | null>(null)
+  useLayoutEffect(() => {
+    const controller = new AbortController()
+    uploads.current = controller
+    return () => controller.abort()
+  }, [epoch])
   const text = draft.content_md
   const headings = useMemo(() => markdownHeadings(text), [text])
   const headingRef = useRef(headings)
@@ -154,6 +160,8 @@ export default function EditorWorkspace({
   }
   const positionLost = failedUploads.some(({ slotId }) => editor?.imageSlotLost(slotId))
   async function addImages(request: UploadRequest) {
+    const signal = uploads.current?.signal
+    if (!signal || signal.aborted) return
     const retry = 'retry' in request
     const files = retry ? failedUploads.map(({ file }) => file) : request.files
     if (!files.length) return
@@ -175,7 +183,8 @@ export default function EditorWorkspace({
       const failed: typeof failedUploads = []
       for (const [i, file] of files.entries()) {
         try {
-          const image = await upload(file, token)
+          const image = await upload(file, token, signal)
+          if (signal.aborted) return
           uploaded.push(image)
           const alt =
             file.name
@@ -184,6 +193,7 @@ export default function EditorWorkspace({
               .trim() || '配图'
           refs.set(ids[i], '![' + alt + '](' + image.url + ')')
         } catch (e) {
+          if (signal.aborted) return
           failed.push({ file, slotId: ids[i], reason: errorText(e) })
           if (e instanceof ApiError && e.status === 401) {
             for (let j = i + 1; j < files.length; j++)

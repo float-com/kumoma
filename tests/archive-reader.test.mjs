@@ -113,6 +113,44 @@ test('163 篇文章按 30 条增量展示，URL 筛选、清空和全文列表�
   assert.equal(count(), 1)
   assert.deepEqual(calls, ['/api/posts'])
 })
+test('P2 公开筛选保留原参数、锚点和路由状态，后退恢复，私密分类与标签不进入网址', async (t) => {
+  const location = new URL('http://localhost/blog/?keep=1#list')
+  const window = new EventTarget()
+  const writes = []
+  const history = {
+    state: { index: 7 },
+    replaceState(state, _, url) {
+      assert.equal(state, history.state)
+      location.href = String(url)
+      writes.push(location.href)
+    },
+  }
+  const own = { ...online(1), status: 'private', columns: ['内部专栏'], tags: ['不公开'], updated_at: online(1).created_at }
+  mockGlobals(t, {
+    location, window, history,
+    sessionStorage: { getItem: () => 'test' },
+    fetch: async (path) => Response.json(path.includes('/studio/') ? [own] : [online(0), online(1)]),
+  })
+  const view = mount(() => BlogFilter({ posts: [] }))
+  await view.flush()
+  await view.flush()
+  view.button('专题 C++').onClick()
+  view.button('# 标签').onClick()
+  assert.equal(location.hash, '#list')
+  assert.deepEqual(Object.fromEntries(location.searchParams), { keep: '1', category: '专题 C++', tag: '标签' })
+  location.search = '?category=主题0'
+  window.dispatchEvent(new Event('popstate'))
+  assert.equal(view.button('主题0')['aria-pressed'], true)
+  assert.equal(view.button('# 标签')['aria-pressed'], false)
+  assert.equal(view.find((n) => n.type === PostList).posts.length, 1)
+  view.button('🔒 仅自己可见（1）').onClick()
+  const n = writes.length
+  view.button('内部专栏').onClick()
+  view.button('# 不公开').onClick()
+  assert.equal(writes.length, n)
+  assert.doesNotMatch(decodeURIComponent(writes.join(' ')), /内部专栏|不公开/)
+})
+
 for (const status of ['private', 'draft']) {
   test('仅有会话时静默预览 ' + status + '，无统计、公开评论和书签', async (t) => {
     const calls = []

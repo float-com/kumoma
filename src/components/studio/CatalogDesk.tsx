@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { ArrowLeft, Eye, EyeOff, PencilLine, Plus, Star } from 'lucide-react'
 import { assets, categories } from '../../config/assets'
 import { projects } from '../../config/projects'
@@ -33,12 +33,14 @@ import { fileSize } from './mediaUpload'
 type Catalog = WorksData | AssetsData
 type Props = {
   value: Catalog
+  original?: WorksData
   edit: (next: Catalog) => void
   editor: number | null
   open: (index: number | null) => void
   transfer: Transfer
 }
 const newWork: WorkItem = {
+  id: null,
   name: '',
   slug: '',
   kind: 'ai',
@@ -72,6 +74,8 @@ const newAsset: AssetItem = {
   file: '',
 }
 const idOf = (item: AssetItem | WorkItem) => ('slug' in item ? item.slug : item.id)
+const categoryOf = (item: AssetItem | WorkItem) => ('slug' in item ? workCategory(item) : item.category)
+const batchSize = 24
 
 function identityIssue(value: Catalog, index: number, key: string) {
   if (!key) return ''
@@ -83,27 +87,35 @@ function identityIssue(value: Catalog, index: number, key: string) {
 
 function WorkEditor({
   data,
+  original,
   edit,
   index,
   transfer,
 }: {
   data: WorksData
+  original?: WorksData
   edit: (next: WorksData) => void
   index: number
   transfer: Transfer
 }) {
   const work = data.items[index]
+  const initial = useRef(work.slug)
+  const previousSlug = original?.items.find((item) => item.id === work.id)?.slug ?? initial.current
   const demo = work.demo_credentials
   // 编辑过程中可能先清空 Slug，推荐位仍应跟随这条作品。
   const featured = useRef(!!work.slug && data.featured_slug === work.slug)
   const secondary = useRef(!!work.slug && data.secondary_slug === work.slug)
+  // 逐字编辑时可能暂时撞到另一个推荐位，离开该标识后应恢复原先选择。
+  const pins = useRef({ main: data.featured_slug, second: data.secondary_slug }).current
   const patch = (fields: Partial<WorkItem>) => {
     const next = { ...work, ...fields }
+    const main = featured.current ? next.slug : pins.main
+    const second = secondary.current ? next.slug : pins.second
     edit({
       ...data,
       items: replaceAt(data.items, index, next),
-      featured_slug: featured.current ? next.slug : data.featured_slug,
-      secondary_slug: secondary.current ? next.slug : data.secondary_slug,
+      featured_slug: secondary.current && main === next.slug ? '' : main,
+      secondary_slug: featured.current && second === next.slug ? '' : second,
     })
   }
   return (
@@ -129,6 +141,11 @@ function WorkEditor({
             placeholder="例如 ai-editor"
             issue={identityIssue(data, index, work.slug)}
           />
+          {work.id && previousSlug !== work.slug && (
+            <p className="desk-wide settings-message" role="status">
+              修改标识将自动同步简历与站内文章关联，但外部已分享的旧网址会失效。
+            </p>
+          )}
           <label>
             作品分类
             <select name="kind" value={work.kind} onChange={(e) => patch({ kind: e.target.value })}>
@@ -494,8 +511,11 @@ function AssetEditor({
   )
 }
 
-export default function CatalogDesk({ value, edit, transfer, editor, open }: Props) {
+export default function CatalogDesk({ value, original, edit, transfer, editor, open }: Props) {
   const previous = useRef<Catalog | null>(null)
+  const [query, setQuery] = useState('')
+  const [category, setCategory] = useState('')
+  const [limit, setLimit] = useState(batchSize)
   const works = 'featured_slug' in value
   const name = works ? '作品' : '素材'
   const defaults = works
@@ -562,7 +582,7 @@ export default function CatalogDesk({ value, edit, transfer, editor, open }: Pro
           </button>
         </div>
         {works ? (
-          <WorkEditor data={value} edit={edit} index={editor} transfer={transfer} />
+          <WorkEditor data={value} original={original} edit={edit} index={editor} transfer={transfer} />
         ) : (
           <AssetEditor data={value} edit={edit} index={editor} transfer={transfer} />
         )}
@@ -570,6 +590,17 @@ export default function CatalogDesk({ value, edit, transfer, editor, open }: Pro
     )
 
   const visible = works ? mergeWorks(value) : []
+  const term = query.trim().toLowerCase()
+  const groups = [...new Set(value.items.map(categoryOf))]
+  const selected = groups.includes(category) ? category : ''
+  const filtered = !!(term || selected)
+  // 只裁剪显示行。编辑、移动、删除始终操作完整配置中的真实索引。
+  const results = value.items.map((item, index) => ({ item, index })).filter(({ item }) => {
+    const group = categoryOf(item)
+    if (selected && group !== selected) return false
+    return !term || [item.name, group, idOf(item), item.id, 'kind' in item ? item.kind : '']
+      .join(' ').toLowerCase().includes(term)
+  })
   return (
     <>
       {works && (
@@ -585,11 +616,14 @@ export default function CatalogDesk({ value, edit, transfer, editor, open }: Pro
                   onChange={(e) => edit({ ...value, [key]: e.target.value })}
                 >
                   <option value="">自动选择</option>
-                  {visible.map((w) => (
-                    <option key={w.slug} value={w.slug}>
-                      {workTitle(w)}
-                    </option>
-                  ))}
+                  {visible.map((w) => {
+                    const used = w.slug === value[key === 'featured_slug' ? 'secondary_slug' : 'featured_slug']
+                    return (
+                      <option key={w.slug} value={w.slug} disabled={used}>
+                        {workTitle(w)}{used ? '（另一推荐位已选）' : ''}
+                      </option>
+                    )
+                  })}
                 </select>
               </label>
             ))}
@@ -617,8 +651,35 @@ export default function CatalogDesk({ value, edit, transfer, editor, open }: Pro
             : '首页画廊展示前 4 项，共有 ' + mergeAssets(value, assets).length + ' 项可见素材。'}
           保存后生效，相同标识的在线条目优先显示。
         </p>
+        {!!value.items.length && (
+          <div className="desk-fields catalog-search">
+            <input
+              type="search"
+              aria-label={'搜索' + name}
+              placeholder="按名称、分类或标识搜索"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value)
+                setLimit(batchSize)
+              }}
+            />
+            <select
+              aria-label={'筛选' + name + '分类'}
+              value={selected}
+              onChange={(e) => {
+                setCategory(e.target.value)
+                setLimit(batchSize)
+              }}
+            >
+              <option value="">全部分类</option>
+              {groups.map((group) => <option key={group} value={group}>{group}</option>)}
+            </select>
+          </div>
+        )}
+        {filtered && <p className="desk-hint" role="status">清空筛选后可调整顺序。</p>}
+        {!results.length && !!value.items.length && <p className="desk-hint" role="status">未找到匹配的{name}。</p>}
         <div className="desk-collection">
-          {value.items.map((item, i) => (
+          {results.slice(0, limit).map(({ item, index: i }) => (
             <article key={idOf(item)}>
               <img
                 loading="lazy"
@@ -638,6 +699,8 @@ export default function CatalogDesk({ value, edit, transfer, editor, open }: Pro
                     type="button"
                     className="more"
                     aria-pressed={value.featured_slug === item.slug}
+                    disabled={value.secondary_slug === item.slug}
+                    title={value.secondary_slug === item.slug ? '第二推荐位已选此作品' : undefined}
                     onClick={() =>
                       edit({ ...value, featured_slug: value.featured_slug === item.slug ? '' : item.slug })
                     }
@@ -652,19 +715,30 @@ export default function CatalogDesk({ value, edit, transfer, editor, open }: Pro
                 </button>
                 <RowTools
                   label={item.name}
+                  warning={works ? '该作品的简历和文章关联会同时解除，已分享的旧网址将失效。' : ''}
                   index={i}
                   count={value.items.length}
                   remove={() => remove(i)}
-                  move={(by) =>
-                    works
-                      ? edit({ ...value, items: reorder(value.items, i, by) })
-                      : edit({ ...value, items: reorder(value.items, i, by) })
-                  }
+                  moveDisabled={filtered}
+                  move={(by) => {
+                    if (filtered) return
+                    if (i + by === limit && limit < results.length) setLimit(limit + 1)
+                    if (works) edit({ ...value, items: reorder(value.items, i, by) })
+                    else edit({ ...value, items: reorder(value.items, i, by) })
+                  }}
                 />
               </div>
             </article>
           ))}
         </div>
+        {results.length > limit && (
+          <div className="desk-pagination">
+            <button type="button" className="more" onClick={() => setLimit(limit + batchSize)}>
+              加载更多（剩余 {results.length - limit} 项）
+            </button>
+            <button type="button" className="more" onClick={() => setLimit(results.length)}>展开全部</button>
+          </div>
+        )}
       </section>
       <section className="panel settings-card">
         <h3>内置示例{name}</h3>

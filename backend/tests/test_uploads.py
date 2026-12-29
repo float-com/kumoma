@@ -49,6 +49,7 @@ class UploadTests(unittest.TestCase):
         self.cos = MagicMock()
         self.cos.get_presigned_url.return_value = "https://object.example.invalid/test?signed"
         self.cos.head_object.return_value = {"Content-Length": str(len(MP4)), "Content-Type": "video/mp4"}
+        self.cos.get_object.side_effect = lambda **_: {"Body": BytesIO(MP4)}
         cfg = replace(self.settings, media_storage="cos", cos_bucket="sample-123", cos_region="ap-shanghai",
                       cos_secret_id="mock", cos_secret_key="mock", cos_prefix="demo/video",
                       cos_cdn_base="https://cdn.example.invalid")
@@ -235,7 +236,8 @@ class UploadTests(unittest.TestCase):
         self.assertEqual(result["upload_url"], self.cos.get_presigned_url.return_value)
         self.cos.get_presigned_url.assert_called_once_with(
             Bucket="sample-123", Key=result["key"], Method="PUT", Expired=300, SignHost=True,
-            Headers={"Content-Type": "video/webm", "Content-Length": str(VIDEO_LIMIT)})
+            Headers={"Content-Type": "video/webm", "Content-Length": str(VIDEO_LIMIT),
+                     "x-cos-forbid-overwrite": "true"})
         self.assertEqual(self.media(), [])
 
     def test_cos_completion_concurrent_idempotence_and_no_resurrection_after_delete(self):
@@ -264,11 +266,134 @@ class UploadTests(unittest.TestCase):
             self.assertEqual(self.complete(key, content_type="video/webm").status_code, 400)
             for fake in ("../" + key, key.replace("demo/", ""), key + "%2F", key + ".mp4"):
                 self.assertEqual(self.complete(fake).status_code, 400)
-            clock.return_value = 400
+            clock.return_value = 520  # 300 秒上传凭据 + 120 秒确认宽限，容量仍受限。
             self.assertEqual(self.complete(key).status_code, 400)
             self.assertEqual(self.presign().status_code, 200)
         self.cos.head_object.assert_not_called()
         self.cos.delete_object.assert_not_called()
+
+    def test_cos_confirm_grace_range_and_forbid_overwrite(self):
+        self.use_cos()
+        stream = BytesIO(MP4 + b"never downloaded")
+        body = MagicMock()
+        body.get_raw_stream.return_value = stream
+        self.cos.get_object.side_effect = lambda **_: {"Body": body}
+        with patch("app.media.monotonic", return_value=0) as clock:
+            filename = "来自\u202e相机.mp4"
+            signed = self.presign(filename=filename).json()
+            self.assertEqual(signed["expires_in"], 300)
+            self.assertEqual(signed["headers"], {"Content-Type": "video/mp4", "x-cos-forbid-overwrite": "true"})
+            self.assertEqual(self.cos.get_presigned_url.call_args.kwargs["Headers"],
+                             {**signed["headers"], "Content-Length": str(len(MP4))})
+            clock.return_value = 300.2
+            result = self.complete(signed["key"], filename=filename)
+            self.assertEqual(result.status_code, 200)
+            self.assertIs(result.json()["deleting"], False)
+            self.assertEqual(result.json()["filename"], "来自相机.mp4")
+            self.assertNotIn("相机", result.json()["url"])
+            self.assertIs(self.complete(signed["key"], filename=filename).json()["deleting"], False)
+        self.cos.get_object.assert_called_once_with(Bucket="sample-123", Key=signed["key"], Range="bytes=0-11")
+        self.assertTrue(stream.closed)
+
+    def test_cos_header_timeout_retry_and_webm_magic(self):
+        self.use_cos()
+        binary = b"\x1a\x45\xdf\xa3" + b"\0" * 8
+        video = {"filename": "demo.webm", "content_type": "video/webm"}
+        self.cos.head_object.return_value = {"ContentLength": len(binary), "ContentType": "video/webm"}
+        key = self.presign(**video).json()["key"]
+        self.cos.get_object.side_effect = [TimeoutError("never echo SDK details"), {"Body": BytesIO(binary)}]
+        first = self.complete(key, **video)
+        self.assertEqual(first.status_code, 502)
+        self.assertNotIn("never echo", first.text)
+        self.assertEqual(self.media(), [])
+        self.cos.delete_object.assert_not_called()
+        self.assertEqual(self.complete(key, **video).status_code, 200)
+        self.assertEqual(self.media()[0]["mime_type"], "video/webm")
+
+    def test_cos_invalid_range_response_does_not_commit_or_discard(self):
+        self.use_cos()
+        key = self.presign().json()["key"]
+        bad_stream = MagicMock(spec=BytesIO)
+        bad_stream.read.return_value = None
+        self.cos.get_object.side_effect = [{"Body": bad_stream}, {"Body": MP4}]
+        self.assertEqual(self.complete(key).status_code, 502)
+        bad_stream.read.assert_called_once_with(12)
+        bad_stream.close.assert_called_once()
+        self.assertEqual(self.media(), [])
+        self.cos.delete_object.assert_not_called()
+        self.assertEqual(self.complete(key).status_code, 200)
+        self.assertEqual(len(self.media()), 1)
+
+    def test_cos_header_mismatch_and_cleanup_failure_keep_business_error(self):
+        self.use_cos()
+        self.cos.delete_object.side_effect = RuntimeError("never log SDK details")
+        for ext, content, expected in (("mp4", b"ftyp" + b"\0" * 8, 415), ("webm", MP4, 415),
+                                       ("mp4", b"", 400)):
+            video = {"filename": "demo." + ext, "content_type": "video/" + ext}
+            key = self.presign(**video).json()["key"]
+            self.cos.head_object.return_value = {"ContentLength": len(content), "ContentType": video["content_type"]}
+            self.cos.get_object.side_effect = lambda **_: {"Body": BytesIO(content)}
+            with self.assertLogs(level="WARNING") as messages:
+                result = self.complete(key, **video)
+            self.assertEqual(result.status_code, expected)
+            self.assertNotIn("never log", str(messages.output) + result.text)
+            self.cos.delete_object.assert_called_with(Bucket="sample-123", Key=key)
+            self.assertEqual(self.complete(key, **video).status_code, 400)
+        self.assertEqual(len(self.media()), 0)
+        self.assertEqual(self.cos.get_object.call_count, 2)
+
+    def test_mixed_case_mime_parameters_and_file_bidi(self):
+        for name, mime, payload, kind, canonical in [
+            ("项目\u202e说明.pdf", "Application/PDF; charset=binary", b"%PDF-1.7", "pdf", "application/pdf"),
+            ("图示.png", "IMAGE/PNG; charset=binary", picture("PNG"), "image", "image/png"),
+            ("演示.mp4", "Video/Mp4; codecs=avc1", MP4, "video", "video/mp4"),
+        ]:
+            result = self.raw(name, mime, payload, kind)
+            self.assertEqual(result.status_code, 201, result.text)
+            info = result.json()
+            self.assertEqual(info["filename"], name.replace("\u202e", ""))
+            self.assertIs(info["deleting"], False)
+            self.assertEqual(info["mime_type"], canonical)
+            self.assertNotIn(name, info["url"])
+        preview = self.client.post("/api/studio/upload", headers=self.admin,
+                                   files={"file": ("pic.png", picture("PNG"), "Image/PNG; x=y")})
+        self.assertEqual(preview.status_code, 201)
+        self.assertIs(preview.json()["deleting"], False)
+        self.assertEqual(self.raw("x.pdf", "text/plain; app=application/pdf", b"%PDF-1.7", "pdf").status_code, 415)
+
+    def test_animated_metadata_refused_without_rewriting_clean_bytes(self):
+        def animation(fmt, **options):
+            output = BytesIO()
+            a, b = [Image.new("RGB", (12, 12), color) for color in ("gold", "white")]
+            a.save(output, fmt, save_all=True, append_images=[b], duration=[80, 140], loop=0, **options)
+            return output.getvalue()
+
+        def upload(ext, content, original):
+            if original:
+                return self.raw("a." + ext, "image/" + ext, content, "image")
+            return self.client.post("/api/studio/upload", headers=self.admin,
+                                    files={"file": ("a." + ext, content, "image/" + ext)})
+
+        gif = animation("GIF")
+        for ext, clean in [("gif", gif), ("webp", animation("WEBP"))]:
+            for original in (False, True):
+                with self.subTest(ext=ext, original=original, clean=True):
+                    result = upload(ext, clean, original)
+                    self.assertEqual(result.status_code, 201, result.text)
+                    self.assertEqual(self.client.get(result.json()["url"]).content, clean)
+        exif = Image.Exif()
+        exif[271] = "camera model"
+        for ext, dirty in [("gif", animation("GIF", comment=b"device info")),
+                           ("gif", gif[:-1] + b"\x21\xfe\x04late\0;"),
+                           ("webp", animation("WEBP", exif=exif.tobytes())),
+                           ("webp", animation("WEBP", xmp=b"<x>location</x>"))]:
+            for original in (False, True):
+                with self.subTest(ext=ext, original=original, clean=False):
+                    result = upload(ext, dirty, original)
+                    self.assertEqual(result.status_code, 415, result.text)
+                    self.assertIn("清除元数据", result.json()["detail"])
+        self.assertEqual(len(self.media()), 4)
+        self.assertEqual(len(list(self.settings.uploads.glob("*/*"))), 4)
 
     def test_cos_invalid_metadata_discarded_and_ticket_revoked(self):
         self.use_cos()

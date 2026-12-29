@@ -16,7 +16,7 @@
   <img src="https://img.shields.io/badge/FastAPI-Python_3.12-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI" />
   <img src="https://img.shields.io/badge/SQLite-WAL_Mode-003b57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite WAL" />
   <img src="https://img.shields.io/badge/CodeMirror_6-公开页_0_B-c87d32?style=flat-square" alt="CodeMirror 6 公开页 0 B" />
-  <img src="https://img.shields.io/badge/Tests-311_Passing-2e7d32?style=flat-square" alt="311 项自动化测试通过" />
+  <img src="https://img.shields.io/badge/Tests-461_Passing-2e7d32?style=flat-square" alt="461 项自动化测试通过" />
 </p>
 
 <p>
@@ -121,7 +121,7 @@ flowchart LR
 | **后端与数据** | Python 3.12 + FastAPI + Uvicorn 单 Worker + SQLite（WAL 模式、外键约束、原生在线备份） |
 | **图床双引擎** | 默认本机 WebP 优化转码存储（`/uploads/`），环境变量一键切换 **腾讯云 COS 私有桶 + CDN** |
 | **全站搜索与性能** | 静态搜索索引独立导出至 `/search-index.json` 按需缓存，支持 200+ 篇文章仍保持极轻量 HTML |
-| **自动化验证** | 前端 `218` + 后端 `93` = **311 项自动化测试**，构建后校验 **565 个站内地址**及分块体积和路径大小写 |
+| **自动化验证** | 前端 `287` + 后端 `174` = **461 项自动化测试**，构建后校验 **640 个站内地址**及分块体积和路径大小写 |
 | **设计文档** | [GitHub 主页](https://github.com/float-com) · [项目仓库](https://github.com/float-com/kumoma) · [视觉设计](DESIGN_SPEC.md) · [全栈方案](FULLSTACK_DESIGN_SPEC.md) |
 
 ---
@@ -153,9 +153,9 @@ npm run dev:full
 npm run check                                                        # Astro 与 TypeScript 类型检查
 npm run build                                                        # 构建静态站、搜索索引、RSS 与站点地图至 dist/
 npm run verify                                                       # 产物巡检：链接/动态分块/srcset/大小写/CodeMirror 体积硬门槛
-npm test                                                             # 218 项前端测试
+npm test                                                             # 287 项前端测试
 Push-Location backend
-& .\.venv\Scripts\python.exe -B -m unittest discover -s tests -v     # 93 项后端接口与安全测试（独立临时目录）
+& .\.venv\Scripts\python.exe -B -m unittest discover -s tests -v     # 174 项后端接口与安全测试（独立临时目录）
 Pop-Location
 ```
 
@@ -197,11 +197,16 @@ Pop-Location
 * **作品与素材 → 作品集管理**　新建作品，上传封面、截图或短视频，填写公开演示账号和链接。只填演示专用账号，访客能读取所有展示字段。可同时放 MP4 / WebM 和 BV 号。保存作品集后，可将作品设为首页主推或第二推荐位，也可以隐藏或恢复示例，调整后记得再次保存。在线作品使用 `/works/view/?slug=…`。隐藏只影响展示列表，原有静态页面仍可由直链访问。
 * **作品与素材 → 素材库管理**　可自定义分类，选「仅展示」或「免费下载」。预览图会优化，下载原图与音频保留原始字节。请先移除不想公开的定位、作者等元数据。仅展示会隐藏下载按钮，仍允许直接访问公开文件。
 * **在线简历**　填写名片、教育、荣誉、技能、项目与时间线。填写项目时可选择在线或内置作品。上传前检查证书已脱敏、PDF 可以公开。恢复默认示例后仍保留历史媒体，需要彻底移除文件时，请到「互动与图床 → 图床管理」核对引用再删除。
+* **作品改名**　修改在线作品的标识会同步更新推荐位、在线简历和在线文章中的作品关联，访问量随作品保留。已分享的旧网址会失效。删除作品会解除关联，重新创建同名作品时访问量从零开始。
+* **搜索与分批显示**　文章库每批显示 30 篇，作品集与素材库每批显示 24 项。搜索覆盖全部内容，保存作品集与素材库时会保留未显示的项目及其顺序。
+* **图床清理**　可按上传文件名或地址查找，新文件的公开地址只使用随机对象键。旧文件仍可按存储名或地址查找。出现「待重试清理」时，请在图床重试。清理完成前无法保存引用该文件的内容，请移除引用或重新上传。强制删除会让仍在使用的链接失效。
 * **并发与备份**　保存时比对上次读取的版本。遇到冲突，请先复制本机未保存的内容，再读取最新版合并。三个配置使用同一张 `site_settings` 表。已保存的配置和补给站近况随备份导出到 `site/*.json`。请另备份本地上传目录和 COS 对象。
 
 单个 PDF、音频和素材原图上限为 10 MiB，支持 PDF、MP3、M4A、WAV、OGG、PNG、JPEG、WebP、GIF。封面、截图与证书仍走原有 8 MiB 优化通道。禁止上传 SVG。
 
-本地视频上限为 10 MiB。启用 COS 后，浏览器使用 5 分钟有效的签名直接 PUT 最多 30 MiB 的 MP4 或 WebM。请为存储桶设置 CORS，仅允许所需站点来源、PUT 和 Content-Type。请确保 CDN 保留下载附件的 Content-Disposition。签发记录保存在当前 API 进程内，使用单 worker 或保证签发和确认请求落在相同进程。重启或过期后需重新选择文件，定期核对未确认的孤立对象。长视频建议使用 B 站 BV 号。
+本地视频上限为 10 MiB。启用 COS 后，浏览器使用 5 分钟有效的签名直接 PUT 最多 30 MiB 的 MP4 或 WebM。存储桶 CORS 仅放行所需站点来源和 PUT，允许头须包含 `Content-Type,x-cos-forbid-overwrite`。后端在签名中要求禁止覆盖，核对对象大小、类型并用 Range 读取前 12 字节验证视频格式。请确认服务账号对指定前缀具备 `GetObject` 读取权限，以及原有的上传、元信息查询和删除权限。请确保 CDN 保留下载附件的 Content-Disposition。
+
+签发记录保存在当前 API 进程内，使用单 worker 或保证签发和确认请求落在相同进程。上传签名过期后另留 120 秒确认，不延长 PUT 权限。重启或确认过期后需重新选择文件，定期核对未确认的孤立对象。长视频建议使用 B 站 BV 号。
 
 ### 在线简历与原版 PDF
 - 入口覆盖顶栏「简历」、首页按钮、关于页及 `Ctrl+K` 搜索。**直达 `/resume/` 保持静默，站内已播放音乐切入简历时自动收起唱片并无缝续播**。
@@ -303,7 +308,7 @@ npm run check && npm run build && npm run verify
 
 ### 切换腾讯云 COS 图床
 
-默认 `KUMOMA_MEDIA_STORAGE=local`，图片自动经方向校正、16 位灰度安全映射、EXIF/XMP/注释元数据剥离与长边 2048 px 缩放后转存为高压缩 WebP（单张限制 8 MiB / 3200 万像素；多帧动图原样保留）。
+默认 `KUMOMA_MEDIA_STORAGE=local`。图床预览图单张上限 8 MiB、3200 万像素。静态图片按需校正方向、映射 16 位灰度、清除元数据并将长边缩至 2048 px 以内，优先使用更小的 WebP。图床预览和素材库「下载原图」均会拒绝含 EXIF、XMP 或注释等敏感信息的 GIF 和 WebP 动图，清除元数据后即可上传。通过检查的动图和静态下载原图均保留文件原始字节，请在上传静态原图前自行脱敏。
 
 域名备案与 CDN 私有回源完成后，按 [backend/.env.example](backend/.env.example) 配置 `KUMOMA_COS_BUCKET`、`KUMOMA_COS_REGION`、`KUMOMA_COS_SECRET_ID`、`KUMOMA_COS_SECRET_KEY`、`KUMOMA_COS_CDN_BASE` 与 `KUMOMA_COS_PREFIX`：
 

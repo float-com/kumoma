@@ -12,6 +12,7 @@ import JournalList from '../blog/JournalList'
 
 function Videos({ work }: { work: WorkItem }) {
   const [playing, start] = useState(false)
+  const [failed, setFailed] = useState(false)
   const direct = playableVideo(work.video_url),
     player = bilibiliPlayer(work.bilibili_bvid)
   if (!direct && !player) return null
@@ -22,8 +23,14 @@ function Videos({ work }: { work: WorkItem }) {
         演示视频
       </h2>
       <div className="video-stage">
-        {direct && (
+        {direct && failed && (
+          <a className="btn outline" href={direct} target="_blank" rel="noopener noreferrer">
+            视频暂时无法播放，打开原视频 <ArrowUpRight size={16} />
+          </a>
+        )}
+        {direct && !failed && (
           <video
+            onError={() => setFailed(true)}
             controls
             playsInline
             preload="metadata"
@@ -116,19 +123,19 @@ export default function OnlineWorkView({ posts }: { posts: Listing[] }) {
           {item.demo_credentials && <CredentialsCopy credentials={item.demo_credentials} />}
           <div className="actions">
             {item.url && (
-              <a className="btn primary cut" href={item.url}>
+              <a className="btn primary cut" href={item.url} rel="noopener noreferrer">
                 访问项目
                 <ArrowUpRight size={16} />
               </a>
             )}
             {item.source_url && (
-              <a className="btn outline" href={item.source_url}>
+              <a className="btn outline" href={item.source_url} rel="noopener noreferrer">
                 <CodeXml size={16} />
                 源码
               </a>
             )}
             {item.download && (
-              <a className="btn outline" href={item.download} download>
+              <a className="btn outline" href={item.download} download rel="noopener noreferrer">
                 <Download size={16} />
                 下载
               </a>
@@ -144,8 +151,8 @@ export default function OnlineWorkView({ posts }: { posts: Listing[] }) {
       </header>
       {(item.highlights.length > 0 ||
         item.screenshots.length > 0 ||
-        item.video_url ||
-        item.bilibili_bvid ||
+        playableVideo(item.video_url) ||
+        bilibiliPlayer(item.bilibili_bvid) ||
         item.review) && (
         <div className="panel detail-body">
           {!!item.highlights.length && (
@@ -161,7 +168,7 @@ export default function OnlineWorkView({ posts }: { posts: Listing[] }) {
               </dl>
             </>
           )}
-          <Videos work={item} />
+          <Videos key={item.slug} work={item} />
           {!!item.screenshots.length && (
             <>
               <h2>画面预览</h2>

@@ -159,7 +159,7 @@ export default function OnlineReader({ posts }: { posts: Listing[] }) {
           <div className="migrated">
             <span>原载于 {post.migrated_from}</span>
             {post.original_url && (
-              <a href={post.original_url} rel="noreferrer">
+              <a href={post.original_url} rel="noopener noreferrer">
                 查看原文 ↗
               </a>
             )}

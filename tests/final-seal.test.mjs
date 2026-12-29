@@ -38,6 +38,7 @@ test('A2 搜索延迟取索引，断网有导航，重试后合并同名稿件�
     window: new EventTarget(),
     fetch: async (path) => {
       if (path === '/api/posts') return Response.json([{ title: '在线新稿', slug: 'tea', tags: [] }])
+      if (path === '/api/works' || path === '/api/assets') return Response.json({ items: [] })
       assert.equal(path, '/search-index.json')
       if (!requests++) throw new TypeError('offline')
       return Response.json(entries)

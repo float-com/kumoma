@@ -1,4 +1,6 @@
 // 仅为纯状态测试提供可控的 render / effect 边界。保存、API、版本与快照均使用实际模块。
+export { Component, createElement, lazy, Suspense } from 'react'
+
 let slots, cursor, effects
 
 export function reset() {
@@ -43,6 +45,12 @@ export function useCallback(fn, deps) {
   const slot = useRef()
   if (changed(slot.current?.deps, deps)) slot.current = { fn, deps }
   return slot.current.fn
+}
+
+export function useMemo(fn, deps) {
+  const slot = useRef()
+  if (changed(slot.current?.deps, deps)) slot.current = { value: fn(), deps }
+  return slot.current.value
 }
 
 export function useEffect(fn, deps) {

@@ -80,9 +80,7 @@ export default function ArticleEditor(props: EditorProps & { setDialogDirty: (di
 
   return (
     <>
-      <div hidden={!!canvas}>
-        <ArticleLibrary model={model} open={open} />
-      </div>
+      <ArticleLibrary model={model} open={open} hidden={!!canvas} suspended={!active && !canvas} />
       {canvas && (
         <EditorWorkspace
           model={model}
@@ -109,7 +107,7 @@ export default function ArticleEditor(props: EditorProps & { setDialogDirty: (di
         <VersionDialog
           key={conflict.server.updated_at}
           server={conflict.server}
-            local={{ ...draft, tags: parseTags(model.tags), status: conflict.intent }}
+          local={{ ...draft, tags: parseTags(model.tags), status: conflict.intent }}
           intent={conflict.intent}
           version={model.version}
           message={conflict.message}
@@ -118,7 +116,7 @@ export default function ArticleEditor(props: EditorProps & { setDialogDirty: (di
           close={() => setComparing(false)}
           pull={model.pull}
           settings={publish}
-            switchIntent={(intent) => void save(intent)}
+          switchIntent={(intent) => void save(intent)}
           archived={model.archived}
           overwrite={() => void save(conflict.intent, 'overwrite')}
         />

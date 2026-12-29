@@ -40,7 +40,11 @@ function Empty({ error, count }: { error: string; count: number | undefined }) {
   return count ? null : <p className="blank-row">还没有记录。</p>
 }
 
-export default function Moderation({ token, mode }: { token: string; mode?: 'media' | 'discussion' }) {
+export default function Moderation({ token, mode, suspended = false }: {
+  token: string
+  mode?: 'media' | 'discussion'
+  suspended?: boolean
+}) {
   const papers = useRemote<GuestPaper[]>(mode === 'media' ? '' : '/api/guestbook')
   const comments = useRemote<Reply[]>(mode === 'media' ? '' : '/api/studio/comments', token)
   const photos = useMediaPages(token, mode !== 'discussion')
@@ -66,7 +70,8 @@ export default function Moderation({ token, mode }: { token: string; mode?: 'med
     try {
       const detail = await task()
       notify(done, 'note', typeof detail === 'string' ? detail : undefined)
-      await refresh()
+      if (photo) photos.remove(photo)
+      else await refresh()
     } catch (e) {
       const refs = photo && mediaReferences(e)
       if (photo && refs) {
@@ -75,7 +80,7 @@ export default function Moderation({ token, mode }: { token: string; mode?: 'med
       }
       setError(errorText(e))
       notify(errorText(e), 'warning')
-      if (e instanceof ApiError && e.status === 409) await refresh()
+      if (photo || (e instanceof ApiError && e.status === 409)) await refresh()
     } finally {
       locked.current = false
       setBusy(false)
@@ -113,7 +118,7 @@ export default function Moderation({ token, mode }: { token: string; mode?: 'med
         }),
       '已删除',
       photos.reload,
-      force ? undefined : photo,
+      photo,
     )
   }
   function pin(p: GuestPaper) {
@@ -220,7 +225,7 @@ export default function Moderation({ token, mode }: { token: string; mode?: 'med
             type="search"
             className="media-search"
             aria-label="搜索图床"
-            placeholder="按文件名或 URL 搜索图片、PDF、音视频"
+            placeholder="按文件名或地址搜索"
             value={photos.search}
             disabled={busy}
             onChange={(e) => photos.setSearch(e.target.value)}
@@ -228,7 +233,7 @@ export default function Moderation({ token, mode }: { token: string; mode?: 'med
           {photos.error && (
             <p role="alert">
               {photos.error}{' '}
-              <button type="button" className="more" disabled={busy} onClick={() => void photos.next()}>
+              <button type="button" className="more" disabled={busy} onClick={() => void photos.retry()}>
                 重试
               </button>
             </p>
@@ -242,14 +247,16 @@ export default function Moderation({ token, mode }: { token: string; mode?: 'med
               const type = photo.mime_type.split('/')[1]?.toUpperCase() || '文件'
               const md = image ? '![配图](' + photo.url + ')' : photo.url
               return (
-                <article key={photo.id}>
+                <article key={photo.id} data-deleting={photo.deleting || undefined}>
                   <a
                     href={photo.url}
                     target="_blank"
-                    rel="noopener"
+                    rel="noopener noreferrer"
                     referrerPolicy={imageReferrerPolicy(photo.url)}
                   >
-                    {image ? (
+                    {photo.deleting ? (
+                      <span className="media-kind">清理待确认<small>查看存储状态 ↗</small></span>
+                    ) : image ? (
                       <img
                         src={photo.url}
                         alt={photo.filename}
@@ -272,6 +279,7 @@ export default function Moderation({ token, mode }: { token: string; mode?: 'med
                   <div className="section-head">
                     <button
                       className="more"
+                      disabled={photo.deleting}
                       onClick={(e) =>
                         void copyText(
                           md,
@@ -283,9 +291,9 @@ export default function Moderation({ token, mode }: { token: string; mode?: 'med
                       <Copy size={14} />
                       {image ? '复制 Markdown' : '复制链接'}
                     </button>
-                    <button className="more" disabled={busy} onClick={() => void removePhoto(photo)}>
+                    <button className="more" disabled={busy || photos.loading} onClick={() => void removePhoto(photo)}>
                       <Trash2 size={14} />
-                      删除
+                      {photo.deleting ? '待重试清理' : '删除'}
                     </button>
                   </div>
                 </article>
@@ -317,13 +325,16 @@ export default function Moderation({ token, mode }: { token: string; mode?: 'med
         </section>
       )}
       {conflict && (
-        <Dialog title="文件仍在使用" variant="media-conflict" close={() => setConflict(null)}>
+        <Dialog title="文件仍在使用" suspended={suspended} variant="media-conflict" close={() => setConflict(null)}>
           <div className="media-warning">
             <strong>{conflict.photo.filename}</strong>
             <p>该文件仍被引用。强制删除后，以下位置将无法加载文件。</p>
-            <p>
-              文章与动态 · {conflict.refs.posts.length} 篇文章和 {conflict.refs.notes.length} 条微动态
-            </p>
+            {!!(conflict.refs.posts.length || conflict.refs.notes.length) && (
+              <p>{[
+                conflict.refs.posts.length && `${conflict.refs.posts.length} 篇文章`,
+                conflict.refs.notes.length && `${conflict.refs.notes.length} 条微动态`,
+              ].filter(Boolean).join('和')}</p>
+            )}
             <ul>
               {!!conflict.refs.settings?.length && (
                 <li>

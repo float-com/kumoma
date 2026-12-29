@@ -4,6 +4,10 @@ import rust from 'highlight.js/lib/languages/rust'
 import typescript from 'highlight.js/lib/languages/typescript'
 import javascript from 'highlight.js/lib/languages/javascript'
 import python from 'highlight.js/lib/languages/python'
+import java from 'highlight.js/lib/languages/java'
+import cpp from 'highlight.js/lib/languages/cpp'
+import c from 'highlight.js/lib/languages/c'
+import go from 'highlight.js/lib/languages/go'
 import sql from 'highlight.js/lib/languages/sql'
 import json from 'highlight.js/lib/languages/json'
 import yaml from 'highlight.js/lib/languages/yaml'
@@ -18,6 +22,10 @@ for (const [name, lang] of Object.entries({
   typescript,
   javascript,
   python,
+  java,
+  cpp,
+  c,
+  go,
   sql,
   json,
   yaml,
@@ -27,4 +35,6 @@ for (const [name, lang] of Object.entries({
   ini,
 }))
   hljs.registerLanguage(name, lang)
+hljs.registerAliases('c++', { languageName: 'cpp' })
+hljs.registerAliases('shell', { languageName: 'bash' })
 export default hljs

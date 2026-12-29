@@ -247,7 +247,7 @@ test('Ctrl+K 异步插入文章后按链接保持高亮，缩短后钳位，回�
     fetch: (path) =>
       path === '/search-index.json'
         ? Promise.resolve({ ok: true, json: async () => entries })
-        : request.promise,
+        : path === '/api/posts' ? request.promise : Promise.resolve(Response.json({ items: [] })),
   })
   const entries = ['first', 'last'].map((id) => ({
     title: id,

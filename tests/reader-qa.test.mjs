@@ -149,6 +149,7 @@ test('R3 在线搜索慢载、503 和网络异常均保留本地命中，重试�
   mockGlobals(t, {
     fetch: async (path) => {
       requests.push(path)
+      if (path === '/api/works' || path === '/api/assets') return Response.json({ items: [] })
       if (path === '/search-index.json')
         return Response.json([{ title: '本地茶室', href: '/blog/local/', keywords: '茶', type: '博客' }])
       attempts++

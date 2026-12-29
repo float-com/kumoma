@@ -63,7 +63,7 @@ export default function PlayableConsoleModal({
               title="在新窗口打开"
               aria-label="在新窗口打开"
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
             >
               <ExternalLink size={17} />
             </a>

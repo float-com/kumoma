@@ -13,18 +13,16 @@
   padding: 16px;
   border-block: 1px solid color-mix(in srgb, var(--metal) 52%, var(--border-line));
   background:
-    .honor-badges
-      repeating-linear-gradient(
-        125deg,
-        .honor-badges transparent 0 6px,
-        .honor-badges color-mix(in srgb, var(--metal) 6%, transparent) 6px 7px
-      ),
-    .honor-badges
-      linear-gradient(
-        140deg,
-        .honor-badges color-mix(in srgb, var(--metal) 21%, var(--bg-surface)),
-        color-mix(in srgb, var(--metal) 5%, var(--bg-surface))
-      );
+    repeating-linear-gradient(
+      125deg,
+      transparent 0 6px,
+      color-mix(in srgb, var(--metal) 6%, transparent) 6px 7px
+    ),
+    linear-gradient(
+      140deg,
+      color-mix(in srgb, var(--metal) 21%, var(--bg-surface)),
+      color-mix(in srgb, var(--metal) 5%, var(--bg-surface))
+    );
   box-shadow: inset 3px 0 var(--metal);
 }
 .honor-badges li[data-tone='sage'] {
@@ -45,6 +43,7 @@
 }
 .honor-badges li div {
   display: grid;
+  min-width: 0;
   gap: 3px;
   font-size: 12px;
   line-height: 1.6;
@@ -53,9 +52,6 @@
 .honor-badges small {
   color: var(--ink);
   font: 650 12px/1.5 var(--mono);
-  position: absolute;
-  top: 15px;
-  right: 13px;
 }
 .honor-badges strong {
   font-size: 16px;
@@ -75,7 +71,6 @@
   }
   .honor-badges.compact li div {
     gap: 1px;
-    padding-right: 36px;
   }
   .honor-badges.compact .emblem {
     width: 36px;
@@ -90,12 +85,6 @@
     align-items: center;
     padding: 12px 14px;
     gap: 16px;
-  }
-  .honor-badges li div {
-    padding-right: 36px;
-  }
-  .honor-badges small {
-    top: 12px;
   }
 }
 @media print {
@@ -150,14 +139,14 @@
 .honor-badges .certificate:hover {
   box-shadow: 0 1px 10px var(--metal);
 }
-.honor-badges li:has(.certificate) div {
-  padding-right: 36px;
+@media screen {
+  /* 年份随标题自然换行，证书保留独立触控区。 */
+  .honor-badges li:has(.certificate) div {
+    padding-right: 48px;
+  }
 }
 @media print {
   .honor-badges .certificate {
     display: none;
-  }
-  .honor-badges li:has(.certificate) div {
-    padding-right: 0;
   }
 }

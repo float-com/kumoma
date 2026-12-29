@@ -2,6 +2,7 @@
 from collections import OrderedDict, deque
 from dataclasses import dataclass
 import hmac
+from ipaddress import IPv6Address, IPv6Network
 import math
 from threading import Lock
 from time import monotonic
@@ -72,6 +73,12 @@ class RateLimiter:
 def ip_hash(request: Request) -> str:
     # 只信任 Uvicorn 从受信任的反向代理解析出来的客户端地址。
     address = request.client.host if request.client else "unknown"
+    if ":" in address:
+        try:
+            ip = IPv6Address(address)
+            address = str(ip.ipv4_mapped or IPv6Network((ip, 64), strict=False))
+        except ValueError:
+            pass  # 非 IP 的本地测试客户端沿用原始标识。
     secret = request.app.state.settings.secret.encode()
     return hmac.digest(secret, b"visitor:" + address.encode(), "sha256").hex()
 

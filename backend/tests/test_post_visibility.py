@@ -302,7 +302,8 @@ class ArticleAPI(Isolated):
     def test_media_shared_reference_prevents_delete_until_explicit_force(self):
         url = "/uploads/202504/" + "a" * 32 + ".png"
         with closing(connect(self.settings.db)) as db, db:
-            db.execute("INSERT INTO media_assets VALUES(1,'test.png',?,'image/png',40,?)", (url, WHEN))
+            db.execute("INSERT INTO media_assets(id,filename,url,mime_type,size_bytes,created_at) "
+                       "VALUES(1,'test.png',?,'image/png',40,?)", (url, WHEN))
         self.write(cover=url, content_md=f"![]({url})")
         self.write(slug="other", title="第二篇", status="private", content_md=f"![]({url}#pic_center)")
         self.write(slug="draft", status="draft", cover=url)

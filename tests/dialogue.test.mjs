@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs'
 import { mockGlobals, mount, text, walk } from './helpers/components.mjs'
 import { unmount } from './helpers/draft-hooks.mjs'
 import { site } from '../src/config/site.ts'
+import { projects } from '../src/config/projects.ts'
 import {
   answers,
   askGreeting,
@@ -116,12 +117,15 @@ test('七种头像均有实际 WebP，初始有书签和自动成就仍只渲染
 
 test('同一轮话题可切换四分支，本机移除书签以后立即清除链接和选项', async (t) => {
   scene(t)
+  mockGlobals(t, { fetch: async () => Response.json({ items: [], hidden_static_slugs: [] }) })
   const view = mount(() => Dialogue({ latestPost: local }))
   await view.flush()
   toggle(view).onClick()
   assert.equal(toggle(view)['aria-expanded'], true)
   assert.equal(view.button('接着上次读'), undefined)
   view.button('想玩一会').onClick()
+  view.draw()
+  await view.flush()
   assert.equal(image(view).src, expressions.wink)
   assert.ok(text(view.draw()).includes(answers.play.text))
   assert.ok(links(view).includes('/works/xiaohutao/'))
@@ -253,6 +257,75 @@ test('Kumo 先挂载时也能原位换成在线手记，不额外请求，无可
   assert.deepEqual(links(view), [update.href])
   assert.equal(calls, 0)
   clear()
+})
+
+test('QA-09 试玩作品随目录变化，隐藏、主推切换、空目录和恢复试玩时台词与目标一致', async (t) => {
+  scene(t)
+  const initial = {
+    items: [{ name: '银杏相册', slug: 'album' }, { name: '光影', slug: 'game' }],
+    hidden_static_slugs: projects.map((item) => item.slug), featured_slug: 'album',
+  }
+  let data = initial
+  const calls = []
+  mockGlobals(t, { fetch: async (path) => {
+    calls.push(path)
+    return Response.json(data)
+  } })
+  const view = mount(() => Dialogue({ latestPost: local }))
+  await view.flush()
+  toggle(view).onClick()
+  const choose = async () => {
+    view.button('想玩一会').onClick()
+    view.draw()
+    await view.flush()
+  }
+  const switchBack = () => {
+    view.button('最近写了什么').onClick()
+    view.draw()
+  }
+  await choose()
+  assert.deepEqual(links(view), ['/works/view/?slug=album'])
+  assert.match(text(view.draw()), /银杏相册.*去看看主推作品/)
+  switchBack()
+  data = { ...initial, featured_slug: 'game' }
+  await choose()
+  assert.deepEqual(links(view), ['/works/view/?slug=game'])
+  assert.match(text(view.draw()), /光影/)
+  switchBack()
+  data = { ...initial, items: [] }
+  await choose()
+  assert.deepEqual(links(view), ['/works/'])
+  assert.doesNotMatch(text(view.draw()), /胡桃/)
+  switchBack()
+  data = { ...initial, hidden_static_slugs: [] }
+  await choose()
+  assert.deepEqual(links(view), ['/demos/xiaohutao/index.html', '/works/xiaohutao/'])
+  assert.deepEqual(calls, Array(4).fill('/api/works'))
+})
+
+test('QA-09 作品目录读取失败不暴露已隐藏的模板试玩入口', async (t) => {
+  scene(t)
+  mockGlobals(t, { fetch: async () => Response.json({}, { status: 503 }) })
+  const view = mount(() => Dialogue())
+  await view.flush()
+  toggle(view).onClick()
+  view.button('想玩一会').onClick()
+  view.draw()
+  await view.flush()
+  assert.deepEqual(links(view), ['/works/'])
+})
+
+test('P2 目录临时离线时 Kumo 仍能引导试玩首页实际展示的静态卡带', async (t) => {
+  scene(t)
+  document.querySelector = (s) => s === '.game-info[data-work="xiaohutao"] button.primary' ? {} : null
+  mockGlobals(t, { fetch: async () => Response.json({}, { status: 503 }) })
+  const view = mount(() => Dialogue())
+  await view.flush()
+  toggle(view).onClick()
+  view.button('想玩一会').onClick()
+  view.draw()
+  await view.flush()
+  assert.deepEqual(links(view), ['/demos/xiaohutao/index.html', '/works/xiaohutao/'])
 })
 
 test('仅跨日回访时欢迎一次，受限存储回退，深夜和节日交互才选择特别头像', (t) => {

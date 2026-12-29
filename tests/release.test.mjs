@@ -135,7 +135,10 @@ test('部署模板避免缓存编辑器清单，备份超时与上传隔离规�
   assert.match(backup, /proxy_pass http:\/\/127\.0\.0\.1:8000;/)
   assert.match(backup, /proxy_read_timeout 180s;/)
   assert.match(caddy, /header \/studio\/editor-assets\.json Cache-Control "no-store"/)
-  assert.match(caddy, /handle_path \/uploads\/\*\s*{[^}]*Content-Security-Policy "default-src 'none'"/)
+  const csp = "default-src 'none'; img-src 'self'; media-src 'self'; object-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'"
+  for (const scope of [caddy.match(/handle_path \/uploads\/\*\s*{([^}]*)}/)?.[1],
+                       nginx.match(/location \^~ \/uploads\/\s*{([^}]*)}/)?.[1]])
+    assert.equal(scope?.match(/Content-Security-Policy "([^"]*)"/)?.[1], csp)
   assert.doesNotMatch(await template('kumoma-api.service.example'), /\r/)
 })
 

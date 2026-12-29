@@ -8,7 +8,8 @@ import {
   MessageCircleMore,
 } from 'lucide-react'
 import { site } from '../../config/site'
-import { flagship } from '../../config/projects'
+import { useRemote } from '../../lib/remote'
+import { homeWorks, mergeWorks, workTitle, type WorksData } from '../../lib/showcase'
 import {
   answers,
   askGreeting,
@@ -179,7 +180,20 @@ export default function AvgDialogueBox({ latestPost }: { latestPost?: LatestPost
     if (reply === 'resume' && !bookmark) speak({ kind: 'question', ...askGreeting(new Date()) })
   }, [bookmark, reply, speak])
 
-  const line = cue.text
+  // 仅询问试玩时读取当前目录，不给首页和读书话题增加请求。
+  const works = useRemote<WorksData>(reply === 'play' ? '/api/works' : '')
+  const available = works.data
+  // 断网时复用首页正在展示的静态卡带。若首页已隐藏或替换了该示例，不重建旧入口。
+  const list = reply !== 'play' || works.loading ? [] : mergeWorks(available).filter((work) =>
+    available || document.querySelector?.(`.game-info[data-work="${work.slug}"] button.primary`),
+  )
+  const game = list.find((work) => work.playable?.play)
+  const pick = game ?? (available && homeWorks(available, list).main)
+  const line = reply !== 'play' ? cue.text
+    : works.loading ? '让我翻翻今天的游戏卡带……'
+    : game ? answers.play.text
+    : pick ? `今天想带你看看《${workTitle(pick)}》，要一起去吗？`
+    : '来逛逛作品集吧，说不定会有新的发现。'
   const letters = typing ? dialogueUnits(line) : null
 
   useEffect(() => {
@@ -380,15 +394,15 @@ export default function AvgDialogueBox({ latestPost }: { latestPost?: LatestPost
             </div>
             {reply && (
               <div className="kumo-reply">
-                {reply === 'play' && (
+                {reply === 'play' && game?.playable ? (
                   <>
                     <a
                       className="btn primary cut"
-                      href={flagship.play}
+                      href={game.playable.play}
                       onClick={(event) => {
                         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
                         const play = document.querySelector<HTMLButtonElement>(
-                          '.game-info button.primary:enabled',
+                          `.game-info[data-work="${game.slug}"] button.primary:enabled`,
                         )
                         if (play) {
                           event.preventDefault()
@@ -398,11 +412,16 @@ export default function AvgDialogueBox({ latestPost }: { latestPost?: LatestPost
                     >
                       立即试玩
                     </a>
-                    <a href={`/works/${flagship.slug}/`}>
-                      看作品详情
+                    <a href={game.href}>
+                      {workTitle(game)} · 看作品详情
                       <ArrowUpRight size={15} />
                     </a>
                   </>
+                ) : reply === 'play' && !works.loading && (
+                  <a className="btn primary cut" href={pick?.href ?? '/works/'}>
+                    {pick ? '去看看主推作品' : '逛逛作品集'}
+                    <ArrowUpRight size={15} />
+                  </a>
                 )}
                 {reply === 'recent' && latest && (
                   <a href={latest.href}>

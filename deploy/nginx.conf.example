@@ -1,8 +1,9 @@
 # 替换域名与证书路径。独立运行时先签发证书，或保留现有的 TLS 入口。
+# 数据库与密钥目录 /var/lib/kumoma 推荐设置为 0700，属主属组为 kumoma:kumoma。
 server {
     listen 80;
     server_name example.com;
-    return 301 https://$host$request_uri;
+    return 301 https://example.com$request_uri;
 }
 
 server {
@@ -46,7 +47,11 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_read_timeout 60s;
 
-        # 子 location 保留转发头，需显式指定上游。仅对完整备份延长等待时间。
+        # 子 location 保留转发头，需显式指定上游。大附件和完整备份单独延长等待时间。
+        location = /api/studio/upload/file {
+            proxy_pass http://127.0.0.1:8000;
+            proxy_read_timeout 120s;
+        }
         location = /api/studio/backup.zip {
             proxy_pass http://127.0.0.1:8000;
             proxy_read_timeout 180s;
@@ -60,7 +65,7 @@ server {
         alias /var/www/kumoma/uploads/;
         autoindex off;
         add_header X-Content-Type-Options nosniff always;
-        add_header Content-Security-Policy "default-src 'none'" always;
+        add_header Content-Security-Policy "default-src 'none'; img-src 'self'; media-src 'self'; object-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'" always;
     }
     location ^~ /_astro/ {
         try_files $uri =404;

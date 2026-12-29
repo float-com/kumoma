@@ -1,4 +1,5 @@
 import { siteDateTime } from '../../lib/siteDate.ts'
+import { imageReferrerPolicy } from '../../lib/mediaPolicy'
 import { useState } from 'react'
 import { ArrowUpRight, Coffee, Leaf, Radio, Sun } from 'lucide-react'
 import { notes, type Note } from '../../config/notes'
@@ -101,7 +102,7 @@ export default function NoteFeed() {
                   </header>
                   <p>{n.content}</p>
                   {n.link && (
-                    <a className="more" href={n.link}>
+                    <a className="more" href={n.link} rel="noopener noreferrer">
                       {n.link.startsWith('/blog/')
                         ? '读开发手记'
                         : n.link.startsWith('/works/')
@@ -118,6 +119,7 @@ export default function NoteFeed() {
                     <button type="button" className="zoom-button" aria-label={'放大图片 ' + alt}>
                       <img
                         src={n.image}
+                        referrerPolicy={imageReferrerPolicy(n.image)}
                         alt={alt}
                         width={320}
                         height={190}

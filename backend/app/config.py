@@ -11,6 +11,24 @@ from dotenv import dotenv_values
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def site_origin_url(value: str) -> str:
+    """校验站点根地址；配置和 RSS 共用同一规则。"""
+    try:
+        parsed = urlsplit(value)
+        if (parsed.scheme in {"http", "https"} and parsed.hostname and parsed.port != 0
+                and parsed.path in ("", "/") and not re.search(r"[\s\x00-\x1f\x7f?#]", value)
+                and re.fullmatch(r"(?:[a-zA-Z0-9.-]+|\[[0-9a-fA-F:]+\])(?::[0-9]+)?", parsed.netloc)
+                and (":" in parsed.hostname or (
+                    len(parsed.hostname) <= 253
+                    and all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+                            for label in parsed.hostname.split("."))
+                ))):
+            return f"{parsed.scheme}://{parsed.netloc}"
+    except ValueError:
+        pass
+    raise ValueError("KUMOMA_SITE_URL 必须是 HTTP(S) 站点根地址，不含凭据、路径或查询串")
+
+
 @dataclass(frozen=True)
 class Settings:
     password: str
@@ -33,6 +51,8 @@ class Settings:
     metrics_enabled: bool = True
 
     def __post_init__(self):
+        if self.site_url:
+            site_origin_url(self.site_url)
         if self.media_storage not in {"local", "cos"}:
             raise ValueError("KUMOMA_MEDIA_STORAGE 仅支持 local 或 cos")
         if self.media_storage != "cos":

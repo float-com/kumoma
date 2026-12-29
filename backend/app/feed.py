@@ -4,11 +4,12 @@ from email.utils import format_datetime
 import json
 import re
 import sqlite3
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 from xml.etree import ElementTree as ET
 
 from fastapi import HTTPException, Request
 
+from .config import site_origin_url
 from .static_posts import iso_date
 
 
@@ -17,12 +18,7 @@ def site_origin(request: Request) -> str:
     # 协议由 ASGI 提供，代理头只交给 Uvicorn 的受信任代理机制处理。
     value = configured or f"{request.scope['scheme']}://{request.headers.get('host', '')}"
     try:
-        parts = urlsplit(value)
-        if (parts.scheme in {"http", "https"} and parts.hostname and parts.port != 0
-                and parts.path in ("", "/") and not parts.query and not parts.fragment
-                and re.fullmatch(r"(?:[a-zA-Z0-9.-]+|\[[0-9a-fA-F:]+\])(?::[0-9]+)?", parts.netloc)
-                and not re.search(r"[\x00-\x20\x7f?#]", value)):
-            return f"{parts.scheme}://{parts.netloc}"
+        return site_origin_url(value)
     except ValueError:
         pass
     raise HTTPException(500 if configured else 400, "请检查站点根地址或请求来源")

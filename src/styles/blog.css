@@ -268,6 +268,8 @@
   height: auto;
   max-height: none;
   object-fit: contain;
+  margin-inline: auto;
+  border-radius: 6px;
 }
 .online-markdown img.md-img-center { margin-inline: auto; }
 .online-markdown img.md-img-left { margin-inline: 0 auto; }
@@ -601,6 +603,15 @@
   }
 }
 @media print {
+  .prose pre[data-collapsed='true'] {
+    max-height: none;
+    overflow: visible;
+    mask-image: none;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .code-actions,
+  .code-expand-bar,
   .article::before,
   .reading-tools .bookmark-toggle {
     display: none;
@@ -1126,14 +1137,6 @@
 }
 .online-markdown pre code {
   font-family: var(--mono);
-}
-.online-markdown img {
-  max-width: 100%;
-  height: auto;
-  max-height: 480px;
-  object-fit: contain;
-  margin-inline: auto;
-  border-radius: 6px;
 }
 .online-markdown table {
   display: block;

@@ -1,4 +1,5 @@
 from datetime import date, datetime, timedelta, timezone
+import json
 import os
 import sqlite3
 from pathlib import Path
@@ -6,8 +7,9 @@ from urllib.parse import quote, unquote
 
 from fastapi import Request
 
-from .models import PAGE_TITLES, PageView, WorksUpdate
+from .models import PAGE_TITLES, PageView
 from .security import ip_hash
+from .site_settings import stored_works
 
 
 _read_errors = (OSError, ValueError, IndexError, AttributeError)
@@ -59,14 +61,18 @@ def today() -> date:
     return datetime.now(timezone(timedelta(hours=8))).date()
 
 
-def _work_paths(conn: sqlite3.Connection, static_titles: dict[str, str]) -> dict[str, str]:
+def _work_paths(conn: sqlite3.Connection, static_titles: dict[str, str]) -> dict[str, tuple[str, str]]:
     # 用当前事务内的在线配置解析路由，不信任访客提交的标题，也不缓存已经改名或撤下的作品。
     row = conn.execute("SELECT value_json FROM site_settings WHERE key='works'").fetchone()
-    works = WorksUpdate.model_validate_json(row[0]) if row else WorksUpdate(items=[])
+    works = stored_works(json.loads(row[0]) if row else None)
     hidden = set(works.hidden_static_slugs)
-    paths = {f"/works/{quote(slug)}/": title for slug, title in static_titles.items() if slug not in hidden}
+    paths = {}
+    for slug, title in static_titles.items():
+        if slug not in hidden:
+            path = f"/works/{quote(slug)}/"
+            paths[path] = (path, title)
     for work in works.items:
-        paths["/works/view/?slug=" + quote(work.slug)] = work.title
+        paths["/works/view/?slug=" + quote(work.slug)] = (f"work:{work.id}", work.title)
     return paths
 
 
@@ -95,9 +101,10 @@ def record_view(request: Request, conn: sqlite3.Connection, view: PageView) -> b
     elif view.kind == "page":
         title = PAGE_TITLES[view.path]
     else:
-        title = _work_paths(conn, request.app.state.work_titles).get(path)
-        if not title:
+        work = _work_paths(conn, request.app.state.work_titles).get(path)
+        if not work:
             return False
+        path, title = work
     key = (visitor, path)
     if limiter.try_take(key, 1, 600):
         return False
@@ -130,11 +137,11 @@ def stats(conn: sqlite3.Connection, static_posts: dict[str, dict], work_titles: 
         elif kind == "blog" and path.startswith("/blog/") and path.endswith("/"):
             slug = unquote(path[len("/blog/"):-1])
             title = static_posts.get(slug, {}).get("title")
-        elif kind == "work":
-            title = work_paths.get(path)
+        elif kind == "work" and path in work_paths:
+            path, title = work_paths[path]
         if title:
             return {"path": path, "title": title, "views": row["views"]}
-        # 历史在线路径无法证明属于当前同名文章。保留旧标题和计数，禁止生成误导链接。
+        # 旧的在线路径不能证明属于当前同名文章或作品，保留计数但不生成误导链接。
         return {"path": None, "title": row["title"], "views": row["views"], "archived": True}
 
     def popular(kind: str) -> list[dict]:
@@ -153,7 +160,7 @@ def stats(conn: sqlite3.Connection, static_posts: dict[str, dict], work_titles: 
     days = [(end - timedelta(days=n)).isoformat() for n in range(6, -1, -1)]
     with conn:
         conn.execute("BEGIN")
-        work_paths = _work_paths(conn, work_titles)
+        work_paths = {identity: (path, title) for path, (identity, title) in _work_paths(conn, work_titles).items()}
         counts = dict(conn.execute("""
             SELECT day, SUM(views) FROM page_views WHERE day BETWEEN ? AND ? GROUP BY day
         """, (days[0], days[-1])))

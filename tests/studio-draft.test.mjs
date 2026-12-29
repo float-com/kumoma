@@ -293,6 +293,22 @@ test('选择的最新保存状态决定冲突覆盖请求，取消和后台重�
   }
 })
 
+test('受管媒体失效时保留正文、发布设置和快照，不误报版本冲突，修正后可重试', async (t) => {
+  const { model, responses, records } = setup(t)
+  await model().edit(start.slug)
+  const draft = { ...model().draft, content_md: '仍在编辑的正文', cover: '/uploads/old.webp', summary: '新摘要' }
+  const message = '部分引用的图床文件已失效或正在删除，请重新上传或移除后再保存'
+  responses.push([409, { detail: { code: 'MEDIA_UNAVAILABLE', message } }])
+  await model().save('published', 'manual', { draft, tags: '新标签' })
+  assert.equal(model().message, message)
+  assert.equal(model().conflict, null)
+  assert.equal(model().draft.summary, '新摘要')
+  assert.equal(model().draft.cover, draft.cover)
+  assert.ok([...records.values()].some((value) => value.includes(draft.content_md)))
+  responses.push([200, { ...start, ...draft, cover: null, status: 'published' }])
+  assert.ok(await model().save('published', 'manual', { draft: { ...draft, cover: null }, tags: '新标签' }))
+})
+
 test('文章库删除携带清单版本，遇 409 自动刷新并等待再次确认', async (t) => {
   const { model, responses, writes } = setup(t)
   model()
@@ -387,6 +403,76 @@ test('另一端改名或删除后保留快照，只有显式另存才 POST 独�
   assert.equal(copy.body.expected_updated_at, undefined)
   assert.equal(model().missing, false)
   assert.equal(records.size, 0)
+})
+
+test('P1-13 发布设置遇到媒体冲突或存储失败时，取消不污染草稿和本机快照', async (t) => {
+  for (const status of [409, 500]) {
+    for (const edited of [false, true]) {
+      const { model, props, responses, records } = setup(t)
+      await model().edit(start.slug)
+      if (edited) model().update({ content_md: '已编辑正文' })
+      props.settingsOpen = true
+      const current = model().draft
+      const draft = { ...current, cover: '/uploads/not-available.webp', summary: '只在弹窗中' }
+      responses.push([status, { detail: status === 409
+        ? { code: 'MEDIA_UNAVAILABLE', message: '移除后再保存' } : '失败' }])
+      await model().save('published', 'manual', { draft, tags: '未确认' })
+      assert.match(model().message, status === 409 ? /移除后再保存/ : /未确认/)
+      props.settingsOpen = false
+      assert.deepEqual(model().draft, current)
+      assert.equal(props.dirty, edited)
+      assert.doesNotMatch([...records.values()].join(''), /not-available|只在弹窗中|未确认/)
+      if (edited) assert.match([...records.values()].join(''), /已编辑正文/)
+      else assert.equal(records.size, 0)
+    }
+  }
+})
+
+test('P1-13 旧令牌的 401 迟于重登返回，不锁死自动保存', async (t) => {
+  const { model, props, responses, tick } = setup(t)
+  await model().edit(start.slug)
+  model().update({ content_md: '应保留' })
+  const pending = Promise.withResolvers()
+  const original = globalThis.fetch
+  globalThis.fetch = (path, opts) => opts.method === 'PUT' ? pending.promise : original(path, opts)
+  const wait = model().save('draft')
+  props.token = 'new-session'
+  model()
+  pending.resolve(Response.json({ detail: '旧会话' }, { status: 401 }))
+  await wait
+  globalThis.fetch = original
+  assert.equal(model().draft.content_md, '应保留')
+  assert.equal(model().status, '等待自动保存')
+  responses.push([200, { ...other, content_md: '应保留' }])
+  await tick(3000)
+  assert.equal(model().version, other.updated_at)
+  assert.equal(props.dirty, false)
+})
+
+test('P1-13 冲突时拉取遇 401 留待重登，404 保留本地正文改为另存副本', async (t) => {
+  const { model, props, responses, records } = setup(t)
+  await model().edit(start.slug)
+  model().update({ content_md: '本地独有' })
+  responses.push([409, conflict])
+  await model().save('draft')
+  const original = globalThis.fetch
+  let status = 401
+  globalThis.fetch = async (path, opts) => path.endsWith('/posts') ? original(path, opts)
+    : Response.json({ detail: '无法读取' }, { status })
+  await model().pull()
+  assert.equal(model().busy, '')
+  assert.equal(model().comparing, true)
+  assert.equal(model().conflict.server.updated_at, other.updated_at)
+  assert.equal(model().draft.content_md, '本地独有')
+  props.token = 'another'
+  status = 404
+  await model().pull()
+  assert.equal(model().missing, true)
+  assert.equal(model().conflict, null)
+  assert.equal(model().draft.content_md, '本地独有')
+  assert.equal(model().version, start.updated_at)
+  assert.equal(props.dirty, true)
+  assert.match([...records.values()].join(''), /本地独有/)
 })
 
 test('401 后重登只恢复草稿 PUT，已发布的文章与未确认发布意图均不重发', async (t) => {

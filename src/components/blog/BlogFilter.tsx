@@ -36,17 +36,40 @@ export default function BlogFilter({ posts: staticPosts }: { posts: Post[] }) {
     : mergePosts(staticPosts, data)
   const [shown, setShown] = useState(batch)
   const [expanded, setExpanded] = useState(false)
-  useEffect(() => {
-    if (typeof location === 'undefined') return
-    const params = new URLSearchParams(location.search)
-    setCategory(params.get('category') || '')
-    setTag(params.get('tag') || '')
-  }, [])
   const columns = [...new Set(posts.flatMap(columnsOf))]
   const [category, setCategory] = useState('')
   const [tag, setTag] = useState('')
   const [showTags, setShowTags] = useState(false)
   const [query, setQuery] = useState('')
+  useEffect(() => {
+    if (typeof location === 'undefined') return
+    function restore() {
+      const params = new URLSearchParams(location.search)
+      setPrivateOnly(false)
+      setCategory(params.get('category') || '')
+      setTag(params.get('tag') || '')
+      setQuery('')
+      setShown(batch)
+    }
+    restore()
+    if (typeof window === 'undefined') return
+    window.addEventListener('popstate', restore)
+    return () => window.removeEventListener('popstate', restore)
+  }, [])
+
+  function filter(nextCategory: string, nextTag: string) {
+    setCategory(nextCategory)
+    setTag(nextTag)
+    setShown(batch)
+    // 私密专栏及标签只存在组件内，不写入可复制的地址或浏览器历史。
+    if (viewingPrivate || typeof history === 'undefined') return
+    const url = new URL(location.href)
+    for (const [key, val] of [['category', nextCategory], ['tag', nextTag]]) {
+      if (val) url.searchParams.set(key, val)
+      else url.searchParams.delete(key)
+    }
+    history.replaceState(history.state, '', url)
+  }
   const tags = Array.from(new Set(posts.flatMap((p) => p.tags)))
   const results = filterPosts(posts, category, tag, query)
   return (
@@ -65,10 +88,8 @@ export default function BlogFilter({ posts: staticPosts }: { posts: Post[] }) {
               aria-pressed={viewingPrivate}
               onClick={() => {
                 setPrivateOnly(!viewingPrivate)
-                setCategory('')
-                setTag('')
+                filter('', '')
                 setQuery('')
-                setShown(batch)
                 setExpanded(false)
               }}
             >
@@ -81,10 +102,7 @@ export default function BlogFilter({ posts: staticPosts }: { posts: Post[] }) {
               className="cut"
               aria-pressed={category === c}
               data-extra={i > 2}
-              onClick={() => {
-                setCategory(c)
-                setShown(batch)
-              }}
+              onClick={() => filter(c, tag)}
             >
               {c === '全部' ? '分类「全部」' : c || '全部'}
             </button>
@@ -153,10 +171,7 @@ export default function BlogFilter({ posts: staticPosts }: { posts: Post[] }) {
               key={t}
               className="chip foil"
               aria-pressed={tag === t}
-              onClick={() => {
-                setTag(t === tag ? '' : t)
-                setShown(batch)
-              }}
+              onClick={() => filter(category, t === tag ? '' : t)}
             >
               # {t}
             </button>
@@ -188,11 +203,9 @@ export default function BlogFilter({ posts: staticPosts }: { posts: Post[] }) {
             没有匹配的文章。
             <button
               onClick={() => {
-                setTag('')
-                setCategory('')
+                filter('', '')
                 setQuery('')
                 setShowTags(false)
-                setShown(batch)
               }}
             >
               清空筛选

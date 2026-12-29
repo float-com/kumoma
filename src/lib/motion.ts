@@ -231,9 +231,9 @@ function allowWord(e: PointerEvent) {
     e.button === 0 &&
     e.isPrimary &&
     particlesOn() &&
-    !/^\/studio(?:\/|$)/.test(location.pathname) &&
+    !/^\/(?:studio|resume)(?:\/|$)/.test(location.pathname) &&
     e.target instanceof Element &&
-    !e.target.closest(quietClickSelector) &&
+    !e.target.closest(quietClickSelector + ', .resume-sheet') &&
     !window.getSelection()?.toString().trim()
   )
 }

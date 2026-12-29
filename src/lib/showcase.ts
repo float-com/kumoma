@@ -10,6 +10,7 @@ export type WorkItem = Pick<
   Project,
   'slug' | 'name' | 'subtitle' | 'summary' | 'cover' | 'screenshots' | 'tags' | 'highlights' | 'review'
 > & {
+  id?: string | null
   kind: string
   kind_label: string
   frontend: string[]
@@ -124,13 +125,12 @@ export function mergeAssets(data: AssetsData | undefined, defaults: readonly Ass
   return [...items, ...defaults.filter((a) => !shadowed.has(a.id)).map((a) => ({ ...a, file: a.file || '' }))]
 }
 
-export function homeWorks(data?: WorksData) {
-  const all = mergeWorks(data)
+export function homeWorks(data?: WorksData, all = mergeWorks(data)) {
   const find = (slug?: string) => all.find((w) => w.slug === slug)
   const pinned = find(data?.secondary_slug)
   const main = find(data?.featured_slug) ?? find(flagship.slug) ?? all.find((w) => w !== pinned) ?? all[0]
-  const secondary =
-    pinned ?? all.find((w) => w.slug === fullstack.slug && w !== main) ?? all.find((w) => w !== main)
+  const rest = all.filter((w) => w.slug !== main?.slug)
+  const secondary = rest.find((w) => w === pinned) ?? rest.find((w) => w.slug === fullstack.slug) ?? rest[0]
   return { main, secondary }
 }
 

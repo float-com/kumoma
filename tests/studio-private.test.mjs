@@ -134,9 +134,9 @@ test('模拟 2100 张图时每次只载入 24 张，连点不重复请求，搜�
     const params = url.searchParams
     calls.push({ params, signal })
     assert.equal(params.get('limit'), '24')
-    const offset = Number(params.get('offset'))
-    if (offset === 48) return pending.promise
-    const rows = params.get('q') ? [photo(2100)] : Array.from({ length: 24 }, (_, i) => photo(offset + i))
+    const before = Number(params.get('before_id') || 2101)
+    if (before === 2053) return pending.promise
+    const rows = params.get('q') ? [photo(2100)] : Array.from({ length: 24 }, (_, i) => photo(before - 1 - i))
     return Response.json(rows, { headers: { 'X-Total-Count': params.get('q') ? '1' : '2100' } })
   })
   const images = () => walk(view.draw()).filter((n) => n.type === 'img')
@@ -149,7 +149,8 @@ test('模拟 2100 张图时每次只载入 24 张，连点不重复请求，搜�
   more.onClick()
   await view.flush()
   assert.equal(images().length, 48)
-  assert.deepEqual(calls.map(({ params }) => params.get('offset')), ['0', '24'])
+  assert.deepEqual(calls.map(({ params }) => params.get('before_id')), [null, '2077'])
+  assert.equal(calls[1].params.has('offset'), false)
   view.button('加载更多').onClick()
   view.find((n) => n.props['aria-label'] === '搜索图床').onChange({ target: { value: ' /uploads/2100.png ' } })
   view.draw()
