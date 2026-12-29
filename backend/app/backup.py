@@ -71,11 +71,12 @@ def create_backup(conn: sqlite3.Connection, folder: Path) -> Path:
         with ZipFile(archive, "w", compression=ZIP_DEFLATED, compresslevel=5) as output:
             output.write(database, "kumoma.db")
             # 排除内部时钟及未来添加的非公开设置。复位后的简历只保留版本，不导出空内容。
-            for key in SITE_LABELS:
-                row = snapshot.execute("SELECT value_json FROM site_settings WHERE key=?", (key,)).fetchone()
-                if row and row["value_json"] != "null":
-                    data = json.loads(row["value_json"])
-                    output.writestr(f"site/{key}.json", json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+            settings = snapshot.execute("""
+                SELECT key,value_json FROM site_settings
+                WHERE key IN (SELECT value FROM json_each(?)) AND value_json != 'null' ORDER BY key
+            """, (json.dumps(list(SITE_LABELS)),))
+            for key, value in settings:
+                output.writestr(f"site/{key}.json", json.dumps(json.loads(value), ensure_ascii=False, indent=2) + "\n")
             used: set[str] = set()
             rows = snapshot.execute("SELECT * FROM posts WHERE content_md IS NOT NULL ORDER BY slug")
             for row in rows:

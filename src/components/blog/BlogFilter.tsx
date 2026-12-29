@@ -1,150 +1,125 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { navigate } from 'astro:transitions/client'
-import { ChevronDown, Search, Shuffle } from 'lucide-react'
+import { Search, Shuffle } from 'lucide-react'
 import { useRemote, useStudioPreview } from '../../lib/remote'
+import { useLiveSetting } from '../../lib/useLiveSetting'
 import { columnsOf, readUrl, mergePosts, filterPosts } from '../../lib/articles'
+import { filterUrl, readFilters, tagCounts, toggleTag } from '../../lib/blogFilters'
+import { volumes, type Shelf } from '../../lib/columns'
 import { siteDate } from '../../lib/siteDate'
 import type { EditorEntry, PostSummary } from '../../lib/api'
 import PostList, { type Post } from './PostList'
+import Bookshelf from './Bookshelf'
+import TagPicker from './TagPicker'
 
 const batch = 30
 
 export default function BlogFilter({ posts: staticPosts }: { posts: Post[] }) {
   const { data, error, reload } = useRemote<PostSummary[]>('/api/posts')
+  const settings = useLiveSetting<Shelf>('columns')
   const studio = useStudioPreview<EditorEntry[]>('/api/studio/posts')
-  const privateEntries = studio.data?.filter((entry) => entry.status === 'private') ?? []
+  const privateEntries = useMemo(
+    () => studio.data?.filter((p) => p.status === 'private') ?? [],
+    [studio.data],
+  )
   const [privateOnly, setPrivateOnly] = useState(false)
   const viewingPrivate = privateOnly && privateEntries.length > 0
-  const posts: Post[] = viewingPrivate
-    ? privateEntries.map((p) => ({
-        title: p.title,
-        slug: p.slug,
-        href: readUrl(p.slug) + '&preview=studio',
-        date: siteDate(p.updated_at),
-        timestamp: Date.parse(p.updated_at),
-        preset: p.style_preset,
-        category: p.category || p.columns?.[0] || '未分类',
-        columns: columnsOf(p),
-        tags: p.tags || [],
-        summary: p.summary || '',
-        relatedProjects: [],
-        series: undefined,
-        seriesOrder: undefined,
-        minutes: 0,
-        words: 0,
-      }))
-    : mergePosts(staticPosts, data)
+  const posts: Post[] = useMemo(
+    () =>
+      viewingPrivate
+        ? privateEntries.map((p) => ({
+            title: p.title,
+            slug: p.slug,
+            href: readUrl(p.slug) + '&preview=studio',
+            date: siteDate(p.updated_at),
+            timestamp: Date.parse(p.updated_at),
+            preset: p.style_preset,
+            category: p.category || p.columns?.[0] || '未分类',
+            columns: columnsOf(p),
+            tags: p.tags || [],
+            summary: p.summary || '',
+            relatedProjects: [],
+            series: undefined,
+            seriesOrder: undefined,
+            minutes: 0,
+            words: 0,
+          }))
+        : mergePosts(staticPosts, data),
+    [viewingPrivate, privateEntries, staticPosts, data],
+  )
   const [shown, setShown] = useState(batch)
-  const [expanded, setExpanded] = useState(false)
-  const columns = [...new Set(posts.flatMap(columnsOf))]
-  const [category, setCategory] = useState('')
-  const [tag, setTag] = useState('')
-  const [showTags, setShowTags] = useState(false)
+  const [filter, setFilter] = useState({ category: '', tags: [] as string[] })
   const [query, setQuery] = useState('')
+  const { category, tags: selectedTags } = filter
+  const books = useMemo(() => volumes(posts, settings.data?.items), [posts, settings.data])
+  const scoped = useMemo(() => (category ? filterPosts(posts, category, [], '') : posts), [posts, category])
+  const counts = useMemo(() => tagCounts(scoped, selectedTags), [scoped, selectedTags])
+  const results = filterPosts(scoped, '', selectedTags, query)
+
+  function switchView(own = false) {
+    setPrivateOnly(own)
+    setFilter(readFilters(own || typeof location === 'undefined' ? '' : location.search))
+    setQuery('')
+    setShown(batch)
+  }
   useEffect(() => {
-    if (typeof location === 'undefined') return
-    function restore() {
-      const params = new URLSearchParams(location.search)
-      setPrivateOnly(false)
-      setCategory(params.get('category') || '')
-      setTag(params.get('tag') || '')
-      setQuery('')
-      setShown(batch)
-    }
+    const restore = () => switchView()
     restore()
     if (typeof window === 'undefined') return
     window.addEventListener('popstate', restore)
     return () => window.removeEventListener('popstate', restore)
   }, [])
+  useEffect(() => {
+    if (privateOnly && !viewingPrivate) switchView()
+  }, [privateOnly, viewingPrivate])
 
-  function filter(nextCategory: string, nextTag: string) {
-    setCategory(nextCategory)
-    setTag(nextTag)
+  function update(category: string, tags: string[]) {
+    setFilter({ category, tags })
     setShown(batch)
-    // 私密专栏及标签只存在组件内，不写入可复制的地址或浏览器历史。
-    if (viewingPrivate || typeof history === 'undefined') return
-    const url = new URL(location.href)
-    for (const [key, val] of [['category', nextCategory], ['tag', nextTag]]) {
-      if (val) url.searchParams.set(key, val)
-      else url.searchParams.delete(key)
-    }
-    history.replaceState(history.state, '', url)
+    // 私密专栏及标签不进入 URL。退出后从原网址恢复公开筛选。
+    if (privateOnly || typeof history === 'undefined') return
+    const url = filterUrl(location.href, category, tags)
+    if (url.href !== location.href) history.pushState(history.state, '', url)
   }
-  const tags = Array.from(new Set(posts.flatMap((p) => p.tags)))
-  const results = filterPosts(posts, category, tag, query)
   return (
     <>
+      <Bookshelf
+        key={String(viewingPrivate)}
+        books={books}
+        category={category}
+        select={(name) => update(name, selectedTags)}
+      >
+        {privateEntries.length > 0 && (
+          <button
+            type="button"
+            className="shelf-own"
+            aria-pressed={viewingPrivate}
+            onClick={() => switchView(!viewingPrivate)}
+          >
+            🔒 仅自己可见（{privateEntries.length}）
+          </button>
+        )}
+      </Bookshelf>
       <div className="blog-tools">
-        <div
-          className="filters"
-          role="group"
-          aria-label="文章分类"
-          data-collapsed={columns.length > 5 && !expanded}
-        >
-          {privateEntries.length > 0 && (
-            <button
-              type="button"
-              className="cut"
-              aria-pressed={viewingPrivate}
-              onClick={() => {
-                setPrivateOnly(!viewingPrivate)
-                filter('', '')
-                setQuery('')
-                setExpanded(false)
-              }}
-            >
-              🔒 仅自己可见（{privateEntries.length}）
-            </button>
-          )}
-          {['', ...columns].map((c, i) => (
-            <button
-              key={c}
-              className="cut"
-              aria-pressed={category === c}
-              data-extra={i > 2}
-              onClick={() => filter(c, tag)}
-            >
-              {c === '全部' ? '分类「全部」' : c || '全部'}
-            </button>
-          ))}
-          {columns.length > 5 && (
-            <button
-              type="button"
-              className="column-toggle"
-              aria-expanded={expanded}
-              onClick={() => setExpanded(!expanded)}
-            >
-              {expanded ? '收起专栏' : '展开全部专栏'}
-            </button>
-          )}
-        </div>
         <label className="search-box">
-          <Search size={18} />
+          <Search size={17} />
           <input
             type="search"
             aria-label="搜索文章"
             value={query}
+            placeholder="搜索文章…"
             onChange={(e) => {
               setQuery(e.target.value)
               setShown(batch)
             }}
-            placeholder="搜索文章…"
           />
         </label>
-      </div>
-      <div className="blog-refine">
-        {tags.length >= 8 && (
-          <button
-            type="button"
-            className="more tag-toggle"
-            aria-expanded={showTags}
-            aria-controls="article-tags"
-            onClick={() => setShowTags(!showTags)}
-          >
-            标签筛选 · 已选 {tag ? 1 : 0}
-            <ChevronDown size={15} aria-hidden="true" />
-          </button>
-        )}
+        <TagPicker
+          key={String(viewingPrivate) + category}
+          counts={counts}
+          selected={selectedTags}
+          toggle={(tag) => update(category, toggleTag(selectedTags, tag))}
+        />
         {posts.length > 1 && (
           <button
             type="button"
@@ -165,19 +140,17 @@ export default function BlogFilter({ posts: staticPosts }: { posts: Post[] }) {
             随手翻一篇
           </button>
         )}
-        <div id="article-tags" className="tag-filter" role="group" aria-label="文章标签">
-          {tags.map((t) => (
-            <button
-              key={t}
-              className="chip foil"
-              aria-pressed={tag === t}
-              onClick={() => filter(category, t === tag ? '' : t)}
-            >
-              # {t}
-            </button>
-          ))}
-        </div>
       </div>
+      {selectedTags.length > 0 && (
+        <div className="tag-matches">
+          <span role="status">
+            已选 {selectedTags.length} 个标签 · 同时匹配 {results.length} 篇
+          </span>
+          <button className="more" type="button" onClick={() => update(category, [])}>
+            清空标签
+          </button>
+        </div>
+      )}
       {error && (
         <p className="sync-info">
           在线文章暂时无法同步，静态文章仍可阅读。{' '}
@@ -203,9 +176,8 @@ export default function BlogFilter({ posts: staticPosts }: { posts: Post[] }) {
             没有匹配的文章。
             <button
               onClick={() => {
-                filter('', '')
+                update('', [])
                 setQuery('')
-                setShowTags(false)
               }}
             >
               清空筛选

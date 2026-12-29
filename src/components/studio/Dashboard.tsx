@@ -1,175 +1,14 @@
+import '../../styles/studio-dashboard.css'
 import { useState, type SubmitEvent } from 'react'
-import {
-  Activity,
-  Archive,
-  ArrowUpRight,
-  Download,
-  FileText,
-  Gamepad2,
-  RefreshCw,
-  Save,
-  Star,
-} from 'lucide-react'
+import { Archive, ArrowUpRight, Download, Save, Star } from 'lucide-react'
 import { site } from '../../config/site'
-import { api, ApiError, errorText, type Popular, type SiteNow, type Stats } from '../../lib/api'
+import { api, ApiError, errorText, type SiteNow } from '../../lib/api'
 import { useRemote } from '../../lib/remote'
 import { notify } from '../../lib/feedback'
+import Visits from './Visits'
 import { useFormRevision } from './useFormRevision'
 
 type Props = { token: string; setDirty: (dirty: boolean) => void }
-
-function Trend({ daily }: Pick<Stats, 'daily'>) {
-  const peak = Math.max(...daily.map((d) => d.views), 1)
-  const points = daily.map(({ views }, index) => ({
-    x: 46 + index * 94,
-    y: 169 - (views / peak) * 135,
-  }))
-  const line = points.map((p) => p.x + ',' + p.y).join(' ')
-  return (
-    <figure className="trend-plot">
-      <svg viewBox="0 0 656 198" role="img" aria-label="近七日访问量趋势图">
-        <title>{daily.map((d) => d.day + '，' + d.views + ' 次').join('。')}</title>
-        <defs>
-          <linearGradient id="daily-amber" x2="0" y2="1">
-            <stop stopColor="var(--accent-gold)" stopOpacity="0.48" />
-            <stop offset="1" stopColor="var(--accent-gold)" stopOpacity="0.03" />
-          </linearGradient>
-        </defs>
-        {[34, 79, 124, 169].map((y) => (
-          <line
-            key={y}
-            x1="0"
-            x2="656"
-            y1={y}
-            y2={y}
-            stroke="var(--border-line)"
-            strokeDasharray={y === 169 ? '0' : '4 6'}
-          />
-        ))}
-        <polygon points={'46,169 ' + line + ' 610,169'} fill="url(#daily-amber)" />
-        <polyline
-          points={line}
-          fill="none"
-          stroke="var(--accent-amber)"
-          strokeWidth="3"
-          strokeLinejoin="round"
-        />
-        {points.map(({ x, y }, i) => (
-          <g key={daily[i].day}>
-            <line
-              x1={x}
-              x2={x}
-              y1={y}
-              y2="169"
-              stroke="var(--accent-amber)"
-              strokeOpacity=".28"
-              strokeDasharray="3 5"
-            />
-            {i === points.length - 1 && (
-              <circle cx={x} cy={y} r="13" fill="var(--accent-gold)" opacity=".26" />
-            )}
-            <circle cx={x} cy={y} r="5" fill="var(--bg-surface)" stroke="var(--tea)" strokeWidth="3" />
-            <text x={x} y={y - 15} textAnchor="middle" fill="var(--text-primary)">
-              {daily[i].views}
-            </text>
-          </g>
-        ))}
-      </svg>
-      <figcaption>
-        {daily.map(({ day, views }, i) => (
-          <time key={day} dateTime={day} title={day + ' · ' + views + ' 次'}>
-            {i === daily.length - 1 ? '今天' : day.slice(5).replace('-', '/')}
-            <span className="sr-only">{views} 次访问</span>
-          </time>
-        ))}
-      </figcaption>
-    </figure>
-  )
-}
-
-function Ranking({ items, works = false }: { items: Popular[]; works?: boolean }) {
-  const Icon = works ? Gamepad2 : FileText
-  return (
-    <div className="ranking">
-      <h3>
-        <Icon size={17} />
-        热门{works ? '作品' : '文章'}
-        <small>TOP 05</small>
-      </h3>
-      {items.length ? (
-        <ol>
-          {items.map((entry, i) => {
-            const summary = (
-              <>
-                <span>0{i + 1}</span>
-                <strong>{entry.title}</strong>
-                <b>{entry.views}</b>
-              </>
-            )
-            return (
-              <li key={entry.path ?? `archive-${i}`}>
-                {entry.path && !entry.archived ? (
-                  <a href={entry.path} target="_blank" rel="noopener" title={entry.title}>
-                    {summary}
-                  </a>
-                ) : (
-                  <div className="flex min-h-[50px] items-center gap-3 py-2" title={entry.title}>
-                    {summary}
-                    <small className="shrink-0">已归档</small>
-                  </div>
-                )}
-              </li>
-            )
-          })}
-        </ol>
-      ) : (
-        <p className="blank-row">还没有访问记录</p>
-      )}
-    </div>
-  )
-}
-
-function Visits({ token }: Pick<Props, 'token'>) {
-  const { data, error, reload } = useRemote<Stats>('/api/studio/stats', token)
-  return (
-    <section className="panel dashboard-visits">
-      <div className="section-head">
-        <h2>
-          <Activity size={20} />
-          访问概览
-        </h2>
-        <button type="button" className="more" onClick={() => void reload()}>
-          <RefreshCw size={15} />
-          刷新
-        </button>
-      </div>
-      {error && <p role="alert">{error}</p>}
-      {data ? (
-        <div className="visits-grid">
-          <div className="visits-chart">
-            <div className="pv-summary">
-              <div>
-                累计访问 <b>{data.total_views.toLocaleString('zh-CN')}</b>
-              </div>
-              <div>
-                近 7 天 <b>{data.daily.reduce((sum, d) => sum + d.views, 0).toLocaleString('zh-CN')}</b>
-              </div>
-              <div>
-                今日 <b>{data.daily.at(-1)?.views.toLocaleString('zh-CN')}</b>
-              </div>
-            </div>
-            <Trend daily={data.daily} />
-            <p className="dashboard-hint">按北京时间统计。同一访客在 10 分钟内重复打开同一页只计一次。</p>
-          </div>
-          <Ranking items={data.top_posts} />
-          <Ranking items={data.top_works} works />
-        </div>
-      ) : (
-        !error && <p role="status">正在读取访问记录…</p>
-      )}
-    </section>
-  )
-}
 
 function NowEditor({ token, setDirty }: Props) {
   const { data, error, reload, setData } = useRemote<Partial<SiteNow>>('/api/site-now')
@@ -313,7 +152,15 @@ function NowEditor({ token, setDirty }: Props) {
   )
 }
 
+const backupKey = 'kumoma-last-backup'
 function Backup({ token }: Pick<Props, 'token'>) {
+  const [last, setLast] = useState(() => {
+    try {
+      return localStorage.getItem(backupKey) || ''
+    } catch {
+      return ''
+    }
+  })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   async function download() {
@@ -334,6 +181,13 @@ function Backup({ token }: Pick<Props, 'token'>) {
       link.click()
       link.remove()
       window.setTimeout(() => URL.revokeObjectURL(url), 30000)
+      const time = new Date().toLocaleString('zh-CN', { hour12: false })
+      setLast(time)
+      try {
+        localStorage.setItem(backupKey, time)
+      } catch {
+        /* 禁用存储时仅在本次显示 */
+      }
       notify('备份包已生成', 'note', filename)
     } catch (e) {
       setError(errorText(e))
@@ -347,6 +201,9 @@ function Backup({ token }: Pick<Props, 'token'>) {
         <Archive size={20} />
         数据备份
       </h2>
+      <p>
+        一键将文章、评论、点赞与全部站点配置打包存档为 .zip（不含图床原文件），用于换服务器迁移或误删恢复。
+      </p>
       <div className="backup-sheet">
         <div className="code-label">
           <b>ZIP</b>
@@ -367,7 +224,8 @@ function Backup({ token }: Pick<Props, 'token'>) {
           </div>
         </dl>
       </div>
-      <p className="dashboard-hint">备份含私密稿、草稿和留言数据，请妥善保管。静态源码与图床原文件需单独备份。</p>
+      <p className="dashboard-hint">压缩包包含私密内容，请妥善保管。静态源码与图床原文件需单独备份。</p>
+      <small className="dashboard-hint">本机上次发起下载 · {last || '暂无记录'}</small>
       {error && <p role="alert">{error}</p>}
       <button type="button" className="btn primary cut" disabled={busy} onClick={download}>
         <Download size={17} />
@@ -377,10 +235,10 @@ function Backup({ token }: Pick<Props, 'token'>) {
   )
 }
 
-export default function Dashboard(props: Props) {
+export default function Dashboard(props: Props & { active: boolean; openDiscussion: () => void }) {
   return (
     <div className="dashboard">
-      <Visits token={props.token} />
+      <Visits token={props.token} active={props.active} openDiscussion={props.openDiscussion} />
       <NowEditor {...props} />
       <Backup token={props.token} />
     </div>

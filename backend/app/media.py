@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import lru_cache
@@ -480,8 +481,13 @@ def post_media(cover: str | None, content: str | None, storage: MediaStorage) ->
     return urls
 
 
+def managed_links(links: Iterable[str | None], storage: MediaStorage) -> set[str]:
+    """动态、站点配置和专栏封面共用相同的受管对象边界。"""
+    return {url for raw in links if (url := managed_media_url(raw, storage))}
+
+
 def note_media(image: str | None, link: str | None, storage: MediaStorage) -> set[str]:
-    return {url for raw in (image, link) if (url := managed_media_url(raw, storage))}
+    return managed_links((image, link), storage)
 
 
 def check_media(conn: sqlite3.Connection, urls: set[str], previous: set[str] | None = None) -> None:

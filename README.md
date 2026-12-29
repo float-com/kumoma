@@ -18,7 +18,7 @@
   <img src="https://img.shields.io/badge/SQLite-WAL_8_Tables-003b57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite WAL" />
   <img src="https://img.shields.io/badge/CodeMirror_6-公开页_0_B-c87d32?style=flat-square" alt="CodeMirror 6 公开页 0 B" />
   <img src="https://img.shields.io/badge/KaTeX-按需_0_B-8b6d3c?style=flat-square" alt="KaTeX 按需 0 B" />
-  <img src="https://img.shields.io/badge/Tests-489_Passing-2e7d32?style=flat-square" alt="489 项自动化测试通过" />
+  <img src="https://img.shields.io/badge/Tests-521_Passing-2e7d32?style=flat-square" alt="521 项自动化测试通过" />
 </p>
 
 <p>
@@ -54,7 +54,7 @@
 | **⚡ 2 核 4 GB 极致轻量化** | Astro 5 静态公开层 + React 19 Islands，**20 个公开入口**初始引入 CodeMirror 6 **0 B**、KaTeX **0 B**、CMS 管理面板 **0 B**；静态中文字体减重约 40%；后端单 Uvicorn + SQLite WAL（8 张业务表），常驻内存仅约 **35–60 MB**。 |
 | **🛡️ 工业级内容与数据安全** | ASGI 网关前置 JWT 鉴权（未授权零正文消费）；文章/配置修订号乐观锁 + 409 字段级差异对照；跨标签活跃心跳本地草稿快照；图床两阶段并发防断链删图；一键导出 SQLite 原生快照 + Markdown + 站点配置 ZIP。 |
 | **☁️ 双引擎图床 × 30 MiB 视频直传** | 默认本机 WebP 自动转码与动图隐私校验（`/uploads/`），环境变量一键切换 **腾讯云 COS 私有桶 + CDN 回源**，支持 30 MiB MP4/WebM 浏览器预签名直传与 B 站 BV 号懒加载。 |
-| **✅ 489 项自动化测试护航** | `306` 项前端测试 + `183` 项后端测试 + `641` 个站内路径与分块体积硬门槛巡检；配合 GitHub Actions CI 与 Windows 一键原子发布脚本（支持失败自动回滚）。 |
+| **✅ 521 项自动化测试护航** | `327` 项前端测试 + `194` 项后端测试 + `654` 个站内路径与分块体积硬门槛巡检；配合 GitHub Actions CI 与 Windows 一键原子发布脚本（支持失败自动回滚）。 |
 
 ---
 
@@ -146,11 +146,11 @@ flowchart LR
 | 指标项 | 实测结果 |
 | --- | --- |
 | **前端架构** | Astro 5（`output: 'static'`）+ React 19 Islands + Tailwind CSS 4 + Lucide + Framer Motion，共 **20 个公开 HTML 入口** |
-| **CodeMirror 6 体积** | 原始 `327,653 B` / gzip **`108,049 B`**（≤ `160,000 B` 硬预算），**20 个公开页引入 0 B** |
+| **CodeMirror 6 体积** | 原始 `327,653 B` / gzip **`108,048 B`**（≤ `160,000 B` 硬预算），**20 个公开页引入 0 B** |
 | **KaTeX 与语法高亮** | JS gzip **`78,261 B`** / CSS gzip `8,095 B`，**公开首屏 0 B**；高亮支持 TypeScript / Java / C++ / C / Go / Python / Rust 等 |
-| **可视 CMS 面板** | 作品集、素材库与在线简历管理模块按需拆包，公开页及未登录写作台初始引入 **0 B** |
+| **可视 CMS 面板** | 专栏书架、作品集、素材库、在线简历与观测台管理模块按需拆包，公开页及未登录写作台初始引入 **0 B** |
 | **后端与数据库** | Python 3.12 + FastAPI + 单 Worker Uvicorn + SQLite WAL（8 张业务表，外键约束，常驻内存 35–60 MB） |
-| **自动化测试与巡检** | 前端 `306` + 后端 `183` = **489 项自动化测试全通过**；产物巡检 **641 个站内地址** 0 缺失 |
+| **自动化测试与巡检** | 前端 `327` + 后端 `194` = **521 项自动化测试全通过**；产物巡检 **654 个站内地址** 0 缺失 |
 
 <details>
 <summary><strong>展开查看：仓库目录结构总览</strong></summary>
@@ -171,11 +171,11 @@ kumoma/
 ├── backend/
 │   ├── app/             # FastAPI 路由、SQLite WAL、媒体双引擎、鉴权与在线备份
 │   ├── scripts/         # 本地初始化、静态迁移、CSDN 归档安全预演、密码哈希
-│   └── tests/           # 183 项隔离后端与安全回归测试
+│   └── tests/           # 194 项隔离后端与安全回归测试
 ├── public/              # 静态图片、原创配乐 komorebi.m4a、动态大厅视频、H5 Demo
 ├── deploy/              # Linux systemd、Nginx/Caddy 模板与 Windows 原子发布脚本
 ├── scripts/             # dev:full 联动启动、产物硬校验 verify-dist、CSDN 迁移脚本
-└── tests/               # 306 项前端单测与 Linux 发布演练脚本
+└── tests/               # 327 项前端单测与 Linux 发布演练脚本
 ```
 
 </details>
@@ -215,7 +215,7 @@ npm run dev:full
 | 本地入口 | 地址 | 说明 |
 | --- | --- | --- |
 | **云隙首页** | [http://localhost:4321/](http://localhost:4321/) | 追加 `?replay=1` 可随时重温 1.8 秒双层云幕开场 |
-| **五标签写作台** | [http://localhost:4321/studio/](http://localhost:4321/studio/) | 管理文章、作品集、素材库、在线简历、图床与备份 |
+| **五标签写作台** | [http://localhost:4321/studio/](http://localhost:4321/studio/) | 管理文章与专栏书架、作品集、素材库、在线简历、图床和备份 |
 | **在线简历 / RSS** | [http://localhost:4321/resume/](http://localhost:4321/resume/) · [/rss/](http://localhost:4321/rss/) | 支持原版 PDF 下载、A4 打印与动态合并 RSS |
 | **健康探针 / API 文档** | [http://localhost:4321/api/health](http://localhost:4321/api/health) · [Swagger Docs](http://127.0.0.1:8000/api/docs) | 实时监控节点耗时、内存与后端接口 |
 
@@ -224,14 +224,14 @@ npm run dev:full
 ```powershell
 npm run check                                                        # Astro 与 TypeScript 类型检查（0 错误/警告）
 npm run build                                                        # 构建静态产物、独立搜索索引、RSS 与站点地图
-npm run verify                                                       # 产物硬巡检 641 个地址、大小写、CodeMirror/KaTeX 体积门槛
-npm test                                                             # 306 项前端自动化测试
+npm run verify                                                       # 产物硬巡检 654 个地址、大小写、CodeMirror/KaTeX 体积门槛
+npm test                                                             # 327 项前端自动化测试
 Push-Location backend
-& .\.venv\Scripts\python.exe -B -m unittest discover -s tests -v     # 183 项隔离后端与并发安全测试
+& .\.venv\Scripts\python.exe -B -m unittest discover -s tests -v     # 194 项隔离后端与并发安全测试
 Pop-Location
 ```
 
-推送至 `main` 时，[GitHub Actions](.github/workflows/ci.yml) 会自动执行完整构建、产物巡检与全部 489 项前后端测试。
+推送至 `main` 时，[GitHub Actions](.github/workflows/ci.yml) 会自动执行完整构建、产物巡检与全部 521 项前后端测试。
 
 ---
 
@@ -243,7 +243,10 @@ Pop-Location
 
 登录 [写作台](http://localhost:4321/studio/) 后，可直接在网页端增删改查并实时生效，无需重新构建前端：
 
-- **文章管理**：在线编写 Markdown（支持公式、Mermaid、代码高亮）、上传配图、设置草稿 / 仅自己可见 / 已发布与多专栏归属。
+- **文章管理 → 文章库** 支持 Markdown、公式、Mermaid、代码高亮、配图与一稿多专栏。可存为草稿、设为仅自己可见或公开发布。
+- **文章管理 → 专栏书架** 汇总静态与在线文章的专栏。可预设专栏、编辑导语、选用五款和纸封面或上传图片、置顶和调整顺序。最多保存 60 项自定义配置，每个名称最多 32 字，导语最多 120 字。已配置的名称与封面等信息可通过 `/api/columns` 公开读取。仅含私密稿或草稿的名称需要主动创建公开配置，预备专栏有公开文章后才会出现在访客书架。
+- **博客筛选** 选中专栏后会按该范围统计标签热度。多个标签取交集，可分享 `/blog/?tags=Java,Axum`，旧的 `?tag=Java` 仍可用。私密视图不会把所选标签或专栏写进地址栏。
+- **看板与备份** 观测台按北京时间展示今天、最近 7 天和 30 天的访问量、内容与互动概况。当前台看板可见时每 15 秒同步，可暂停或手动刷新。切回可见标签页会立即补刷。
 - **作品与素材**：创建作品卡带、上传封面/截图/短视频或关联 B 站 BV 号、指定首页双推荐位、隐藏内置示例、维护素材库及许可方式。
 - **在线简历**：六组折叠表单编辑教育、荣誉、技能、项目与足迹，直接关联在线作品、上传脱敏证书图与原版 PDF 简历。
 
@@ -287,7 +290,7 @@ Pop-Location
   - 短视频：本机模式上限 **10 MiB**；COS 模式支持 5 分钟有效预签名浏览器直传最多 **30 MiB** MP4 / WebM（长视频推荐使用 B 站 BV 号懒加载）。
 
 ### 一键备份、整库恢复与静态导入
-- 写作台「看板 & 备份」可一键导出 `kumoma-backup-YYYYMMDD.zip`（含 `kumoma.db` 原生快照、所有在线 Markdown 与 `site/*.json` 站点配置）。请另行备份本机上传目录或 COS 对象，且切勿将备份包放入公开静态目录。
+- 写作台「看板 & 备份」可一键导出 `kumoma-backup-YYYYMMDD.zip`（含 `kumoma.db` 原生快照、所有在线 Markdown 与 `site/*.json` 站点配置，含已保存的 `site/columns.json`）。请另行备份本机上传目录或 COS 对象，且切勿将备份包放入公开静态目录。
 - **整库恢复**：先在隔离目录用快照副本执行 `PRAGMA integrity_check` 与启动核验；正式切换前停止写入、备份现库，使用已验证快照替换并配套恢复媒体（避免混用旧库 `-wal` / `-shm` 文件）。
 - **静态转在线迁移**（将 `src/content/blog/` 转为在线可编辑稿，跳过已有在线稿并预检 `read` 保留名冲突）：
 
@@ -359,7 +362,8 @@ python -m pip install cos-python-sdk-v5
 
 - **背景音乐（《木漏れ日》）**：默认指向 32 秒原创循环音频 `public/audio/komorebi.m4a`。普通页面首帧尝试起播，遇浏览器限制则在下次有效点击/按键后 800 ms 柔滑淡入；输入框、密码框、菜单箭头、跳过开场与直达 `/resume/` 绝不误播；站内播放中切入 `/resume/` 自动收起黑胶并无缝续播；断网/404 失败后自动静默，仅保留右下角手动重载按钮。
 - **H5 试玩台替换**：默认试玩位于 [public/demos/xiaohutao/index.html](public/demos/xiaohutao/index.html)（支持方向键 / A·D / 触屏拖动、空格暂停、R 重开，亦可独立离线打开）。替换为自己的 H5 / WebGL 作品时，将文件放入 `public/demos/<slug>/` 并在写作台或 `src/config/projects.ts` 中配置路径即可。
-- **在线简历 PDF**：写作台上传并保存原版 PDF 后，简历页显示「下载 PDF 简历」与「打印本页」；未上传原件时可通过「打印 / 另存为 PDF」保存矢量 A4 单页（自动隐藏导航与交互控件）。纯静态模式可将文件放至 `public/files/resume.pdf` 并在 `src/config/resume.ts` 配置 `pdfUrl`。
+- **保存 PDF** 直接保存文件，优先使用写作台已保存的 PDF，其次使用 `src/config/resume.ts` 的 `pdfUrl`，未配置时提供 [A4 示例 PDF](public/files/resume.pdf)。纯静态站可将脱敏文件放到 `public/files/my-resume.pdf`，把 `pdfUrl` 设为 `/files/my-resume.pdf` 后重新构建。使用跨域 PDF 时，请允许站点来源通过 CORS 读取文件。
+- **打印简历** 使用当前网页内容，打印时展开项目并隐藏交互控件。在线修改简历不会重写下载文件，发布前请核实写作台显示的附件来源并同步更新 PDF。
 - **留言墙与动态 RSS**：`/guestbook/` 与 `/about/#guestbook` 共用留言墙，离线自动切回本机预览且恢复联网需显式确认，绝不私自上传；全站时间统一东八区（UTC+8）展示，阅读时长按 350 阅读单位/分钟持久化；`/rss.xml` 生产反代优先走 `/api/rss.xml` 动态合并（最近 50 篇），后端离线无缝回退静态 `dist/rss.xml`。
 
 </details>

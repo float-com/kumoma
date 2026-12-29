@@ -9,12 +9,12 @@ from uuid import NAMESPACE_URL, uuid5
 from fastapi import HTTPException
 
 from .db import next_revision
-from .media import MediaStorage, managed_media_url
-from .models import AssetsUpdate, ResumeUpdate, Work, WorksUpdate
+from .media import MediaStorage, managed_links
+from .models import AssetsUpdate, ColumnsUpdate, ResumeUpdate, Work, WorksUpdate
 
-SiteKey = Literal["resume", "works", "assets"]
-SITE_LABELS = {"resume": "简历", "works": "作品集", "assets": "素材库", "now": "补给站近况"}
-_MODELS = {"resume": ResumeUpdate, "assets": AssetsUpdate}
+SiteKey = Literal["resume", "works", "assets", "columns"]
+SITE_LABELS = {"resume": "简历", "works": "作品集", "assets": "素材库", "columns": "专栏书架", "now": "补给站近况"}
+_MODELS = {"resume": ResumeUpdate, "assets": AssetsUpdate, "works": WorksUpdate, "columns": ColumnsUpdate}
 
 
 def _legacy_id(slug: str) -> str:
@@ -103,7 +103,7 @@ def read_setting(conn: sqlite3.Connection, key: SiteKey) -> dict:
         # 简历复位时保留修订号，防止旧标签页覆盖复位操作。首次访问仍只需 configured。
         if key == "resume":
             return {"configured": False, **({"updated_at": row["updated_at"]} if row else {})}
-        empty = WorksUpdate(items=[]) if key == "works" else AssetsUpdate(items=[])
+        empty = _MODELS[key](items=[])
         return {"configured": False, **empty.model_dump(), "updated_at": None}
     data = (stored_works(json.loads(row["value_json"])) if key == "works"
             else _MODELS[key].model_validate_json(row["value_json"]))
@@ -141,15 +141,19 @@ def _media_links(key: str, data: dict) -> Iterator[str | None]:
         for asset in data.get("items", []):
             yield asset.get("image")
             yield asset.get("file")
+    elif key == "columns":
+        for column in data.get("items", []):
+            yield column.get("cover")
 
 
 def setting_media(key: str, data: dict | None, storage: MediaStorage) -> set[str]:
-    return {url for raw in _media_links(key, data or {}) if (url := managed_media_url(raw, storage))}
+    return managed_links(_media_links(key, data or {}), storage)
 
 
 def media_settings(conn: sqlite3.Connection, url: str, storage: MediaStorage) -> list[str]:
     used = set()
-    rows = conn.execute("SELECT key,value_json FROM site_settings WHERE key IN ('resume','works','assets')")
+    rows = conn.execute("SELECT key,value_json FROM site_settings WHERE key IN (SELECT value FROM json_each(?))",
+                        (json.dumps(list(_MODELS)),))
     for key, raw in rows:
         if url in setting_media(key, json.loads(raw), storage):
             used.add(key)

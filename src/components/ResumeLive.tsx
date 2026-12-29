@@ -14,11 +14,12 @@ import {
   Printer,
 } from 'lucide-react'
 
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRemote } from '../lib/remote'
 import { resume, skillLevels } from '../config/resume'
 import { demoProps } from '../config/projects'
-import { resumePdf } from '../lib/resume'
+import { useLiveSetting } from '../lib/useLiveSetting'
+import { resumeName, saveResume } from '../lib/saveResume'
 import {
   defaultResume,
   mergeWorks,
@@ -28,7 +29,7 @@ import {
   type ResumeData,
   type WorksData,
 } from '../lib/showcase'
-import { copyText, unlock } from '../lib/feedback'
+import { copyText, unlock, notify } from '../lib/feedback'
 import { imageReferrerPolicy } from '../lib/mediaPolicy'
 import PlayableConsoleModal from './works/PlayableConsoleModal'
 import { Honors } from './bento/Honors'
@@ -45,7 +46,7 @@ const example = defaultResume()
 const linkTarget = (url: string) => /^https?:\/\//i.test(url) ? '_blank' : undefined
 
 export default function ResumeLive() {
-  const { data, error, reload, loading } = useRemote<Snapshot<ResumeData>>('/api/resume')
+  const { data, error, reload, loading } = useLiveSetting<Snapshot<ResumeData>>('resume')
   const { data: works } = useRemote<WorksData>('/api/works')
   useEffect(() => {
     const opened = new Set<HTMLDetailsElement>()
@@ -79,8 +80,26 @@ export default function ResumeLive() {
     timeline,
     awards,
   } = live ?? example
-  const actions = resumeTools(live ? live.pdf_url : resumePdf(resume.pdfUrl))
+  const actions = resumeTools(live?.pdf_url)
   const pdf = actions.download
+  const filename = resumeName(name)
+  const [saving, setSaving] = useState(false)
+  const lock = useRef(false)
+  async function download() {
+    if (loading || lock.current) return
+    lock.current = true
+    setSaving(true)
+    try {
+      const result = await saveResume(pdf, filename)
+      if (result === 'saved') notify('简历已保存', 'note')
+      if (result === 'downloaded') notify('已发起 PDF 下载', 'note')
+    } catch {
+      notify('无法保存 PDF', 'warning', '请重试或使用「打印简历」。')
+    } finally {
+      lock.current = false
+      setSaving(false)
+    }
+  }
   const list = mergeWorks(works)
   return (
     <div className="resume-wrap">
@@ -90,25 +109,29 @@ export default function ResumeLive() {
           关于我
         </a>
         <div className="actions">
-          {pdf && (
-            <a
-              className="btn primary cut"
-              href={pdf}
-              rel="noopener noreferrer"
-              download
-              data-download-resume=""
-              referrerPolicy={imageReferrerPolicy(pdf)}
-            >
-              <Download size={16} />
-              下载 PDF 简历
-            </a>
-          )}
+          <a
+            className="btn primary cut"
+            href={pdf}
+            rel="noopener noreferrer"
+            download={filename}
+            data-download-resume=""
+            aria-disabled={loading || saving}
+            aria-busy={saving}
+            title={actions.sample ? '保存内置示例 PDF' : '保存 PDF 简历'}
+            referrerPolicy={imageReferrerPolicy(pdf)}
+            onClick={(e) => {
+              e.preventDefault()
+              void download()
+            }}
+          >
+            <Download size={16} />
+            {saving ? '正在保存…' : '保存 PDF'}
+          </a>
           <button type="button" className="btn cut" data-print-resume="" onClick={() => window.print()}>
             <Printer size={16} />
             {actions.print}
           </button>
         </div>
-        {actions.hint && <small className="resume-print-hint">{actions.hint}</small>}
         {error && (
           <small className="resume-print-hint" role="status">
             在线简历暂时无法读取，当前展示示例资料。{' '}

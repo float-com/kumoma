@@ -69,6 +69,12 @@ def assets(conn: DB):
     return read_setting(conn, "assets")
 
 
+@router.get("/columns")
+def columns(conn: DB):
+    # 只读取站长显式发布的书架配置。绝不从私密文章或草稿推断公开专栏。
+    return read_setting(conn, "columns")
+
+
 @router.get("/posts")
 def posts(conn: DB, category: str = Query("", max_length=32), tag: str = Query("", max_length=32),
           q: str = Query("", max_length=150)):

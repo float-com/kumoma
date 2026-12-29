@@ -1,0 +1,153 @@
+/* 书脊、封面与后台预览共用同一套印色。 */
+[data-ink='tea'] {
+  --ink: var(--copper);
+}
+[data-ink='sage'] {
+  --ink: var(--accent-sage);
+}
+[data-ink='walnut'] {
+  --ink: var(--shell);
+}
+[data-ink='amber'] {
+  --ink: #a36c24;
+}
+[data-ink='indigo'] {
+  --ink: #36546a;
+}
+.column-cover {
+  --sun: var(--accent-gold);
+  --leaf: #f6cd71;
+  display: block;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  aspect-ratio: 4 / 5;
+  border-radius: 4px 12px 4px 4px;
+  color: color-mix(in srgb, var(--ink), var(--deep) 14%);
+  background: color-mix(in srgb, var(--ink) 19%, #fff6df);
+}
+.column-cover:is([data-ink='amber'], [data-ink='sage']) {
+  --sun: #fff6df;
+}
+.column-cover[data-ink='amber'] {
+  --leaf: #dc862a;
+}
+.column-cover[data-ink='tea'] {
+  --sun: var(--accent-vermilion);
+}
+.column-cover :is(img, svg) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.column-cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 0 1px #50341a22,
+    inset 3px 0 3px #33210d13;
+  background: repeating-linear-gradient(8deg, #fff6df0c 0 1px, transparent 1px 3px);
+}
+.column-cover img {
+  filter: sepia(0.1);
+}
+.volume {
+  --binding: color-mix(in srgb, var(--ink), var(--text-primary) 12%);
+  display: grid;
+  align-items: center;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) 32%;
+  position: relative;
+  padding: 13px 13px 14px 24px;
+  text-align: left;
+  border-radius: 5px 14px 6px 5px;
+  border: 1px solid var(--border-line);
+  border-left: 5px solid var(--binding);
+  background:
+    linear-gradient(90deg, #241d1810, transparent 9px, #68432228 10px, #fff8e604 11px),
+    color-mix(in srgb, var(--ink) 4%, var(--bg-surface));
+  box-shadow:
+    0 2px var(--bg-surface),
+    0 3px var(--border-line),
+    0 6px 13px var(--shade);
+  transition:
+    border-color 0.18s,
+    box-shadow 0.18s,
+    transform 0.18s;
+  min-width: 0;
+}
+.volume::before {
+  content: '';
+  position: absolute;
+  inset: 14% auto 14% -5px;
+  width: 5px;
+  border-block: 4px double #fff6dfba;
+}
+button.volume[aria-pressed='true'] {
+  border-color: var(--accent-gold);
+  box-shadow:
+    0 0 0 1px var(--accent-gold),
+    0 3px var(--border-line),
+    0 7px 18px var(--shade);
+}
+@media (hover: hover) {
+  button.volume:hover {
+    border-color: var(--accent-gold);
+    transform: translateY(-2px);
+  }
+}
+.volume .column-cover {
+  width: 100%;
+  max-width: 96px;
+  justify-self: end;
+}
+.volume-copy {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.volume-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--step);
+  font: 600 11px/1.4 var(--mono);
+  letter-spacing: 0.04em;
+}
+.volume-count {
+  padding: 1px 5px;
+  border: 1px solid color-mix(in srgb, var(--accent-vermilion) 58%, transparent);
+  color: color-mix(in srgb, var(--accent-vermilion), var(--text-primary) 24%);
+  border-radius: 3px;
+  white-space: nowrap;
+}
+.volume-copy strong,
+.volume-guide {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.volume-copy strong {
+  font: 700 clamp(17px, 1.45vw, 21px)/1.5 var(--serif);
+  color: var(--text-primary);
+}
+.volume-guide {
+  font-size: 13px;
+  color: var(--text-body);
+}
+.volume-date {
+  margin-top: 3px;
+  color: var(--step);
+  font: 11px/1.5 var(--mono);
+}
+@media (max-width: 1200px) {
+  .volume {
+    padding: 12px 10px 12px 18px;
+    gap: 8px;
+  }
+  .volume-meta {
+    gap: 4px;
+  }
+}

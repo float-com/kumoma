@@ -20,6 +20,9 @@ registerHooks({
   },
   resolve(specifier, context, next) {
     if (context.parentURL?.startsWith(src)) {
+      // 组件的样式副作用由生产构建和浏览器覆盖，Node 测试只执行交互逻辑。
+      if (specifier.startsWith('../../styles/') && specifier.endsWith('.css'))
+        return { url: 'data:text/javascript,export {}', shortCircuit: true }
       if (specifier === 'react')
         return { url: new URL('./draft-hooks.mjs', import.meta.url).href, shortCircuit: true }
       if (specifier.startsWith('.') && !/\.\w+$/.test(specifier))

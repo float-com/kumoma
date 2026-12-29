@@ -31,6 +31,7 @@ test('QA-04 胶囊在展开与收起状态均用固定右侧基准，避开退�
   const file = source('components/layout/AudioCapsule.tsx')
   for (const selector of ['main form', 'main .section-head a', 'main .section-head button',
     '.copy-val', '.feed-copy', '[data-copy-post-link]', '[data-copy-resume]', '.code-tools',
+    '.stats-header button', '.chart-period', '.recent-activity button', '.stats-rankings ol', '.dashboard-backup button',
     '.game-info .actions', '.moderation .section-head', '.footer > a']) assert.ok(file.includes(selector))
 })
 

@@ -14,18 +14,18 @@ import {
 import { api, ApiError, errorText } from '../../lib/api'
 import { discardDraft, guardStudio } from '../../lib/studioGuard'
 import { cleanSnapshots } from '../../lib/studioSnapshots'
-import Dashboard from './Dashboard'
 import NoteDesk from './NoteDesk'
 import Moderation from './Moderation'
 import { lazyStudio } from './lazyStudio'
 import { confirmSwitch, unsavedChanges } from './studioTabs'
 
 const ArticleEditor = lazyStudio('ArticleEditor', () => import('./ArticleEditor'))
-const SettingsDesk = lazy(() =>
-  import('./SettingsDesk').catch(() => ({
-    default: () => <p role="alert">管理面板暂时无法加载，请检查连接后刷新页面。其他功能仍可使用。</p>,
-  })),
-)
+const unavailable = () => ({
+  default: () => <p role="alert">管理面板暂时无法加载，请检查连接后刷新页面。其他功能仍可使用。</p>,
+})
+const SettingsDesk = lazy(() => import('./SettingsDesk').catch(unavailable))
+const ColumnDesk = lazy(() => import('./ColumnDesk').catch(unavailable))
+const Dashboard = lazy(() => import('./Dashboard').catch(unavailable))
 const key = 'kumoma-studio-session'
 const tabs = [
   { label: '文章管理', icon: Feather },
@@ -41,6 +41,7 @@ export default function Studio() {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [tab, setTab] = useState(0)
+  const [library, setLibrary] = useState(0)
   const [catalog, setCatalog] = useState(0)
   const [community, setCommunity] = useState(0)
   const [dirty, setDirty] = useState(false)
@@ -51,6 +52,7 @@ export default function Studio() {
   const [worksDirty, setWorksDirty] = useState(false)
   const [assetsDirty, setAssetsDirty] = useState(false)
   const [resumeDirty, setResumeDirty] = useState(false)
+  const [columnsDirty, setColumnsDirty] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [saving, setSaving] = useState(false)
   const changes = {
@@ -60,12 +62,22 @@ export default function Studio() {
     works: worksDirty,
     assets: assetsDirty,
     resume: resumeDirty,
+    columns: columnsDirty,
     uploading,
     saving,
   }
   const unsaved = unsavedChanges(changes)
   const section = tab === 2 ? 'resume' : catalog === 0 ? 'works' : 'assets'
   const writingNote = tab === 3 && community === 0
+  const subTabs =
+    tab === 0
+      ? ['文章库', '专栏书架']
+      : tab === 1
+        ? ['作品集管理', '素材库管理']
+        : tab === 3
+          ? ['微动态发布', '纸笺与评论', '图床管理']
+          : null
+  const subTab = tab === 0 ? library : tab === 1 ? catalog : community
   const dirtyRef = useRef(unsaved)
   const [navigating, setNavigating] = useState(false)
   const [expired, setExpired] = useState(false)
@@ -75,23 +87,26 @@ export default function Studio() {
     setWorksDirty(false)
     setAssetsDirty(false)
     setResumeDirty(false)
+    setColumnsDirty(false)
     setNowDirty(false)
     setUploading(false)
     setSaving(false)
   }
-  function switchTo(next: number, sub = false) {
-    const current = sub ? (tab === 1 ? catalog : community) : tab
+  function switchTo(next: number, sub = false, discussion = false) {
+    const current = sub ? subTab : tab
     if (
       current === next ||
       !confirmSwitch({
         ...changes,
-        article: tab === 0 && changes.article,
+        article: tab === 0 && library === 0 && changes.article,
         note: writingNote && changes.note,
       })
     )
       return
     clearSettings()
+    if (discussion) setCommunity(1)
     if (!sub) setTab(next)
+    else if (tab === 0) setLibrary(next)
     else if (tab === 1) setCatalog(next)
     else setCommunity(next)
   }
@@ -188,6 +203,7 @@ export default function Studio() {
     setDirty(false)
     setToken('')
     setTab(0)
+    setLibrary(0)
     setCatalog(0)
     setCommunity(0)
   }
@@ -229,7 +245,11 @@ export default function Studio() {
                   placeholder="输入工坊密钥"
                 />
               </label>
-              {message && <p id="gate-message" role="alert">{message}</p>}
+              {message && (
+                <p id="gate-message" role="alert">
+                  {message}
+                </p>
+              )}
               <button className="btn primary cut" type="submit" disabled={!ready || busy}>
                 {busy ? '正在验证…' : '进入写作台'}
                 <ArrowRight size={17} />
@@ -275,27 +295,25 @@ export default function Studio() {
               退出
             </button>
           </header>
-          {(tab === 1 || tab === 3) && (
+          {subTabs && (
             <div className="desk-subtabs" role="group" aria-label={tabs[tab].label + '分区'}>
-              {(tab === 1 ? ['作品集管理', '素材库管理'] : ['微动态发布', '纸笺与评论', '图床管理']).map(
-                (label, i) => (
-                  <button
-                    type="button"
-                    key={label}
-                    aria-pressed={(tab === 1 ? catalog : community) === i}
-                    disabled={saving}
-                    onClick={() => switchTo(i, true)}
-                  >
-                    {label}
-                  </button>
-                ),
-              )}
+              {subTabs.map((label, i) => (
+                <button
+                  type="button"
+                  key={label}
+                  aria-pressed={subTab === i}
+                  disabled={saving}
+                  onClick={() => switchTo(i, true)}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
           )}
-          <div hidden={tab !== 0}>
+          <div hidden={tab !== 0 || library !== 0}>
             <ArticleEditor
               navigating={navigating}
-              active={tab === 0 && !expired}
+              active={tab === 0 && library === 0 && !expired}
               token={token}
               dirty={dirty}
               setDirty={setDirty}
@@ -303,6 +321,17 @@ export default function Studio() {
               onUnavailable={() => setDirty(false)}
             />
           </div>
+          {tab === 0 && library === 1 && (
+            <Suspense fallback={<p role="status">正在打开专栏书架…</p>}>
+              <ColumnDesk
+                section="columns"
+                token={token}
+                setDirty={setColumnsDirty}
+                setUploading={setUploading}
+                setSaving={setSaving}
+              />
+            </Suspense>
+          )}
           {(tab === 1 || tab === 2) && (
             <Suspense fallback={<p role="status">正在加载管理面板…</p>}>
               <SettingsDesk
@@ -321,10 +350,23 @@ export default function Studio() {
             </div>
           )}
           {tab === 3 && community !== 0 && (
-            <Moderation key={community} token={token} mode={community === 1 ? 'discussion' : 'media'}
-              suspended={expired || navigating} />
+            <Moderation
+              key={community}
+              token={token}
+              mode={community === 1 ? 'discussion' : 'media'}
+              suspended={expired || navigating}
+            />
           )}
-          {tab === 4 && <Dashboard token={token} setDirty={setNowDirty} />}
+          {tab === 4 && (
+            <Suspense fallback={<p role="status">正在打开看板…</p>}>
+              <Dashboard
+                token={token}
+                setDirty={setNowDirty}
+                active={!expired && !navigating}
+                openDiscussion={() => switchTo(3, false, true)}
+              />
+            </Suspense>
+          )}
         </div>
       )}
     </div>

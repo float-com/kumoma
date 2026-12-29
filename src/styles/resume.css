@@ -39,26 +39,27 @@
 .resume-sheet .resume-school + .resume-school {
   margin-top: 1.1em;
 }
+.resume-toolbar [data-download-resume][aria-busy='true'] { opacity: .76; cursor: progress; }
 .resume-toolbar .btn {
-  min-height: 40px;
+  min-height: 44px;
   font-size: 13px;
 }
-.resume-toolbar button,
+.resume-toolbar [data-print-resume],
 .resume-links .btn:not(.primary) {
   color: var(--ivory);
   background: var(--deep);
   box-shadow: inset 0 -2px var(--accent-gold);
 }
-.resume-toolbar button svg,
+.resume-toolbar [data-print-resume] svg,
 .resume-links .btn:not(.primary) svg {
   color: var(--accent-gold);
 }
-.resume-toolbar button:hover,
+.resume-toolbar [data-print-resume]:hover,
 .resume-links .btn:not(.primary):hover {
   color: var(--accent-gold);
   transform: translateY(-2px);
 }
-.resume-toolbar button:focus-visible,
+.resume-toolbar [data-print-resume]:focus-visible,
 .resume-links .btn:not(.primary):focus-visible {
   box-shadow: inset 0 0 0 3px var(--accent-gold);
 }
@@ -478,21 +479,19 @@
   .resume-toolbar {
     margin-bottom: 14px;
   }
+  .resume-toolbar > .more { display: none; }
+  .resume-toolbar .actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    flex: 1;
+    gap: 10px;
+  }
   .resume-toolbar .btn {
-    padding-inline: 11px;
-    font-size: 12px;
-    min-height: 42px;
-  }
-  .resume-toolbar:has([download]) .more {
-    display: none;
-  }
-  .resume-toolbar:has([download]) .actions {
-    flex: 1;
-  }
-  .resume-toolbar:has([download]) .btn {
-    flex: 1;
-    padding-inline: 3px;
-    gap: 5px;
+    min-height: 46px;
+    padding-inline: 5px;
+    gap: 6px;
+    white-space: nowrap;
+    font-size: 14px;
   }
   .resume-name {
     margin-top: 17px;

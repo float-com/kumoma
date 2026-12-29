@@ -4,7 +4,7 @@ import { skillLevels } from '../../config/resume'
 import { validArticleUrl } from '../../lib/articles'
 import type { Media } from '../../lib/api'
 import { useRemote } from '../../lib/remote'
-import { mergeWorks, workTitle, type ResumeData, type WorksData } from '../../lib/showcase'
+import { mergeWorks, resumeTools, workTitle, type ResumeData, type WorksData } from '../../lib/showcase'
 import { Field, ListField, PictureField, Rows, UploadField, urlIssue } from './SettingsFields'
 import type { Transfer } from './useSiteSettings'
 import { fileSize } from './mediaUpload'
@@ -74,7 +74,7 @@ function Attachment({
       <Field
         name="pdf_url"
         label="PDF 地址"
-        placeholder="留空时提供打印与另存为 PDF"
+        placeholder="留空时使用静态配置或内置示例 PDF"
         value={url}
         issue={url && !valid ? '请填写站内或 HTTPS 下的 PDF 直链。' : ''}
         onChange={set}
@@ -90,7 +90,7 @@ function Attachment({
             type="button"
             className="more"
             onClick={() => {
-              if (confirm('确认移除简历附件？保存后下载入口将关闭，原文件仍留在图床。')) set('')
+              if (confirm('确认移除简历附件？保存后将使用静态配置或内置示例 PDF，原文件仍留在图床。')) set('')
             }}
           >
             <Trash2 size={15} />
@@ -99,7 +99,7 @@ function Attachment({
         </div>
       )}
       <p className="desk-hint desk-wide">
-        附件将供访客下载。请确认 PDF 已脱敏，移除后如需删除原件，请到图床管理操作。
+        {url ? '请确认附件已脱敏。' : resumeTools().sample ? '访客将下载内置示例 PDF。发布个人简历时请上传匹配的 PDF。' : '访客将下载静态配置指定的 PDF。'} 在线编辑不会重写 PDF。跨域文件需允许本站读取。
       </p>
     </>
   )
@@ -166,7 +166,7 @@ export default function ResumeDesk({ value, edit, transfer, token }: Props) {
           onChange={(github) => patch({ meta: { ...meta, github } })}
         />
       </Card>
-      <Card title="原版 PDF 附件" number={2} note={value.pdf_url ? '已关联' : '未上传'}>
+      <Card title="原版 PDF 附件" number={2} note={value.pdf_url ? '已上传自定义 PDF' : resumeTools().sample ? '内置示例 PDF' : '静态自定义 PDF'}>
         <Attachment url={value.pdf_url} token={token} upload={transfer} set={(pdf_url) => patch({ pdf_url })} />
       </Card>
       <Card title="教育背景" number={3} note={value.education.length + ' 项'}>

@@ -2,7 +2,7 @@ import { siteDate, siteInstant } from './siteDate.ts'
 import type { PostSummary, Preset } from './api'
 import type { postInfo } from './blog'
 
-export type Listing = ReturnType<typeof postInfo> & { preset?: Preset }
+export type Listing = ReturnType<typeof postInfo> & { preset?: Preset; updated?: string }
 
 // 迁移脚本会保留中文文件名。编辑器、阅读器和后端的标识规则保持一致。
 export function validSlug(value: string) {
@@ -51,16 +51,17 @@ export function staticSlug(value: unknown, source: string, seen?: Set<string>) {
   return value
 }
 
-export function filterPosts(posts: Listing[], category: string, tag: string, query: string) {
+export function filterPosts(posts: Listing[], category: string, tag: string | string[], query: string) {
   const term = query.trim().toLowerCase()
+  const tags = Array.isArray(tag) ? tag : tag ? [tag] : []
   return posts.filter(
     (p) =>
       (!category || category === p.category || p.columns?.includes(category)) &&
-      (!tag || p.tags.includes(tag)) &&
-      [p.title, p.summary, p.category, ...(p.columns ?? []), p.series, ...p.tags]
+      tags.every((selected) => p.tags.includes(selected)) &&
+      (!term || [p.title, p.summary, p.category, ...(p.columns ?? []), p.series, ...p.tags]
         .join(' ')
         .toLowerCase()
-        .includes(term),
+        .includes(term)),
   )
 }
 
@@ -91,6 +92,7 @@ export function mergePosts(local: Listing[], online: PostSummary[] = []): Listin
       summary: p.summary,
       tags: p.tags,
       date: siteDate(published),
+      ...(p.updated_at && { updated: siteDate(p.updated_at) }),
       timestamp: siteInstant(published).getTime(),
       series: p.series ?? undefined,
       seriesOrder: p.series_order ?? undefined,

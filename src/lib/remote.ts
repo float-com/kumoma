@@ -37,16 +37,29 @@ export function useRemote<T>(path: string, token?: string, poll = 0, silent = fa
     setError('')
     setStatus(undefined)
     if (!path) return
-    void reload()
+    if (!poll || !document.hidden) void reload()
+    return () => latest.current?.abort()
+  }, [path, reload])
+  // 修改周期或暂停轮询不应再发一次首屏请求。页面不可见时连计时器也停掉。
+  useEffect(() => {
+    if (!path || !poll) return
+    let timer: number | undefined
     const refresh = () => {
       if (!document.hidden) void reload()
     }
-    const timer = poll ? window.setInterval(refresh, poll) : undefined
-    if (poll) document.addEventListener('visibilitychange', refresh)
-    return () => {
-      latest.current?.abort()
+    const schedule = () => {
       clearInterval(timer)
-      if (poll) document.removeEventListener('visibilitychange', refresh)
+      if (!document.hidden) timer = window.setInterval(refresh, poll)
+    }
+    const visibility = () => {
+      schedule()
+      refresh()
+    }
+    schedule()
+    document.addEventListener('visibilitychange', visibility)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', visibility)
     }
   }, [path, reload, poll])
   // 路径刚变更时 effect 尚未发起新请求，避免短暂展示上一个资源的错误或空结果。

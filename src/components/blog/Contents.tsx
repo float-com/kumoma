@@ -34,25 +34,29 @@ function visibleHeading(node: HTMLElement) {
   return node.getClientRects?.().length !== 0 && node.checkVisibility?.() !== false
 }
 
-function revealHeading(node: HTMLElement) {
-  for (let parent = node.parentElement; parent; parent = parent.parentElement) {
-    if (parent instanceof HTMLDetailsElement) parent.open = true
-  }
-  node.scrollIntoView()
+function headingOffsets(node?: HTMLElement | null) {
+  const css = typeof getComputedStyle === 'function'
+  const padding = css ? parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) : NaN
+  const margin = node && css ? parseFloat(getComputedStyle(node).scrollMarginTop) || 0 : 0
+  return { line: (Number.isFinite(padding) ? padding : 110) + margin, margin }
 }
 
-type Destination = { id: string; moving: boolean }
+function canAnimate() {
+  return (
+    document.documentElement?.dataset?.particles !== 'off' &&
+    typeof matchMedia === 'function' &&
+    !matchMedia('(prefers-reduced-motion: reduce)').matches
+  )
+}
+
+type Destination = { id: string; moving: boolean; top?: number }
 
 function currentChapter(items: Heading[], destination: Destination) {
   if (!items.length) return
+  if (destination.moving) return items.find(({ id }) => id === destination.id)
   // 浏览器定位锚点同时考虑站点顶栏和窄屏阅读工具条的留白。
   const first = document.getElementById(items[0].id)
-  const padding =
-    typeof getComputedStyle === 'function' &&
-    parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)
-  const margin =
-    first && typeof getComputedStyle === 'function' && parseFloat(getComputedStyle(first).scrollMarginTop)
-  const line = (padding || 110) + (margin || 0)
+  const { line, margin } = headingOffsets(first)
   const tolerance = 16
   if (destination.id) {
     const node = document.getElementById(destination.id)
@@ -60,7 +64,8 @@ function currentChapter(items: Heading[], destination: Destination) {
       // 聚焦吸顶的夹签按钮时浏览器会回滚少许。仅给显式目标留出工具条这一行，
       // 普通滚动仍按 16px 判断，避免相邻的下一个标题提前接管。
       const offset = node.getBoundingClientRect().top - line
-      if (destination.moving || (offset >= -tolerance && offset <= Math.max(tolerance, margin || 0)))
+      const atTarget = destination.top !== undefined && Math.abs(window.scrollY - destination.top) <= 2
+      if (atTarget || (offset >= -tolerance && offset <= Math.max(tolerance, margin)))
         return items.find(({ id }) => id === destination.id)
     }
   }
@@ -84,27 +89,63 @@ export default function Contents({ items, online = false, article }: Props) {
   const saved = !!slug && bookmark?.slug === slug
   const ref = useReadingDetails(items.length > 0)
   const destination = useRef<Destination>({ id: '', moving: false })
-  const follow = useRef<((id: string) => void) | null>(null)
+  const follow = useRef<((id: string, clicked?: boolean) => void) | null>(null)
   useEffect(() => {
     if (slug) return watchBookmark(setBookmark)
   }, [slug])
   useEffect(() => {
     let timer: number | undefined
+    let flashTimer: number | undefined
+    let flash: HTMLElement | undefined
+    let pending: HTMLElement | undefined
+    const clearFlash = () => {
+      clearTimeout(flashTimer)
+      flash?.removeAttribute('data-heading-flash')
+      flash = undefined
+    }
     const update = () => setActive(currentChapter(items, destination.current)?.id ?? '')
     const settle = () => {
       clearTimeout(timer)
-      destination.current.moving = false
+      const target = destination.current
+      target.moving = false
+      if (pending && target.top !== undefined && Math.abs(window.scrollY - target.top) <= 2 && canAnimate()) {
+        flash = pending
+        flash.setAttribute('data-heading-flash', '')
+        flashTimer = window.setTimeout(clearFlash, 600)
+      }
+      pending = undefined
       update()
+    }
+    const scrollEnd = () => {
+      // 快速改点另一节时，前一次动画中止也会触发 scrollend。
+      const { moving, top } = destination.current
+      if (moving && (top === undefined || Math.abs(window.scrollY - top) <= 2)) settle()
     }
     const onScroll = () => {
       if (destination.current.moving) {
-        // 没有 scrollend 的浏览器以及原地点击同一锚点也要释放定位状态。
+        // 主线程繁忙时相邻帧可能相隔数百毫秒。优先等原生 scrollend；
+        // 兜底定时器执行时再比对滚动位置，避免把尚未派发的滚动误判为结束。
         clearTimeout(timer)
-        timer = window.setTimeout?.(settle, 180)
+        const lastY = window.scrollY
+        timer = window.setTimeout?.(
+          () => {
+            const { top, moving } = destination.current
+            if (!moving) return
+            if (top !== undefined && Math.abs(top - window.scrollY) > 2 && lastY !== window.scrollY) {
+              onScroll()
+            } else {
+              settle()
+            }
+          },
+          'onscrollend' in window ? 750 : 180,
+        )
       }
       update()
     }
-    const locate = (name: string) => {
+    const locate = (name: string, clicked = false) => {
+      clearTimeout(timer)
+      clearFlash()
+      pending = undefined
       destination.current = { id: '', moving: false }
       let id = name
       let anchor = document.getElementById(id)
@@ -114,8 +155,26 @@ export default function Contents({ items, online = false, article }: Props) {
       }
       const listed = items.some((item) => item.id === id)
       if (anchor && (listed || anchor.matches('.article .prose :is(h1,h2,h3,h4,h5,h6)'))) {
+        for (let parent = anchor.parentElement; parent; parent = parent.parentElement) {
+          if (parent instanceof HTMLDetailsElement) parent.open = true
+        }
         if (listed) destination.current = { id, moving: true }
-        revealHeading(anchor)
+        if (clicked && typeof history !== 'undefined') {
+          history.replaceState(history.state, '', '#' + encodeURIComponent(id))
+        }
+        if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+          // 折叠目录和展开正文之后再读坐标。末节不足一屏时，目标是文档底部。
+          const offset = anchor.getBoundingClientRect().top + window.scrollY - headingOffsets(anchor).line
+          const bottom = document.documentElement.scrollHeight - window.innerHeight
+          const top = Math.max(0, Math.min(offset, Number.isFinite(bottom) ? bottom : offset))
+          const smooth = clicked && canAnimate()
+          if (listed) destination.current.top = top
+          if (smooth) pending = anchor
+          window.scrollTo({ top, behavior: smooth ? 'smooth' : 'instant' })
+          if (!smooth || Math.abs(window.scrollY - top) <= 2) return settle()
+        } else {
+          anchor.scrollIntoView({ block: 'start', behavior: 'instant' })
+        }
       } else if (slug && !anchor) {
         const mark = readBookmark()
         if (mark?.slug === slug && mark.headingId === name) window.scrollTo(0, 0)
@@ -129,15 +188,16 @@ export default function Contents({ items, online = false, article }: Props) {
     if (typeof window === 'undefined') return
     window.addEventListener('hashchange', hashChange)
     window.addEventListener('scroll', onScroll, { passive: true })
-    window.addEventListener('scrollend', settle)
+    window.addEventListener('scrollend', scrollEnd)
     window.addEventListener('resize', update)
     document.addEventListener?.('toggle', update, true)
     return () => {
       follow.current = null
       clearTimeout(timer)
+      clearFlash()
       window.removeEventListener('hashchange', hashChange)
       window.removeEventListener('scroll', onScroll)
-      window.removeEventListener('scrollend', settle)
+      window.removeEventListener('scrollend', scrollEnd)
       window.removeEventListener('resize', update)
       document.removeEventListener?.('toggle', update, true)
     }
@@ -196,9 +256,11 @@ export default function Contents({ items, online = false, article }: Props) {
               aria-current={active === item.id ? 'location' : undefined}
               href={'#' + item.id}
               onClick={(event) => {
-                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !follow.current)
+                  return
+                event.preventDefault?.()
                 if (ref.current && matchMedia(compactReading).matches) ref.current.open = false
-                follow.current?.(item.id)
+                follow.current(item.id, true)
               }}
             >
               {item.text}

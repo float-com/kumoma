@@ -73,11 +73,49 @@ CREATE TABLE IF NOT EXISTS page_views (
 CREATE TABLE IF NOT EXISTS site_settings (
     key TEXT PRIMARY KEY, value_json TEXT NOT NULL, updated_at TEXT NOT NULL
 );
-CREATE INDEX IF NOT EXISTS views_by_day ON page_views(day);
+CREATE INDEX IF NOT EXISTS views_daily_counts ON page_views(day, views);
+CREATE INDEX IF NOT EXISTS media_sizes ON media_assets(size_bytes);
 CREATE INDEX IF NOT EXISTS conversation ON post_comments(post_slug, id DESC);
 CREATE INDEX IF NOT EXISTS pinned ON guestbook(is_pinned DESC, id DESC);
+CREATE INDEX IF NOT EXISTS recent_comments ON post_comments(created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS recent_papers ON guestbook(created_at DESC, id DESC);
 """
+
+# 每 15 秒读榜单时只汇总最新一天与已结算的计数。旧库首次打开或新的一天首次
+# 写入时生成一份内部摘要，updated_at 是不包含在摘要内的第一天。小库直接读明细。
+# 不复制标题、访客信息或正文，导出的公开配置也不包含此键。
+_VIEW_HISTORY = """
+INSERT INTO site_settings(key, value_json, updated_at)
+SELECT 'views_history_v1', json_object(
+  'days', (SELECT json_group_object(day, n) FROM
+      (SELECT day, SUM(views) n FROM page_views WHERE day < :cutoff GROUP BY day)),
+  'blog', (SELECT json_group_object(path, n) FROM
+      (SELECT path, SUM(views) n FROM page_views WHERE day < :cutoff AND kind='blog' GROUP BY path)),
+  'work', (SELECT json_group_object(path, n) FROM
+      (SELECT path, SUM(views) n FROM page_views WHERE day < :cutoff AND kind='work' GROUP BY path))
+), :cutoff
+WHERE EXISTS (SELECT 1 FROM page_views WHERE day < :cutoff LIMIT 1 OFFSET 511)
+ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json, updated_at=excluded.updated_at;
+"""
+
+# 快照与写入原子生效。补录、修订、删除已结算日期时，直接丢弃派生值，读端回退到全量明细。
+_VIEW_TRIGGERS = f"""
+CREATE TRIGGER IF NOT EXISTS views_rollover_v1 BEFORE INSERT ON page_views
+WHEN NEW.day > (SELECT MAX(day) FROM page_views)
+BEGIN
+    {_VIEW_HISTORY.replace(':cutoff', 'NEW.day')}
+END;
+""" + "".join(f"""
+CREATE TRIGGER IF NOT EXISTS views_invalidate_{op}_v1 AFTER {op} ON page_views
+WHEN {day} < (SELECT updated_at FROM site_settings WHERE key='views_history_v1')
+BEGIN
+    DELETE FROM site_settings WHERE key='views_history_v1';
+END;
+""" for op, day in (("insert", "NEW.day"), ("delete", "OLD.day"), ("update", "MIN(OLD.day, NEW.day)")))
+
 _POST_INDEXES = (
+    """CREATE INDEX IF NOT EXISTS post_activity ON posts(status, likes)
+       WHERE status != 'draft' OR content_md IS NOT NULL""",
     "CREATE INDEX IF NOT EXISTS published ON posts(status, created_at DESC)",
     """CREATE INDEX IF NOT EXISTS published_online
        ON posts(COALESCE(published_at,created_at) DESC, id DESC)
@@ -253,7 +291,12 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
     conn.execute("PRAGMA foreign_keys=OFF")
     try:
         with conn:
-            conn.executescript("BEGIN IMMEDIATE;\n" + _TABLES)
+            conn.executescript("BEGIN IMMEDIATE;\n" + _TABLES + _VIEW_TRIGGERS)
+            # 新的日期覆盖索引已经包含旧索引的首列。旧库不必维护两份日期索引。
+            conn.execute("DROP INDEX IF EXISTS views_by_day")
+            cutoff = conn.execute("SELECT MAX(day) FROM page_views").fetchone()[0]
+            if cutoff and not conn.execute("SELECT 1 FROM site_settings WHERE key='views_history_v1'").fetchone():
+                conn.execute(_VIEW_HISTORY, {"cutoff": cutoff})
             _migrate_posts(conn)
             if "deleting" not in {row["name"] for row in conn.execute("PRAGMA table_info(media_assets)")}:
                 conn.execute("ALTER TABLE media_assets ADD COLUMN deleting INTEGER NOT NULL DEFAULT 0")

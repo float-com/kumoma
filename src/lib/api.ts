@@ -80,11 +80,37 @@ export type SiteNow = {
   stars: number
 }
 export type Popular = { path: string | null; title: string; views: number; archived?: boolean }
+export type DailyVisits = { day: string; views: number }
 export type Stats = {
   total_views: number
-  daily: { day: string; views: number }[]
+  daily: DailyVisits[]
+  daily_30: DailyVisits[]
   top_posts: Popular[]
   top_works: Popular[]
+  overview: {
+    today_views: number
+    yesterday_views: number
+    week_views: number
+    prev_week_views: number
+    published_posts: number
+    private_posts: number
+    draft_posts: number
+    total_likes: number
+    total_comments: number
+    total_guestbook: number
+    total_notes: number
+    media_count: number
+    media_bytes: number
+  }
+  recent_activity: {
+    kind: 'comment' | 'guestbook'
+    id: number
+    nickname: string
+    preview: string
+    target: string
+    created_at: string
+  }[]
+  generated_at: string
 }
 
 export class ApiError extends Error {

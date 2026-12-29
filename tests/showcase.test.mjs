@@ -99,11 +99,11 @@ test('在线素材按后台顺序置顶，覆盖同 ID、隐藏示例和分类�
   assert.equal(mergeAssets(undefined, sample).length, 3)
   assert.equal(sample[0].name, '旧图')
 })
-test('简历 PDF 主按钮、打印提示与证书入口按已保存的字段独立启用', () => {
-  assert.match(resumeTools('').hint, /另存为 PDF/)
-  assert.equal(resumeTools().download, '')
+test('简历保存与打印始终可用，在线 PDF 优先，证书入口按已保存字段独立启用', () => {
+  assert.deepEqual(resumeTools('', ''), { download: '/files/resume.pdf', sample: true, print: '打印简历' })
+  assert.equal(resumeTools('', '/files/static.pdf').download, '/files/static.pdf')
   const pdf = '/uploads/202601/test.pdf'
-  assert.deepEqual(resumeTools(pdf), { download: pdf, hint: '', print: '打印本页' })
+  assert.deepEqual(resumeTools(pdf, '/files/static.pdf'), { download: pdf, sample: false, print: '打印简历' })
   assert.equal(certificateImage(resume.awards[0]), undefined)
   assert.equal(certificateImage({ certificate_image: '' }), undefined)
   assert.equal(certificateImage({ certificate_image: '/uploads/cert.webp' }), '/uploads/cert.webp')

@@ -398,6 +398,26 @@ class AssetsUpdate(SiteUpdate):
         return self
 
 
+class Column(SiteForm):
+    name: Tag
+    summary: str = Field(default="", max_length=120)
+    cover: Link = ""
+    theme: Literal["tea", "sage", "walnut", "amber", "indigo"] = "tea"
+    pinned: bool = False
+    order: int = Field(default=0, ge=0, le=1_000_000)
+
+
+class ColumnsUpdate(SiteUpdate):
+    items: list[Column] = Field(max_length=60)
+
+    @field_validator("items")
+    @classmethod
+    def unique_names(cls, items: list[Column]) -> list[Column]:
+        if len({column.name for column in items}) != len(items):
+            raise ValueError("专栏名称不能重复")
+        return items
+
+
 _slug = TypeAdapter(Slug)
 _work = TypeAdapter(WorkSlug)
 

@@ -1,5 +1,6 @@
 import { projects, kinds, flagship, fullstack, type Project } from '../config/projects.ts'
 import { resume, type Resume } from '../config/resume.ts'
+import { resumePdf } from './resume.ts'
 import type { Asset } from '../config/assets'
 
 export type Snapshot<T> = T & {
@@ -134,14 +135,9 @@ export function homeWorks(data?: WorksData, all = mergeWorks(data)) {
   return { main, secondary }
 }
 
-export function resumeTools(pdf?: string) {
-  return pdf
-    ? { download: pdf, print: '打印本页', hint: '' }
-    : {
-        download: '',
-        print: '打印 / 另存为 PDF',
-        hint: '在打印弹窗中将目标改为「另存为 PDF」即可保存矢量版',
-      }
+export function resumeTools(pdf?: string, staticFile = resume.pdfUrl) {
+  const download = pdf?.trim() || resumePdf(staticFile)
+  return { download: download || '/files/resume.pdf', print: '打印简历', sample: !download }
 }
 export function certificateImage(award: ResumeData['awards'][number]) {
   return award.certificate_image || undefined

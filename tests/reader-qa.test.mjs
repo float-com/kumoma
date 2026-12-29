@@ -292,3 +292,74 @@ test('B2 首页、Kumo 和阅读器按首次发布时间排序展示，兼容旧
   assert.equal(date.dateTime, first.published_at)
   assert.equal(date.children, '2027-01-01')
 })
+
+for (const online of [false, true]) {
+  test('E1 · ' + (online ? '在线' : '静态') + '目录点击精确扣除双重留白，滚动锁定章节，到位后扫光并释放', (t) => {
+    const nodes = { first: heading(-100), next: heading(200), '测试 章': heading(850) }
+    setup(t, nodes)
+    const state = { index: 3 }
+    const hashes = [], moves = [], delays = new Map()
+    mockGlobals(t, {
+      history: { state, replaceState(s, _, hash) { assert.equal(s, state); hashes.push(hash) } },
+    })
+    window.scrollTo = (value) => moves.push(value)
+    window.setTimeout = (fn, delay) => { delays.set(delay, fn); return delay }
+    window.innerHeight = 720
+    document.documentElement.scrollHeight = 3600
+    document.documentElement.dataset = { particles: 'on' }
+    const target = nodes['测试 章']
+    const box = new HTMLDetailsElement()
+    Object.assign(target, {
+      parentElement: box,
+      scrollMarginTop: '38px',
+      setAttribute(key) { this[key] = true },
+      removeAttribute(key) { delete this[key] },
+    })
+    const view = contents(nodes, online)
+    target.getBoundingClientRect = () => { assert.equal(box.open, true); return { top: target.top } }
+    let cancelled = 0
+    const link = () => view.find((n) => n.props.href === '#测试 章')
+    link().onClick({ preventDefault: () => cancelled++ })
+    assert.equal(cancelled, 1)
+    assert.deepEqual(hashes, ['#' + encodeURIComponent('测试 章')])
+    assert.deepEqual(moves, [{ top: 952, behavior: 'smooth' }])
+    const staleDebounce = delays.get(180)
+    window.scrollY = 560
+    staleDebounce()
+    nodes.next.top = 99
+    target.top = 540
+    window.dispatchEvent(new Event('scroll'))
+    window.dispatchEvent(new Event('scrollend'))
+    assert.equal(current(view), '#测试 章')
+    assert.equal(target['data-heading-flash'], undefined)
+    window.scrollY = 952
+    target.top = 148
+    if (online) delays.get(180)()
+    else window.dispatchEvent(new Event('scrollend'))
+    assert.equal(target['data-heading-flash'], true)
+    delays.get(600)()
+    assert.equal(target['data-heading-flash'], undefined)
+    link().onClick({})
+    assert.equal(moves.at(-1).behavior, 'smooth')
+    assert.equal(target['data-heading-flash'], true)
+    unmount()
+    assert.equal(target['data-heading-flash'], undefined)
+  })
+}
+
+test('E1 · 关特效、减少动态均瞬时定位，使用短文最大滚动值且不播放扫光', (t) => {
+  const nodes = { last: heading(900) }
+  setup(t, nodes)
+  const moves = []
+  window.scrollTo = (v) => { moves.push(v); window.scrollY = v.top }
+  window.innerHeight = 800
+  document.documentElement.scrollHeight = 1199
+  document.documentElement.dataset = { particles: 'off' }
+  const view = contents(nodes)
+  const link = view.find((n) => n.props.href === '#last')
+  link.onClick({})
+  document.documentElement.dataset.particles = 'on'
+  globalThis.matchMedia = (q) => ({ matches: q.includes('reduce') })
+  link.onClick({})
+  assert.deepEqual(moves, Array(2).fill({ top: 399, behavior: 'instant' }))
+})

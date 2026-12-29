@@ -1,5 +1,5 @@
 import { staticSlug } from '../lib/articles'
-import { posts } from '../lib/blog'
+import { posts, staticColumns } from '../lib/blog'
 
 export async function GET() {
   const seen = new Set<string>()
@@ -8,6 +8,7 @@ export async function GET() {
     title: data.title,
     summary: data.summary,
     category: data.category,
+    columns: staticColumns(data),
     tags: data.tags,
     date: data.pubDate.toISOString(),
   }))

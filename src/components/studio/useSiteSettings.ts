@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { api, ApiError, errorText, type Media } from '../../lib/api'
 import type { Snapshot } from '../../lib/showcase'
-import type { SettingsProps } from './studioTabs'
+import type { SettingKey, SettingsProps } from './studioTabs'
 import { uploadManaged, type UploadKind } from './mediaUpload'
 
 export type Transfer = {
@@ -28,7 +28,7 @@ function unpack<T extends object>(data: ResponseData<T>, defaults: () => T): For
 
 // 一次确认对应一份完整配置和一枚版本戳。只有成功读取或写入才替换本机表单。
 export function useSiteSettings<T extends object>(
-  { section, token, setDirty, setSaving, setUploading }: SettingsProps,
+  { section, token, setDirty, setSaving, setUploading }: SettingsProps<SettingKey | 'columns'>,
   defaults: () => T,
 ) {
   const [saved, setSaved] = useState<FormState<T>>()
@@ -39,7 +39,8 @@ export function useSiteSettings<T extends object>(
   const [message, setMessage] = useState('')
   const [conflict, setConflict] = useState(false)
   const lock = useRef<AbortController | null>(null)
-  const publicPath = '/api/' + section
+  const path = section === 'columns' ? '/api/studio/columns' : '/api/' + section
+  const readToken = section === 'columns' ? token : undefined
   const value = draft ?? saved?.value
 
   useLayoutEffect(
@@ -91,13 +92,13 @@ export function useSiteSettings<T extends object>(
   function load() {
     if (draft && !confirm('读取线上最新版会替换本页未保存的修改，确定继续？')) return
     return perform('load', async (signal) => {
-      const data = await api<ResponseData<T>>(publicPath, { signal })
+      const data = await api<ResponseData<T>>(path, { signal, token: readToken })
       if (!signal.aborted) accept(data)
     })
   }
   useEffect(() => {
     void load()
-  }, [publicPath])
+  }, [path])
 
   function edit(next: T) {
     setDraft(next === saved?.value ? undefined : next)
@@ -119,7 +120,17 @@ export function useSiteSettings<T extends object>(
       const data = await api<ResponseData<T>>('/api/studio/' + section, { token, method: 'PUT', signal, body })
       if (signal.aborted) return
       accept(data)
-      if (section !== 'resume' && typeof document !== 'undefined') {
+      if (section === 'columns' || section === 'resume') {
+        if (typeof window !== 'undefined' && window.BroadcastChannel) {
+          try {
+            const channel = new BroadcastChannel('kumoma-' + section)
+            channel.postMessage('refresh')
+            channel.close()
+          } catch {
+            // 受限窗口可能禁止跨标签通信，不能将已提交的保存误报为失败。
+          }
+        }
+      } else if (typeof document !== 'undefined') {
         document.dispatchEvent(new CustomEvent('kumoma:catalog-saved', { detail: section }))
       }
       const updated = data.synced

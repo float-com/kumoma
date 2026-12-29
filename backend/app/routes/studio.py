@@ -16,9 +16,10 @@ from ..db import (
 from ..media import MediaStorage, check_media, media_record, note_media, post_media, save_upload
 from ..metrics import stats, today
 from ..models import (
-    AssetsUpdate, Note, Pin, Post, PostUpdate, ResumeReset, ResumeUpdate, SiteNowUpdate, SiteUpdate, Slug, WorksUpdate,
+    AssetsUpdate, ColumnsUpdate, Note, Pin, Post, PostUpdate, ResumeReset, ResumeUpdate,
+    SiteNowUpdate, SiteUpdate, Slug, WorksUpdate,
 )
-from ..site_settings import SITE_LABELS, media_settings, prepare_works, setting_media
+from ..site_settings import SITE_LABELS, media_settings, prepare_works, read_setting, setting_media
 
 router = APIRouter(prefix="/api/studio", dependencies=[Depends(require_admin)], tags=["写作台"])
 RowId = Annotated[int, PathParam(ge=1, le=2**63 - 1)]
@@ -294,7 +295,7 @@ def save_setting(conn: sqlite3.Connection, key: str, body: SiteNowUpdate | SiteU
         row = conn.execute("SELECT value_json,updated_at FROM site_settings WHERE key=?", (key,)).fetchone()
         previous = row["updated_at"] if row else None
         # 显式 null 只允许首次写入。旧客户端省略字段时兼容无条件更新。
-        if "expected_updated_at" in body.model_fields_set and body.expected_updated_at != previous:
+        if (key == "columns" or "expected_updated_at" in body.model_fields_set) and body.expected_updated_at != previous:
             raise HTTPException(409, f"{SITE_LABELS[key]}已在其他页面更新，请先复制未保存的内容，再刷新核对。")
         revision = next_revision(timestamp(), previous)
         old = json.loads(row["value_json"]) if row and key != "now" else None
@@ -332,6 +333,16 @@ def set_works(body: WorksUpdate, conn: DB, request: Request):
 @router.put("/assets")
 def set_assets(body: AssetsUpdate, conn: DB, request: Request):
     return save_setting(conn, "assets", body, request.app.state.media_storage)
+
+
+@router.get("/columns")
+def columns(conn: DB):
+    return read_setting(conn, "columns")
+
+
+@router.put("/columns")
+def set_columns(body: ColumnsUpdate, conn: DB, request: Request):
+    return save_setting(conn, "columns", body, request.app.state.media_storage)
 
 
 @router.get("/backup.zip")

@@ -73,12 +73,17 @@ if (
   !cv.includes('data-print-resume')
 )
   throw Error('请检查简历首屏的静默、折叠及打印入口')
-const pdf = resumePdf(resume.pdfUrl)
+const sample = '/files/resume.pdf'
+const pdf = resumePdf(resume.pdfUrl) || sample
 const download = cv.match(/<a\b[^>]*data-download-resume[^>]*>/)?.[0]
-if (pdf ? !download?.includes(`href="${pdf}"`) || !download.includes(' download') : download)
-  throw Error('原版 PDF 下载入口与简历配置不一致')
-if (pdf && (await readFile(resolve(root, '.' + pdf))).toString('ascii', 0, 5) !== '%PDF-')
-  throw Error('原版简历必须为有效 PDF 文件')
+if (!download?.includes(`href="${pdf}"`) || !download.includes(' download') ||
+  !cv.includes('保存 PDF') || !cv.includes('打印简历'))
+  throw Error('简历保存或打印入口与配置不一致')
+for (const path of new Set([sample, pdf])) {
+  const file = await readFile(resolve(root, '.' + path))
+  if (file.toString('ascii', 0, 5) !== '%PDF-' || !file.subarray(-1024).includes('%%EOF'))
+    throw Error('简历 PDF 缺失或文件不完整 ' + path)
+}
 
 const workView = await readFile(resolve(root, 'works/view/index.html'), 'utf8')
 if (!/name="robots" content="noindex,nofollow"/.test(workView) || !workView.includes('OnlineWorkView'))
@@ -163,7 +168,7 @@ for (const file of [...mathFiles, ...mathCSS]) {
 const eager = linkedChunks(graph, studioHTML, false)
 const managers = Object.keys(graph).filter((file) => graph[file].manager)
 if (!managers.length || managers.some((file) => eager.has(file) || !studioFiles.has(file)))
-  throw Error('作品、素材和简历管理组件必须按需加载')
+  throw Error('作品、素材、简历、专栏和看板管理组件必须按需加载')
 const retryEntries = JSON.parse(await readFile(resolve(root, 'studio/editor-assets.json'), 'utf8'))
 for (const name of ['ArticleEditor', 'MarkdownEditor']) {
   const url = retryEntries[name]
@@ -205,7 +210,7 @@ console.log(
   `CodeMirror 6 合计原始 ${rawTotal} B，gzip ${gzipTotal} B。${publicCount} 个公开 HTML 入口引入 0 B。`,
 )
 checkEditorBudget(gzipTotal)
-console.log('作品、素材和简历管理面板在公开页和未登录写作台初始引入 0 B。')
+console.log('作品、素材、简历、专栏和看板管理面板在公开页和未登录写作台初始引入 0 B。')
 console.log(
   'KaTeX JS 合计原始 ' +
     mathRaw +

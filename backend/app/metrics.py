@@ -64,7 +64,11 @@ def today() -> date:
 def _work_paths(conn: sqlite3.Connection, static_titles: dict[str, str]) -> dict[str, tuple[str, str]]:
     # 用当前事务内的在线配置解析路由，不信任访客提交的标题，也不缓存已经改名或撤下的作品。
     row = conn.execute("SELECT value_json FROM site_settings WHERE key='works'").fetchone()
-    works = stored_works(json.loads(row[0]) if row else None)
+    return _work_map(row[0] if row else None, static_titles)
+
+
+def _work_map(raw: str | None, static_titles: dict[str, str]) -> dict[str, tuple[str, str]]:
+    works = stored_works(json.loads(raw) if raw else None)
     hidden = set(works.hidden_static_slugs)
     paths = {}
     for slug, title in static_titles.items():
@@ -121,52 +125,120 @@ def record_view(request: Request, conn: sqlite3.Connection, view: PageView) -> b
     return True
 
 
+# 同一个 SELECT 既保证一致快照，也避免查询榜单时逐篇回表或把 Markdown 搬入 Python。
+# 两类互动各取最新 5 条后再归并。仅序列化展示所需字段。
+_STATS = """
+WITH
+  history AS (SELECT value_json, updated_at FROM site_settings WHERE key='views_history_v1'),
+  live AS (
+    SELECT path, kind, day, views FROM page_views
+    WHERE day >= COALESCE((SELECT updated_at FROM history), '')
+  ),
+  days AS (
+    SELECT day, SUM(views) AS views FROM live GROUP BY day
+    UNION ALL SELECT key, value FROM json_each((SELECT value_json FROM history), '$.days')
+  ),
+  articles AS (
+    SELECT COUNT(*) FILTER (WHERE status='published') AS published_posts,
+           COUNT(*) FILTER (WHERE status='private') AS private_posts,
+           COUNT(*) FILTER (WHERE status='draft') AS draft_posts,
+           COALESCE(SUM(likes), 0) AS total_likes
+    FROM posts WHERE status != 'draft' OR content_md IS NOT NULL
+  ),
+  media AS (
+    SELECT COUNT(*) AS media_count, COALESCE(SUM(size_bytes), 0) AS media_bytes FROM media_assets
+  ),
+  replies AS (
+    SELECT 'comment' AS kind, c.id, c.nickname, substr(c.content, 1, 100) AS preview,
+           p.title AS target, c.created_at
+    FROM post_comments c JOIN posts p ON c.post_slug=p.slug
+    ORDER BY c.created_at DESC, c.id DESC LIMIT 5
+  ),
+  papers AS (
+    SELECT 'guestbook' AS kind, id, nickname, substr(content, 1, 100) AS preview,
+           '纸笺留言墙' AS target, created_at
+    FROM guestbook ORDER BY created_at DESC, id DESC LIMIT 5
+  ),
+  recent AS (
+    SELECT * FROM replies UNION ALL SELECT * FROM papers
+    ORDER BY created_at DESC, id DESC, kind LIMIT 5
+  ),
+  blogs AS (
+    SELECT path, SUM(views) AS views FROM (
+        SELECT path, views FROM live WHERE kind='blog'
+        UNION ALL SELECT key, value FROM json_each((SELECT value_json FROM history), '$.blog')
+    ) GROUP BY path ORDER BY views DESC, path LIMIT 5
+  ),
+  works AS (
+    SELECT path, SUM(views) AS views FROM (
+        SELECT path, views FROM live WHERE kind='work'
+        UNION ALL SELECT key, value FROM json_each((SELECT value_json FROM history), '$.work')
+    ) GROUP BY path ORDER BY views DESC, path LIMIT 5
+  ),
+  ranking AS (
+    SELECT t.path, t.views, t.kind, p.title AS current_title, p.slug,
+           (SELECT title FROM page_views WHERE path=t.path ORDER BY day DESC LIMIT 1) AS title
+    FROM (SELECT *, 'blog' AS kind FROM blogs UNION ALL SELECT *, 'work' AS kind FROM works) AS t
+    LEFT JOIN posts p ON t.path LIKE 'post:%' AND p.id=CAST(substr(t.path,6) AS INTEGER)
+      AND t.path='post:'||p.id||':'||p.created_at AND p.status='published' AND p.content_md IS NOT NULL
+    ORDER BY t.views DESC, t.path
+  )
+SELECT articles.*, media.*,
+       (SELECT COUNT(*) FROM post_comments) AS total_comments,
+       (SELECT COUNT(*) FROM guestbook) AS total_guestbook,
+       (SELECT COUNT(*) FROM notes) AS total_notes,
+       (SELECT COALESCE(SUM(views), 0) FROM days) AS total_views,
+       (SELECT json_group_object(day, views) FROM days WHERE day BETWEEN ? AND ?) AS day_totals,
+       (SELECT json_group_array(json_object(
+         'kind', kind, 'id', id, 'nickname', nickname, 'preview', preview, 'target', target, 'created_at', created_at
+       )) FROM recent) AS activity,
+       (SELECT json_group_array(json_object(
+         'path', path, 'views', views, 'title', title, 'kind', kind, 'current_title', current_title, 'slug', slug
+       )) FROM ranking) AS popular,
+       (SELECT value_json FROM site_settings WHERE key='works') AS works_config
+FROM articles, media
+"""
+
+
 def stats(conn: sqlite3.Connection, static_posts: dict[str, dict], work_titles: dict[str, str]) -> dict:
-    def entry(row: sqlite3.Row, kind: str) -> dict:
+    end = today()
+    days = [(end - timedelta(days=n)).isoformat() for n in range(29, -1, -1)]
+    overview = dict(conn.execute(_STATS, (days[0], days[-1])).fetchone())
+    counts = json.loads(overview.pop("day_totals"))
+    daily = [{"day": day, "views": counts.get(day, 0)} for day in days]
+    recent = json.loads(overview.pop("activity"))
+    ranking = json.loads(overview.pop("popular"))
+    total_views = overview.pop("total_views")
+    config = overview.pop("works_config")
+    work_paths = {}
+    if any(entry["kind"] == "work" for entry in ranking):
+        work_paths = {key: (path, title) for path, (key, title) in _work_map(config, work_titles).items()}
+
+    def entry(row: dict) -> dict:
         path = row["path"]
         title = None
-        if kind == "blog" and path.startswith("post:"):
-            post_id, _, created_at = path[5:].partition(":")
-            current = conn.execute("""
-                SELECT title,slug FROM posts WHERE id=? AND created_at=?
-                AND status='published' AND content_md IS NOT NULL
-            """, (post_id, created_at)).fetchone()
-            if current:
-                path = "/blog/read/?slug=" + quote(current["slug"], safe="")
-                title = current["title"]
-        elif kind == "blog" and path.startswith("/blog/") and path.endswith("/"):
-            slug = unquote(path[len("/blog/"):-1])
-            title = static_posts.get(slug, {}).get("title")
-        elif kind == "work" and path in work_paths:
+        if row["kind"] == "blog":
+            if row["slug"]:
+                path = "/blog/read/?slug=" + quote(row["slug"], safe="")
+                title = row["current_title"]
+            elif path.startswith("/blog/") and path.endswith("/"):
+                title = static_posts.get(unquote(path[len("/blog/"):-1]), {}).get("title")
+        elif path in work_paths:
             path, title = work_paths[path]
         if title:
             return {"path": path, "title": title, "views": row["views"]}
-        # 旧的在线路径不能证明属于当前同名文章或作品，保留计数但不生成误导链接。
+        # 历史路径若不能确认归属，保留访问量但不跳转到同名的新内容。
         return {"path": None, "title": row["title"], "views": row["views"], "archived": True}
 
-    def popular(kind: str) -> list[dict]:
-        rows = conn.execute("""
-            WITH top AS (
-                SELECT path, SUM(views) AS views, MAX(day) AS last_day
-                FROM page_views WHERE kind=? GROUP BY path ORDER BY views DESC, path LIMIT 5
-            )
-            SELECT top.path, v.title, top.views FROM top JOIN page_views v
-                ON top.path=v.path AND top.last_day=v.day
-            ORDER BY top.views DESC, top.path
-        """, (kind,))
-        return [entry(r, kind) for r in rows]
-
-    end = today()
-    days = [(end - timedelta(days=n)).isoformat() for n in range(6, -1, -1)]
-    with conn:
-        conn.execute("BEGIN")
-        work_paths = {identity: (path, title) for path, (identity, title) in _work_paths(conn, work_titles).items()}
-        counts = dict(conn.execute("""
-            SELECT day, SUM(views) FROM page_views WHERE day BETWEEN ? AND ? GROUP BY day
-        """, (days[0], days[-1])))
-        return {
-            "total_views": conn.execute("SELECT COALESCE(SUM(views), 0) FROM page_views").fetchone()[0],
-            "daily": [{"day": day, "views": counts.get(day, 0)} for day in days],
-            "top_posts": popular("blog"),
-            "top_works": popular("work"),
-        }
+    overview.update(
+        today_views=daily[-1]["views"], yesterday_views=daily[-2]["views"],
+        week_views=sum(day["views"] for day in daily[-7:]),
+        prev_week_views=sum(day["views"] for day in daily[-14:-7]),
+    )
+    return {
+        "total_views": total_views, "daily": daily[-7:], "daily_30": daily, "overview": overview,
+        "top_posts": [entry(row) for row in ranking if row["kind"] == "blog"],
+        "top_works": [entry(row) for row in ranking if row["kind"] == "work"],
+        "recent_activity": recent,
+        "generated_at": datetime.now(timezone(timedelta(hours=8))).isoformat(timespec="seconds"),
+    }

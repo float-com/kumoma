@@ -8,6 +8,10 @@ export async function posts() {
   ).sort((a, b) => b.data.pubDate.getTime() - a.data.pubDate.getTime())
 }
 
+export function staticColumns({ category, columns = [] }: CollectionEntry<'blog'>['data']) {
+  return [...new Set([category, ...columns].filter(Boolean))]
+}
+
 export function postInfo(post: CollectionEntry<'blog'>) {
   const words = countWords(post.body ?? '')
   return {
@@ -20,7 +24,8 @@ export function postInfo(post: CollectionEntry<'blog'>) {
     tags: post.data.tags,
     date: siteDate(post.data.pubDate),
     category: post.data.category,
-    columns: post.data.category ? [post.data.category] : [],
+    columns: staticColumns(post.data),
+    ...(post.data.updatedDate && { updated: siteDate(post.data.updatedDate) }),
     series: post.data.series,
     href: `/blog/${post.id}/`,
     words,

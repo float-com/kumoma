@@ -37,7 +37,7 @@ const editorAudit: Plugin = {
         if (!mod.renderedLength) continue
         const path = id.replaceAll('\\', '/')
         if (path.includes('/node_modules/katex/') || path.endsWith('/src/lib/math.ts')) math = true
-        if (/\/studio\/(SettingsDesk|ResumeDesk|CatalogDesk)\.tsx$/.test(path)) manager = true
+        if (/\/studio\/(SettingsDesk|ResumeDesk|CatalogDesk|ColumnDesk|Dashboard|Visits)\.tsx$/.test(path)) manager = true
         const pkg = path.match(/\/node_modules\/(@(?:codemirror|lezer)\/[^/]+)/)?.[1]
         if (pkg) editor.add(pkg)
         if (path.endsWith('/studio/MarkdownEditor.tsx')) editor.add('MarkdownEditor')

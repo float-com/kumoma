@@ -15,6 +15,8 @@ const router = registerHooks({
   },
 })
 const { default: BlogFilter } = await import('../src/components/blog/BlogFilter.tsx')
+const { default: Bookshelf } = await import('../src/components/blog/Bookshelf.tsx')
+const { default: TagPicker } = await import('../src/components/blog/TagPicker.tsx')
 const { default: PostList } = await import('../src/components/blog/PostList.tsx')
 const { default: OnlineReader } = await import('../src/components/blog/OnlineReader.tsx')
 const { default: Conversation } = await import('../src/components/blog/Conversation.tsx')
@@ -103,15 +105,17 @@ test('163 篇文章按 30 条增量展示，URL 筛选、清空和全文列表�
   await view.flush()
   const count = () => view.find((n) => n.type === PostList).posts.length
   assert.equal(count(), 30)
-  assert.equal(view.button('专题 C++')['aria-pressed'], true)
-  view.button('展开全部专栏').onClick()
+  const shelf = () => view.find((n) => n.type === Bookshelf)
+  assert.equal(shelf().category, '专题 C++')
+  assert.equal(shelf().books.length, 20)
+  assert.deepEqual(view.find((n) => n.type === TagPicker).selected, ['标签'])
   view.button('加载更多（剩余 133 篇）').onClick()
   assert.equal(count(), 60)
   view.button('展开全部').onClick()
   assert.equal(count(), 163)
   view.find((n) => n.type === 'input').onChange({ target: { value: '文章0' } })
   assert.equal(count(), 1)
-  assert.deepEqual(calls, ['/api/posts'])
+  assert.deepEqual(calls, ['/api/posts', '/api/columns'])
 })
 test('P2 公开筛选保留原参数、锚点和路由状态，后退恢复，私密分类与标签不进入网址', async (t) => {
   const location = new URL('http://localhost/blog/?keep=1#list')
@@ -119,7 +123,7 @@ test('P2 公开筛选保留原参数、锚点和路由状态，后退恢复，�
   const writes = []
   const history = {
     state: { index: 7 },
-    replaceState(state, _, url) {
+    pushState(state, _, url) {
       assert.equal(state, history.state)
       location.href = String(url)
       writes.push(location.href)
@@ -134,19 +138,23 @@ test('P2 公开筛选保留原参数、锚点和路由状态，后退恢复，�
   const view = mount(() => BlogFilter({ posts: [] }))
   await view.flush()
   await view.flush()
-  view.button('专题 C++').onClick()
-  view.button('# 标签').onClick()
+  const shelf = () => view.find((n) => n.type === Bookshelf)
+  const tags = () => view.find((n) => n.type === TagPicker)
+  shelf().select('专题 C++')
+  tags().toggle('标签')
   assert.equal(location.hash, '#list')
-  assert.deepEqual(Object.fromEntries(location.searchParams), { keep: '1', category: '专题 C++', tag: '标签' })
+  assert.deepEqual(Object.fromEntries(location.searchParams), { keep: '1', category: '专题 C++', tags: '标签' })
   location.search = '?category=主题0'
   window.dispatchEvent(new Event('popstate'))
-  assert.equal(view.button('主题0')['aria-pressed'], true)
-  assert.equal(view.button('# 标签')['aria-pressed'], false)
+  assert.equal(shelf().category, '主题0')
+  assert.deepEqual(tags().selected, [])
   assert.equal(view.find((n) => n.type === PostList).posts.length, 1)
   view.button('🔒 仅自己可见（1）').onClick()
   const n = writes.length
-  view.button('内部专栏').onClick()
-  view.button('# 不公开').onClick()
+  shelf().select('内部专栏')
+  tags().toggle('不公开')
+  assert.equal(shelf().category, '内部专栏')
+  assert.deepEqual(tags().selected, ['不公开'])
   assert.equal(writes.length, n)
   assert.doesNotMatch(decodeURIComponent(writes.join(' ')), /内部专栏|不公开/)
 })
@@ -188,7 +196,7 @@ test('匿名和会话失效时均不显示私密入口，也不发登录事件',
     await view.flush()
     await view.flush()
     assert.doesNotMatch(text(view.draw()), /仅自己|登录|🔒/)
-    assert.equal(paths.length, token ? 2 : 1)
+    assert.deepEqual(paths, ['/api/posts', '/api/columns', ...(token ? ['/api/studio/posts'] : [])])
     assert.deepEqual(events, [])
   }
 })

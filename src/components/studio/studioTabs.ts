@@ -6,6 +6,7 @@ export type Changes = {
   works: boolean
   assets: boolean
   resume: boolean
+  columns: boolean
   uploading: boolean
   saving: boolean
 }
@@ -18,7 +19,7 @@ export function unsavedChanges(changes: Changes) {
 export function confirmSwitch(changes: Changes) {
   if (changes.saving) return false
   if (changes.uploading) return confirm('文件仍在上传，切换后会中止上传并放弃本页未保存的更改。确定切换？')
-  const labels = { works: '作品集', assets: '素材库', resume: '简历', now: '近况' }
+  const labels = { works: '作品集', assets: '素材库', resume: '简历', now: '近况', columns: '专栏书架' }
   for (const key of Object.keys(labels) as (keyof typeof labels)[]) {
     if (changes[key]) return confirm(labels[key] + '尚未保存，确定放弃更改并切换？')
   }
@@ -26,8 +27,8 @@ export function confirmSwitch(changes: Changes) {
   return true
 }
 
-export type SettingsProps = {
-  section: SettingKey
+export type SettingsProps<K extends SettingKey | 'columns' = SettingKey> = {
+  section: K
   token: string
   setDirty: (dirty: boolean) => void
   setUploading: (uploading: boolean) => void

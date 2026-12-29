@@ -71,7 +71,7 @@ test('通过完整 slug 联动作品详情、试玩与源码，允许独立链�
   assert.throws(() => experienceLinks({ projectSlug: 'xiaohu' }, projects), /未知作品/)
 })
 
-test('空 PDF 不显示下载，配置只接受有效站内 PDF，已启用时校验真实文件头', async () => {
+test('静态配置只接受有效站内 PDF，校验内置示例与自定义文件头', async () => {
   for (const path of ['', '  ']) assert.equal(resumePdf(path), undefined)
   for (const path of ['/files/resume.pdf', '/files/云隙 简历.PDF']) assert.equal(resumePdf(path), path)
   for (const path of [
@@ -87,8 +87,11 @@ test('空 PDF 不显示下载，配置只接受有效站内 PDF，已启用时�
     '/a//b.pdf',
   ])
     assert.throws(() => resumePdf(path))
-  const path = resumePdf(resume.pdfUrl)
-  if (path) assert.equal((await readFile('public' + path)).toString('ascii', 0, 5), '%PDF-')
+  for (const path of new Set(['/files/resume.pdf', resumePdf(resume.pdfUrl)].filter(Boolean))) {
+    const pdf = await readFile('public' + path)
+    assert.equal(pdf.toString('ascii', 0, 5), '%PDF-')
+    assert.ok(pdf.subarray(-1024).includes('%%EOF'))
+  }
 })
 
 test('直达简历保持静默，站内已播放时切入简历收起并续播，覆盖锚点、查询参数和 index.html', () => {
