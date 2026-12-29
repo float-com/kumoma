@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS posts (
     cover TEXT, series TEXT, series_order INTEGER, related_projects_json TEXT NOT NULL,
     status TEXT NOT NULL CHECK(status IN ('draft','published')),
     migrated_from TEXT, original_url TEXT, likes INTEGER NOT NULL DEFAULT 0,
-    created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL, published_at TEXT,
     word_count INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS notes (
@@ -60,8 +60,6 @@ CREATE TABLE IF NOT EXISTS site_settings (
 );
 CREATE INDEX IF NOT EXISTS views_by_day ON page_views(day);
 CREATE INDEX IF NOT EXISTS published ON posts(status, created_at DESC);
-CREATE INDEX IF NOT EXISTS published_online ON posts(created_at DESC, id DESC)
-    WHERE status='published' AND content_md IS NOT NULL;
 CREATE INDEX IF NOT EXISTS conversation ON post_comments(post_slug, id DESC);
 CREATE INDEX IF NOT EXISTS pinned ON guestbook(is_pinned DESC, id DESC);
 """
@@ -76,6 +74,35 @@ def next_revision(now: str, previous: str | None) -> str:
     if previous is None or now > previous:
         return now
     return (datetime.fromisoformat(previous) + timedelta(milliseconds=1)).isoformat(timespec="milliseconds")
+
+
+def remember_post_clock(conn: sqlite3.Connection, stamp: str, retired_id: int = 0) -> None:
+    # 同一事务记录在线时间上界和已物理删除的最大行号。value_json 是单个 JSON 整数。
+    conn.execute("""
+        INSERT INTO site_settings(key,value_json,updated_at) VALUES('post_clock',?,?)
+        ON CONFLICT(key) DO UPDATE SET
+            value_json=MAX(CAST(site_settings.value_json AS INTEGER), CAST(excluded.value_json AS INTEGER)),
+            updated_at=MAX(site_settings.updated_at, excluded.updated_at)
+    """, (retired_id, stamp))
+
+
+def next_source_id(conn: sqlite3.Connection) -> int:
+    # 导入稿不能改写原日期。两份同日发表的来源即使前一篇已删除，也必须分配不同的 ID。
+    return conn.execute("""
+        SELECT MAX(COALESCE((SELECT MAX(id) FROM posts),0),
+                   COALESCE((SELECT CAST(value_json AS INTEGER) FROM site_settings WHERE key='post_clock'),0)) + 1
+    """).fetchone()[0]
+
+
+def post_time(conn: sqlite3.Connection, now: str) -> str:
+    """在写锁内递增在线建稿和首发时间。删稿或重启后也不能重用同一毫秒。"""
+    row = conn.execute("SELECT updated_at FROM site_settings WHERE key='post_clock'").fetchone()
+    stamp = next_revision(now, row[0] if row else None)
+    # 旧库及导入稿保留源日期，避开相同时间，但不让未来的源日期推迟今天的新稿。
+    while conn.execute("SELECT 1 FROM posts WHERE created_at=? LIMIT 1", (stamp,)).fetchone():
+        stamp = next_revision(stamp, stamp)
+    remember_post_clock(conn, stamp)
+    return stamp
 
 
 def connect(path: Path) -> sqlite3.Connection:
@@ -126,15 +153,15 @@ def post_values(item: Post) -> dict:
     return data
 
 
-def insert_post(conn: sqlite3.Connection, data: dict) -> None:
+def insert_post(conn: sqlite3.Connection, data: dict, *, imported: bool = False) -> None:
     conn.execute("""
-        INSERT INTO posts(slug,title,summary,content_md,category,tags_json,style_preset,
+        INSERT INTO posts(id,slug,title,summary,content_md,category,tags_json,style_preset,
             cover,series,series_order,related_projects_json,status,migrated_from,
-            original_url,created_at,updated_at,word_count)
-        VALUES(:slug,:title,:summary,:content_md,:category,:tags_json,:style_preset,
+            original_url,created_at,updated_at,published_at,word_count)
+        VALUES(:id,:slug,:title,:summary,:content_md,:category,:tags_json,:style_preset,
             :cover,:series,:series_order,:related_projects_json,:status,:migrated_from,
-            :original_url,:created_at,:updated_at,:word_count)
-        """, data)
+            :original_url,:created_at,:updated_at,:published_at,:word_count)
+        """, {**data, "id": next_source_id(conn) if imported else None})
 
 
 def update_post(conn: sqlite3.Connection, old: str, data: dict, *, placeholder_only: bool = False) -> int:
@@ -144,7 +171,7 @@ def update_post(conn: sqlite3.Connection, old: str, data: dict, *, placeholder_o
             category=:category, tags_json=:tags_json, style_preset=:style_preset, cover=:cover,
             series=:series, series_order=:series_order, related_projects_json=:related_projects_json,
             status=:status, migrated_from=:migrated_from, original_url=:original_url,
-            created_at=:created_at, updated_at=:updated_at
+            created_at=:created_at, updated_at=:updated_at, published_at=:published_at
         WHERE slug=:old""" + condition, {**data, "old": old}).rowcount
 
 
@@ -165,11 +192,21 @@ def initialize(settings: Settings) -> dict[str, dict]:
         # 同一事务内检测、加列和回填。失败时连同新增列一起回滚，重启可安全重试。
         with conn:
             conn.execute("BEGIN IMMEDIATE")
-            if "word_count" not in {r["name"] for r in conn.execute("PRAGMA table_info(posts)")}:
+            columns = {r["name"] for r in conn.execute("PRAGMA table_info(posts)")}
+            if "word_count" not in columns:
                 conn.execute("ALTER TABLE posts ADD COLUMN word_count INTEGER NOT NULL DEFAULT 0")
                 rows = conn.execute("SELECT id,content_md FROM posts WHERE content_md IS NOT NULL")
                 conn.executemany("UPDATE posts SET word_count=? WHERE id=?",
                                  ((reading_words(row["content_md"]), row["id"]) for row in rows))
+            if "published_at" not in columns:
+                conn.execute("ALTER TABLE posts ADD COLUMN published_at TEXT")
+                conn.execute("UPDATE posts SET published_at=created_at WHERE status='published'")
+                conn.execute("DROP INDEX IF EXISTS published_online")
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS published_online
+                ON posts(COALESCE(published_at,created_at) DESC, id DESC)
+                WHERE status='published' AND content_md IS NOT NULL
+            """)
         # NULL 仅表示由 Astro 提供正文的静态文章，点赞和评论仍使用同一主键。
         entries = registry(settings)
         if entries is None:
@@ -186,13 +223,14 @@ def initialize(settings: Settings) -> dict[str, dict]:
             conn.execute("UPDATE posts SET status='draft' WHERE content_md IS NULL")
             # 重新同步静态发布日期时保留旧行的修订版本，下一次导入要以它为下限。
             revision = timestamp()
-            for item in entries:
+            first_id = next_source_id(conn)
+            for offset, item in enumerate(entries):
                 conn.execute("""
-                    INSERT INTO posts(slug,title,summary,category,tags_json,style_preset,
-                        related_projects_json,status,created_at,updated_at)
-                    VALUES(:slug,:title,'','', '[]','paper','[]','published',:date,:revision)
+                    INSERT INTO posts(id,slug,title,summary,category,tags_json,style_preset,
+                        related_projects_json,status,created_at,updated_at,published_at)
+                    VALUES(:id,:slug,:title,'','', '[]','paper','[]','published',:date,:revision,:date)
                     ON CONFLICT(slug) DO UPDATE SET title=excluded.title,status='published',
-                        created_at=excluded.created_at
+                        created_at=excluded.created_at, published_at=excluded.published_at
                         WHERE posts.content_md IS NULL
-                    """, {**item, "revision": revision})
+                    """, {**item, "revision": revision, "id": first_id + offset})
     return {item["slug"]: item for item in entries}

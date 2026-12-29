@@ -12,9 +12,10 @@ import { history, historyKeymap, indentWithTab, isolateHistory, standardKeymap }
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { markdownKeymap, markdownLanguage } from '@codemirror/lang-markdown'
 import { tags } from '@lezer/highlight'
-import { formatChange, type Format, type EditRange } from '../../lib/studioMarkdown'
+import { formatChange, type Format } from '../../lib/studioMarkdown'
 import { cursorPosition, historyState, runHistory } from '../../lib/studioCommands'
 import { trackVisibleCaret } from './visibleCaret'
+import { createImageSlots } from './imageSlots'
 
 export type CursorPosition = ReturnType<typeof cursorPosition>
 export type HistoryState = ReturnType<typeof historyState>
@@ -26,8 +27,11 @@ export interface EditorHandle {
   undo(): void
   redo(): void
   insertSnippet(markdown: string): void
-  rangeAt(point?: { x: number; y: number }): EditRange
-  insertImages(range: EditRange, text: string): void
+  reserveImages(count: number, point?: { x: number; y: number }): number[]
+  imageSlotLost(id: number): boolean
+  relocateImages(destination: 'cursor' | 'end'): void
+  insertImages(refs: ReadonlyMap<number, string>, retry: boolean): void
+  clearImages(): void
 }
 
 type Props = {
@@ -112,6 +116,7 @@ export default function MarkdownEditor({
   }, [onChange, onCursor, onHistory])
   useLayoutEffect(() => {
     const lock = new Compartment()
+    const images = createImageSlots()
     let caret: ReturnType<typeof trackVisibleCaret> | undefined
     function report(state: EditorState, historyChanged: boolean) {
       callbacks.current.onCursor?.(cursorPosition(state))
@@ -157,6 +162,7 @@ export default function MarkdownEditor({
         EditorView.inputHandler.of((view, _from, _to, text) => pair(view, text)),
         keymap.of([...markdownKeymap, indentWithTab, ...historyKeymap, ...standardKeymap]),
         EditorView.updateListener.of((update) => {
+          for (const tr of update.transactions) images.track(tr)
           if (update.docChanged) callbacks.current.onChange(update.state.doc.toString())
           if (update.docChanged || update.selectionSet) report(update.state, update.docChanged)
           if (update.docChanged || update.selectionSet || update.focusChanged) caret?.remember()
@@ -200,24 +206,22 @@ export default function MarkdownEditor({
         })
         view.focus()
       },
-      rangeAt(point) {
+      reserveImages(count, point) {
         const pos = point ? view.posAtCoords(point) : null
-        const { from, to } = view.state.selection.main
-        return pos == null ? { from, to } : { from: pos, to: pos }
+        return images.reserve(count, pos ?? view.state.selection.main.to)
       },
-      insertImages(range, text) {
-        const insert = '\n' + text + '\n'
-        view.dispatch({
-          changes: { ...range, insert },
-          selection: { anchor: range.from + insert.length },
-          annotations: isolateHistory.of('full'),
-          scrollIntoView: true,
-          userEvent: 'input.image',
-        })
+      imageSlotLost: images.lost,
+      clearImages: images.clear,
+      relocateImages(destination) {
+        images.relocateLost(view.state, destination)
+      },
+      insertImages(refs, retry) {
+        images.insert(view, refs, retry)
         view.focus()
       },
     })
     return () => {
+      images.clear()
       caret?.destroy()
       active.current = null
       onReady(null)

@@ -167,7 +167,7 @@ test('发布表单隐式提交不公开，确认按钮保留独立提交动作�
       writes.push(status)
     },
   }
-  const dialog = () => render(() => PublishDialog({ model }))
+  const dialog = () => render(() => PublishDialog({ model, setDialogDirty() {} }))
   const [form] = elements(dialog(), 'form')
   const submit = new Event('submit', { cancelable: true })
   form.onSubmit(submit)
@@ -187,7 +187,7 @@ test('发布设置按真实状态区分保存和下线，静态归档禁止下�
   reset()
   const model = { draft: start, tags: '', published: false, archived: false }
   const action = () => {
-    const dialog = render(() => PublishDialog({ model }))
+    const dialog = render(() => PublishDialog({ model, setDialogDirty() {} }))
     return elements(dialog, 'button').at(-2)
   }
   assert.equal(action().children.at(-1), '保存草稿')
@@ -858,4 +858,75 @@ test('刷新恢复后先写新实例再清旧修订，连续刷新不积累重�
   assert.equal(last.model().choices.length, 1)
   last.model().discard()
   assert.equal(last.records.size, 0)
+})
+
+test('已存草稿标题被清空或超长时 1.5 秒只写本机，修复标题后 3 秒同步最新正文并清理快照', async (t) => {
+  const { model, tick, timers, writes, records, responses } = setup(t)
+  await model().edit(start.slug)
+  for (const [title, reason, body] of [
+    ['', '缺少标题', '刚写下的段落'],
+    ['云'.repeat(151), '标题超长', '更长一点的正文'],
+    ['  ', '缺少标题', '继续完善的最终稿'],
+  ]) {
+    model().update({ title, content_md: body })
+    assert.equal(model().status, reason + '，待暂存本机')
+    assert.deepEqual([...timers.values()], [1500])
+    await tick(1500)
+    assert.equal(model().status, reason + '，已暂存本机')
+    assert.equal(writes().length, 0)
+    assert.equal(records.size, 1)
+    const snapshot = JSON.parse([...records.values()][0])
+    assert.equal(snapshot.draft.title, title)
+    assert.equal(snapshot.draft.content_md, body)
+    assert.equal(snapshot.baseUpdatedAt, start.updated_at)
+  }
+  model().update({ title: '修订后' })
+  assert.equal(model().status, '等待自动保存')
+  assert.deepEqual([...timers.values()], [3000])
+  assert.equal(records.size, 1)
+  responses.push([200, { ...other, ...model().draft }])
+  await tick(3000)
+  assert.equal(writes().length, 1)
+  assert.equal(writes()[0].method, 'PUT')
+  assert.equal(writes()[0].body.content_md, '继续完善的最终稿')
+  assert.equal(writes()[0].body.title, '修订后')
+  assert.equal(records.size, 0)
+  assert.equal(model().status, '已自动保存')
+})
+
+test('YAML 失败保留原稿和候选文件，明确按纯正文导入后保留分隔线，取消或换稿清空候选', async (t) => {
+  const { model, records, tick, writes } = setup(t)
+  const { MarkdownRetry } = await import('../src/components/studio/ArticleLibrary.tsx')
+  const source = '---\n\n这是一条分隔线。\n\n## 下一节\n第二段。\n'
+  const file = new File([source], '分隔线与留白.md')
+  await model().edit('')
+  model().update({ title: '旧稿', content_md: '要保留的正文' })
+  model()
+  await tick(1500)
+  const previous = [...records]
+  await model().loadMarkdown([file])
+  assert.equal(model().headerError.file, file)
+  assert.match(model().headerError.message, /YAML/)
+  assert.equal(model().draft.title, '旧稿')
+  const retry = () => elements(MarkdownRetry({ model: model() }), 'button')[0]
+  assert.equal(retry().children, '按纯正文导入')
+  globalThis.confirm = () => false
+  retry().onClick()
+  assert.equal(model().headerError.file, file)
+  assert.deepEqual([...records], previous)
+  globalThis.confirm = () => true
+  retry().onClick()
+  await setImmediate()
+  assert.equal(model().headerError, null)
+  assert.equal(model().draft.content_md, source)
+  assert.equal(model().draft.title, '分隔线与留白')
+  assert.equal(writes().length, 0)
+  await model().loadMarkdown([file])
+  model().dismissHeaderError()
+  assert.equal(model().headerError, null)
+  await model().loadMarkdown([file])
+  await model().edit(start.slug)
+  assert.equal(model().headerError, null)
+  await model().loadMarkdown([new File(['xxx'], 'bad.txt')])
+  assert.equal(model().headerError, null)
 })

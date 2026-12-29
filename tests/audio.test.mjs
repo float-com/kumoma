@@ -149,6 +149,13 @@ function player(t, path = '/', responses = [], arrival) {
     record: () => view.find((n) => n.props.className === 'record-button').onClick(),
     press: () => view.find((n) => n.props.className === 'music-switch cut').onClick(),
     point: (...args) => page.dispatchEvent(new Pointer(...args)),
+    pointAt(selector, name, kind = 'mouse') {
+      const target = new Element()
+      target.closest = (query) => (query.split(/,\s*/).includes(selector) ? target : null)
+      const event = new Pointer(name, kind)
+      Object.defineProperty(event, 'target', { value: target })
+      page.dispatchEvent(event)
+    },
     type: (selector) => {
       const target = new Element()
       target.closest = (query) => (query.split(/,\s*/).includes(selector) ? target : null)
@@ -169,6 +176,39 @@ test('晚于跳过手势挂载时不开启音乐，下一次正常手势仍可�
   point('pointerdown')
   await view.flush()
   assert.equal(media.paused, false)
+})
+
+test('下拉菜单、表单和编辑器拒绝鼠标、触摸和键盘唤醒，仍可在普通内容区首次播放', async (t) => {
+  const { view, history, pointAt, type } = player(t, '/', [], Promise.resolve(false))
+  await view.flush()
+  for (const selector of [
+    '.nav-caret-btn', '.nav-dropdown', '.nav-toggle', 'input', 'textarea', 'select',
+    'label', '[contenteditable]', '.cm-editor', 'form',
+  ]) {
+    pointAt(selector, 'pointerdown')
+    pointAt(selector, 'pointerdown', 'touch')
+    pointAt(selector, 'pointerup', 'touch')
+    type(selector)
+    await view.flush()
+    assert.ok(!history.includes('play'), selector)
+  }
+  pointAt('main', 'pointerdown', 'touch')
+  pointAt('main', 'pointerup', 'touch')
+  await view.flush()
+  assert.equal(history.filter((entry) => entry === 'play').length, 1)
+})
+
+test('直达写作台即使有播放许可也不探播，轻触密码框静默，普通区域仍可唤醒', async (t) => {
+  const { view, history, pointAt } = player(t, '/studio/')
+  await view.flush()
+  pointAt('input', 'pointerdown', 'touch')
+  pointAt('input', 'pointerup', 'touch')
+  await view.flush()
+  assert.ok(!history.includes('play'))
+  pointAt('main', 'pointerdown', 'touch')
+  pointAt('main', 'pointerup', 'touch')
+  await view.flush()
+  assert.equal(history.filter((entry) => entry === 'play').length, 1)
 })
 
 test('自然收幕后才探测播放许可', async (t) => {

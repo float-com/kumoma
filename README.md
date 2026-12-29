@@ -16,7 +16,7 @@
   <img src="https://img.shields.io/badge/FastAPI-Python_3.12-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI" />
   <img src="https://img.shields.io/badge/SQLite-WAL_Mode-003b57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite WAL" />
   <img src="https://img.shields.io/badge/CodeMirror_6-公开页_0_B-c87d32?style=flat-square" alt="CodeMirror 6 公开页 0 B" />
-  <img src="https://img.shields.io/badge/Tests-235_Passing-2e7d32?style=flat-square" alt="235 项自动化测试通过" />
+  <img src="https://img.shields.io/badge/Tests-311_Passing-2e7d32?style=flat-square" alt="311 项自动化测试通过" />
 </p>
 
 <p>
@@ -74,7 +74,7 @@
 
 ### 3. 云隙写作台（CodeMirror 6 沉浸式分栏画布）
 
-- 公开页面严格保持 **0 B** 编辑器引入，登录进入写作画布才按需懒加载（gzip 仅 `105.8 KB`）。
+- 公开页面严格保持 **0 B** 编辑器引入，登录进入写作画布才按需懒加载（gzip `106,961 B`）。
 - 支持分栏 / 仅编辑 / 仅预览 / 全屏专注、双向源行锚点滚动同步、拖拽/粘贴传图、导入 `.md`、409 版本冲突对照与多标签活跃心跳本地快照。
 
 | 日间宣纸模式 | 暗夜灯火模式 |
@@ -117,11 +117,11 @@ flowchart LR
 | 维度 | 实现细节 |
 | --- | --- |
 | **前端静态层** | Astro 5（`output: 'static'`）+ React 19 Islands + Tailwind CSS 4 + Lucide + Framer Motion |
-| **写作台编辑器** | CodeMirror 6（严格按需懒加载，公开页 **0 B**、gzip **105.8 KB** ≤ 160 KB 硬预算） |
+| **写作台编辑器** | CodeMirror 6（按需懒加载，19 个公开入口 **0 B**、gzip **106,961 B** ≤ 160,000 B 硬预算） |
 | **后端与数据** | Python 3.12 + FastAPI + Uvicorn 单 Worker + SQLite（WAL 模式、外键约束、原生在线备份） |
 | **图床双引擎** | 默认本机 WebP 优化转码存储（`/uploads/`），环境变量一键切换 **腾讯云 COS 私有桶 + CDN** |
 | **全站搜索与性能** | 静态搜索索引独立导出至 `/search-index.json` 按需缓存，支持 200+ 篇文章仍保持极轻量 HTML |
-| **自动化验证** | 前端 `150` + 后端 `85` = **235 项自动化测试** + 构建后 **457 项资源/分块/大小写硬校验** |
+| **自动化验证** | 前端 `218` + 后端 `93` = **311 项自动化测试**，构建后校验 **565 个站内地址**及分块体积和路径大小写 |
 | **设计文档** | [GitHub 主页](https://github.com/float-com) · [项目仓库](https://github.com/float-com/kumoma) · [视觉设计](DESIGN_SPEC.md) · [全栈方案](FULLSTACK_DESIGN_SPEC.md) |
 
 ---
@@ -153,9 +153,9 @@ npm run dev:full
 npm run check                                                        # Astro 与 TypeScript 类型检查
 npm run build                                                        # 构建静态站、搜索索引、RSS 与站点地图至 dist/
 npm run verify                                                       # 产物巡检：链接/动态分块/srcset/大小写/CodeMirror 体积硬门槛
-npm test                                                             # 150 项前端单元测试
+npm test                                                             # 218 项前端测试
 Push-Location backend
-& .\.venv\Scripts\python.exe -B -m unittest discover -s tests -v     # 85 项后端接口与安全测试（独立临时目录）
+& .\.venv\Scripts\python.exe -B -m unittest discover -s tests -v     # 93 项后端接口与安全测试（独立临时目录）
 Pop-Location
 ```
 
@@ -212,16 +212,26 @@ Pop-Location
 - **CodeMirror 6 专业编辑**：快捷键 `Ctrl+B / I / K / S`、原生撤销重做、`Tab / Shift+Tab` 缩进、17 项工具栏操作、15 条可插入语法速查、左右「比对 / 仅编辑 / 仅预览 / 全屏专注」、顶层标题源行双向滚动同步、粘贴/拖拽批量上传并支持对失败项单独重试。
 - **防误发、防丢稿与并发保护**：
   - 发布弹窗内按普通回车或输入法回车绝不会意外公开，仅显式点击「确认发布」提交，发送中锁定取消与遮罩。
-  - 已保存草稿停笔 3 秒自动同步服务端；新稿与已发布稿停笔 1.5 秒写入按实例隔离的本机快照（带活跃心跳与 7 天 TTL），跨标签同修订互不误删，关页重开恢复并保存后彻底清零。
+  - 已保存草稿在标题有效时停笔 3 秒自动同步服务端。标题为空或过长时，和新稿、已发布稿一样，停笔 1.5 秒写入本机快照。快照按实例隔离，有活跃心跳，保留 7 天。补齐标题并成功保存后清理对应快照。
   - 更新与删除均在数据库写事务内校验单调递增修订版本（与内容首发日期解耦）；发生 409 版本冲突时支持拉取实时最新版、查看正文与元数据字段差异、切换覆盖为草稿或发布。
   - 浏览器后退/慢网换页准备期间保护编辑器不丢新字；旧会话迟到的 401 或保存回包自动忽略；懒加载分块 404 时可导出正文并读取 `/studio/editor-assets.json` 重试恢复。
 - **微动态、审核、图床与在线备份**：支持发布碎碎念、置顶/删除留言与评论、图床清单管理（删除操作按资源身份校验并在写事务外执行存储删除，不阻塞 SQLite）、7 天访问趋势与热门榜、首页补给站实时同步，以及一键导出含独立 SQLite 快照与所有在线 Markdown（文件名按 255 字节安全截短）的 `kumoma-backup-YYYYMMDD.zip`。
 
-如需把现有静态 Markdown 正文导入为在线可编辑稿件，可运行：
+### 整库恢复（SQLite + 上传目录或 COS 配套备份）
+
+恢复在线站点时使用备份包中的 `kumoma.db`。它保留文章身份、首次发布时间、草稿、评论、设置和历史统计，也支持网址名为 `read` 的在线稿。图床原文件需另行备份本地上传目录或 COS 对象，并保留对应路径及存储配置。
+
+先在隔离目录用快照副本验证 `PRAGMA integrity_check`、启动迁移、文章与图片。正式切换前停止写入，另存现库和媒体，使用独立目录中的已验证快照并配套恢复媒体，避免混用旧库的 `-wal` 或 `-shm` 文件。重启后核对阅读、登录与图床。备份包含私有内容，请勿放进静态站点目录。
+
+### 静态 Markdown 迁移
+
+仅在把静态稿转为在线可编辑文章时使用下方脚本。默认读取 `src/content/blog/`，可用 `--source` 指向已整理的静态稿目录。导入时沿用源稿的 `pubDate`，跳过已有在线正文。导出的 Markdown 只适合取回内容，不能还原原库的文章身份、首次发布时间和互动记录。
 
 ```powershell
 & .\backend\.venv\Scripts\python.exe backend\scripts\import_static_posts.py
 ```
+
+预检会汇总保留名与文件头冲突，整批通过后才写入。静态路径 `/blog/read/` 已由在线阅读器使用，文件名和文件头的 `slug` 都不能为 `read`。请在待迁移副本中移除冲突文件或同步改名并修正文件头，再重试。要原样保留在线 `read` 稿，请按上节整库恢复。
 
 ---
 

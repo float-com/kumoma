@@ -36,7 +36,9 @@ export default function Studio() {
   const [dirty, setDirty] = useState(false)
   const [nowDirty, setNowDirty] = useState(false)
   const [noteDirty, setNoteDirty] = useState(false)
-  const unsaved = dirty || noteDirty || nowDirty
+  const [noteUploading, setNoteUploading] = useState(false)
+  const [dialogDirty, setDialogDirty] = useState(false)
+  const unsaved = dirty || dialogDirty || noteDirty || noteUploading || nowDirty
   const dirtyRef = useRef(unsaved)
   const [navigating, setNavigating] = useState(false)
   const [expired, setExpired] = useState(false)
@@ -120,6 +122,8 @@ export default function Studio() {
     discardDraft()
     setNowDirty(false)
     setNoteDirty(false)
+    setNoteUploading(false)
+    setDialogDirty(false)
     clear()
     setDirty(false)
     setToken('')
@@ -218,12 +222,13 @@ export default function Studio() {
               token={token}
               dirty={dirty}
               setDirty={setDirty}
+              setDialogDirty={setDialogDirty}
               onUnavailable={() => setDirty(false)}
             />
           </div>
-          {(tab === 1 || noteDirty) && (
+          {(tab === 1 || noteDirty || noteUploading) && (
             <div hidden={tab !== 1}>
-              <NoteDesk token={token} setDirty={setNoteDirty} />
+              <NoteDesk token={token} setDirty={setNoteDirty} setUploading={setNoteUploading} />
             </div>
           )}
           {tab === 2 && <Moderation token={token} />}

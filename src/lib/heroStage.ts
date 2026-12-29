@@ -1,4 +1,4 @@
-type Network = EventTarget & { saveData?: boolean }
+type Network = EventTarget & { saveData?: boolean; effectiveType?: string }
 
 function waitVideoFrame(video: HTMLVideoElement, cb: () => void) {
   const rvfc = (video as HTMLVideoElement & { requestVideoFrameCallback?: (fn: () => void) => number })
@@ -102,8 +102,9 @@ export function mountStage(hero: HTMLElement, signal: AbortSignal) {
   const sync = () => {
     if (signal.aborted) return
     const { theme = 'light', particles, arrival } = root.dataset
-    const motion = particles !== 'off' && !connection?.saveData
-    const ready = visible && !document.hidden && !arrival
+    const slow = connection?.effectiveType === 'slow-2g' || connection?.effectiveType === '2g'
+    const motion = particles !== 'off' && !connection?.saveData && !slow
+    const ready = document.readyState === 'complete' && visible && !document.hidden && !arrival
     for (const { layer, select } of layers) select(layer.dataset.scene === theme, motion, ready)
   }
   const attributes = new MutationObserver(sync)
@@ -118,6 +119,8 @@ export function mountStage(hero: HTMLElement, signal: AbortSignal) {
         sync()
       })
   observer?.observe(hero)
+  // 首次加载先让首屏海报和字体完成，站内换页沿用已就绪的文档。
+  if (document.readyState !== 'complete') window.addEventListener('load', sync, { once: true, signal })
   connection?.addEventListener?.('change', sync, { signal })
   document.addEventListener('visibilitychange', sync, { signal })
   signal.addEventListener(

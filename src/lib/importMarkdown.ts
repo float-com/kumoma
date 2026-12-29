@@ -3,6 +3,9 @@ import { isMap, parseDocument } from 'yaml'
 import type { Article, Preset } from './api'
 import { validArticleUrl, validSlug } from './articles.ts'
 
+type ImportOptions = { plainBody?: boolean }
+export class MarkdownHeaderError extends Error {}
+
 function scalar(value: unknown) {
   return typeof value === 'string' || typeof value === 'number' ? String(value).trim() : ''
 }
@@ -53,23 +56,24 @@ function relatedProjects(value: unknown): string[] {
 }
 
 function metadata(text: string): Record<string, unknown> {
-  if (text.length > 64000) throw new Error('文件头过长，请精简元数据。')
+  if (text.length > 64000) throw new MarkdownHeaderError('文件头过长，请精简元数据。')
   const doc = parseDocument(text, { schema: 'core', prettyErrors: false, logLevel: 'silent' })
   if (doc.errors.length || doc.warnings.length || (doc.contents && !isMap(doc.contents)))
-    throw new Error('无法解析 YAML 文件头，请检查字段、缩进和引号。')
+    throw new MarkdownHeaderError('无法解析 YAML 文件头，请检查字段、缩进和引号。')
   try {
     return doc.toJS({ maxAliasCount: 0 }) || {}
   } catch {
-    throw new Error('文件头不支持 YAML 别名，请展开后再导入。')
+    throw new MarkdownHeaderError('文件头不支持 YAML 别名，请展开后再导入。')
   }
 }
 
-export function parseMarkdown(name: string, input: string): Article {
+export function parseMarkdown(name: string, input: string, { plainBody = false }: ImportOptions = {}): Article {
   if (!/\.md$/i.test(name)) throw new Error('请选择一个 .md 文件。')
-  const source = input.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
+  const source = plainBody ? input : input.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
   if (!source.trim() || source.includes('\0')) throw new Error('请使用非空的 UTF-8 Markdown 文本。')
-  const front = /^---[ \t]*\n([\s\S]*?)^---[ \t]*(?:\n|$)/m.exec(source)
-  if (/^---[ \t]*\n/.test(source) && !front) throw new Error('YAML 文件头缺少结束分隔线。')
+  const front = plainBody ? null : /^---[ \t]*\n([\s\S]*?)^---[ \t]*(?:\n|$)/m.exec(source)
+  if (!plainBody && /^---[ \t]*\n/.test(source) && !front)
+    throw new MarkdownHeaderError('YAML 文件头缺少结束分隔线。')
   const hasFront = front?.index === 0
   const meta = hasFront ? metadata(front[1]) : {}
   let body = hasFront ? source.slice(front[0].length) : source
@@ -82,7 +86,7 @@ export function parseMarkdown(name: string, input: string): Article {
   const filename = name.replace(/\.md$/i, '')
   const title = scalar(meta.title) || scalar(heading?.text) || filename
   const first = blocks.find((token) => token.type !== 'space')
-  if (heading && first === heading && heading.text === title) {
+  if (!plainBody && heading && first === heading && heading.text === title) {
     const offset = blocks
       .slice(0, blocks.indexOf(heading))
       .reduce((total, token) => total + token.raw.length, 0)
@@ -134,7 +138,7 @@ export function parseMarkdown(name: string, input: string): Article {
   }
 }
 
-export async function importMarkdown(file: File) {
+export async function importMarkdown(file: File, options?: ImportOptions) {
   if (file.size > 2 * 1024 * 1024) throw new Error('Markdown 文件过大，请拆分后导入。')
   const bytes = await file.arrayBuffer()
   let source: string
@@ -143,5 +147,5 @@ export async function importMarkdown(file: File) {
   } catch {
     throw new Error('无法读取编码，请将文件另存为 UTF-8。')
   }
-  return parseMarkdown(file.name, source)
+  return parseMarkdown(file.name, source, options)
 }

@@ -30,14 +30,23 @@ export default function SearchModal() {
   }, [open, index, retry])
   const [query, setQuery] = useState('')
   const [selection, select] = useState({ href: '', index: 0 })
-  const { data = [] } = useRemote<PostSummary[]>(open ? '/api/posts' : '')
-  const live = data.map((p) => ({
+  const {
+    data = [],
+    loading: onlineLoading,
+    error: onlineError,
+    reload: reloadOnline,
+  } = useRemote<PostSummary[]>(open ? '/api/posts' : '')
+  const onlineFailed = !onlineLoading && !!onlineError
+  const loading = onlineLoading || (!index && !failed)
+  const unavailable = failed || onlineFailed
+  const published = onlineFailed ? [] : data
+  const live = published.map((p) => ({
     title: p.title,
     type: '博客',
     keywords: [p.summary, p.category, p.series, ...p.tags].join(' '),
     href: readUrl(p.slug),
   }))
-  const online = new Set(data.map((p) => `/blog/${p.slug}/`))
+  const online = new Set(published.map((p) => `/blog/${p.slug}/`))
   const local = index ?? navigationEntries
   const filtered = [
     ...local.filter((e) => e.type === '作品'),
@@ -117,12 +126,27 @@ export default function SearchModal() {
               }}
             />
           </div>
-          {failed && (
-            <p role="status" className="sync-info">
-              搜索索引暂不可用，仍可搜索页面导航。{' '}
-              <button type="button" onClick={() => setRetry((n) => n + 1)}>
-                重试
-              </button>
+          {(loading || unavailable) && (
+            <p role="status" className={filtered.length ? 'sync-info' : 'sync-info empty'}>
+              {loading && (onlineLoading ? '正在同步在线文章…' : '正在读取搜索结果…')}
+              {unavailable && (
+                <>
+                  {failed && onlineFailed
+                    ? '搜索索引和在线文章暂不可用，仍可搜索页面导航。'
+                    : failed
+                      ? '搜索索引暂不可用，仍可搜索页面导航和在线文章。'
+                      : '在线文章暂不可用，当前仅检索本地内容。'}{' '}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (failed) setRetry((n) => n + 1)
+                      if (onlineFailed) void reloadOnline()
+                    }}
+                  >
+                    重试
+                  </button>
+                </>
+              )}
             </p>
           )}
           <div className="hits">
@@ -154,10 +178,8 @@ export default function SearchModal() {
                 <ArrowUpRight size={16} />
               </a>
             ))}
-            {!filtered.length && (
-              <p className="empty">
-                {!index && !failed ? '正在读取搜索索引…' : '没有匹配项，试试「游戏」或「简历」。'}
-              </p>
+            {!filtered.length && !loading && !unavailable && (
+              <p className="empty">没有匹配项，试试「游戏」或「简历」。</p>
             )}
           </div>
           <p className="hint">↑ ↓ 选择　Enter 打开　Esc 关闭</p>

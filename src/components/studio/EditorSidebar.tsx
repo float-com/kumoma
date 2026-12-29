@@ -1,7 +1,7 @@
 import { BookOpenText, FileText, FileUp, ListTree, Palette, X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import type { OutlineItem } from '../../lib/scrollSync'
-import ArticleLibrary, { ImportMarkdown } from './ArticleLibrary'
+import ArticleLibrary, { ImportMarkdown, MarkdownRetry } from './ArticleLibrary'
 import StylePicker from './StylePicker'
 import type { ArticleModel } from './useArticleDraft'
 
@@ -143,6 +143,7 @@ export default function EditorSidebar({
             {drawer === 'import' && (
               <>
                 <ImportMarkdown model={model} dropzone />
+                <MarkdownRetry model={model} />
                 <div className="drawer-note">
                   <p>选择一篇 CSDN 导出稿或本地 Markdown，导入为新草稿。</p>
                   <p>

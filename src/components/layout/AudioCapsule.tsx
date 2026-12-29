@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Bell, BellRing, Pause, Play, ChevronsRight } from 'lucide-react'
 import { site } from '../../config/site'
-import { audioOnEntry, audioPolicy, expandedQuery, isResumePath } from '../../lib/audioPolicy'
+import { audioOnEntry, audioPolicy, expandedQuery, isResumePath, isStudioPath } from '../../lib/audioPolicy'
 import { notify } from '../../lib/feedback'
 
 const offKey = 'kumoma-music-off'
@@ -326,7 +326,8 @@ export default function AudioCapsule({
     sync(location.pathname)
 
     // 有开场时等自然收幕再探测。点击或按键跳过时，只等待下一次真实交互。
-    if (!quiet.current && !first.signal.aborted) {
+    // 直达写作台时不在表单交互前抢先探播，仍允许普通区域手势播放和跨页续播。
+    if (!quiet.current && !first.signal.aborted && !isStudioPath(location.pathname)) {
       const arrival = (window as Window & { kumomaArrival?: Promise<boolean> }).kumomaArrival
       if (!arrival) void start('probe')
       else void arrival.then((completed) => {
@@ -362,7 +363,9 @@ export default function AudioCapsule({
       if (
         event.target instanceof Element &&
         (leadsToResume(event.target) ||
-          event.target.closest('[data-music-control], .nav-toggle, .search-trigger, .search-modal'))
+          event.target.closest(
+            '[data-music-control], .nav-toggle, .nav-caret-btn, .nav-dropdown, .search-trigger, .search-modal, input, textarea, select, label, [contenteditable], .cm-editor, form',
+          ))
       )
         return
       if (event instanceof PointerEvent) {
@@ -383,9 +386,7 @@ export default function AudioCapsule({
       }
       if (
         event instanceof KeyboardEvent &&
-        ((event.target instanceof Element &&
-          event.target.closest('input, textarea, select, [contenteditable], .cm-editor')) ||
-          event.repeat ||
+        (event.repeat ||
           event.isComposing ||
           event.ctrlKey ||
           event.metaKey ||

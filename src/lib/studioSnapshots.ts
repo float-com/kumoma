@@ -28,10 +28,9 @@ export type Snapshot = {
 const snapshotPlan = { target: 'snapshot', delay: 1500 } as const
 const draftPlan = { target: 'server', delay: 3000 } as const
 
-// 只信任已加载的记录。新稿即使已填写 slug，也不能自动提交。
+// 标题暂时清空、超长或 Slug 不合法时仍保护正文，不向服务端提交无效稿件。
 export function autosavePlan(record: Pick<Article, 'slug' | 'status'> | null, valid: boolean) {
-  if (!record?.slug || record.status !== 'draft') return snapshotPlan
-  return valid ? draftPlan : null
+  return record?.slug && record.status === 'draft' && valid ? draftPlan : snapshotPlan
 }
 
 const prefix = 'kumoma-studio-snapshot:'

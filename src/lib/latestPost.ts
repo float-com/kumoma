@@ -1,5 +1,6 @@
 import type { PostSummary } from './api'
-import { mergePosts, validSlug, type Listing } from './articles.ts'
+import { mergePosts, publicationDate, validSlug, type Listing } from './articles.ts'
+import { siteInstant } from './siteDate.ts'
 
 export type LatestPost = { title: string; href: string }
 
@@ -13,7 +14,7 @@ export function publicJournal(posts: Listing[], online?: PostSummary[]) {
           validSlug(p.slug) &&
           typeof p.title === 'string' &&
           p.title.trim() &&
-          Number.isFinite(Date.parse(p.created_at)),
+          Number.isFinite(siteInstant(publicationDate(p)).getTime()),
       )
     : []
   return mergePosts(posts, published)

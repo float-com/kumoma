@@ -7,8 +7,9 @@ import PostList from './PostList'
 
 export default function JournalList({ posts, project }: { posts: Listing[]; project?: string }) {
   const { data } = useRemote<PostSummary[]>('/api/posts')
+  // 档案柜、Kumo 和作品手记共享按首发时间排序的列表。
   const all = publicJournal(posts, data)
-  const latest = all[0]
+  const [latest] = all
   useEffect(() => {
     if (project || !latest || !data) return
     return shareLatestPost({ title: latest.title, href: latest.href })

@@ -15,6 +15,7 @@ import {
 import MarkdownView from '../blog/MarkdownView'
 import { ThemeToggle } from '../layout/Preferences'
 import type { EditorHandle, CursorPosition, HistoryState } from './MarkdownEditor'
+import { MarkdownRetry } from './ArticleLibrary'
 import EditorSidebar, { type Drawer } from './EditorSidebar'
 import EditorToolbar, { downloadMarkdown } from './EditorToolbar'
 import { clockTime, type ArticleModel } from './useArticleDraft'
@@ -22,6 +23,8 @@ import { lazyStudio } from './lazyStudio'
 
 const MarkdownEditor = lazyStudio('MarkdownEditor', () => import('./MarkdownEditor'))
 const narrowQuery = '(max-width: 910px)'
+type UploadRequest = { files: File[]; point?: { x: number; y: number } } | { retry: 'original' | 'cursor' | 'end' }
+type FailedUpload = { file: File; reason: string; slotId: number }
 type Props = {
   model: ArticleModel
   token: string
@@ -74,7 +77,7 @@ export default function EditorWorkspace({
   const view = narrow && layout === 'split' ? 'edit' : layout
   const [sync, setSync] = useState(true)
   const [drag, setDrag] = useState(false)
-  const [failedUploads, setFailedUploads] = useState<{ file: File; reason: string }[]>([])
+  const [failedUploads, setFailedUploads] = useState<FailedUpload[]>([])
   const [drawer, setDrawer] = useState<Drawer | null>(null)
   const [editor, setEditor] = useState<EditorHandle | null>(null)
   const [history, setHistory] = useState<HistoryState>({ canUndo: false, canRedo: false })
@@ -148,19 +151,26 @@ export default function EditorWorkspace({
     }
     if (narrow) setDrawer(null)
   }
-  async function addImages(files: File[], point?: { x: number; y: number }) {
+  const positionLost = failedUploads.some(({ slotId }) => editor?.imageSlotLost(slotId))
+  async function addImages(request: UploadRequest) {
+    const retry = 'retry' in request
+    const files = retry ? failedUploads.map(({ file }) => file) : request.files
     if (!files.length) return
     if (!editor) {
       notify('编辑器尚未就绪', 'warning', '请在编辑器加载后重新插入图片。')
       return
     }
+    if (retry && request.retry === 'original' && failedUploads.some(({ slotId }) => editor.imageSlotLost(slotId))) return
     if (!begin('upload')) return
     try {
       if (view === 'preview') setLayout(narrow ? 'edit' : 'split')
       if (narrow) setDrawer(null)
-      const range = editor.rangeAt(point)
+      if (retry && request.retry !== 'original') editor.relocateImages(request.retry)
+      const ids = retry
+        ? failedUploads.map(({ slotId }) => slotId)
+        : editor.reserveImages(files.length, request.point)
       const uploaded: UploadResult[] = []
-      const refs: string[] = []
+      const refs = new Map<number, string>()
       const failed: typeof failedUploads = []
       for (const [i, file] of files.entries()) {
         try {
@@ -171,28 +181,29 @@ export default function EditorWorkspace({
               .replace(/\.[^.]+$/, '')
               .replace(/[\[\]\\\r\n]/g, '')
               .trim() || '配图'
-          refs.push('![' + alt + '](' + image.url + ')')
+          refs.set(ids[i], '![' + alt + '](' + image.url + ')')
         } catch (e) {
-          failed.push({ file, reason: errorText(e) })
+          failed.push({ file, slotId: ids[i], reason: errorText(e) })
           if (e instanceof ApiError && e.status === 401) {
-            for (const rest of files.slice(i + 1)) failed.push({ file: rest, reason: '登录失效，未上传' })
+            for (let j = i + 1; j < files.length; j++)
+              failed.push({ file: files[j], slotId: ids[j], reason: '登录失效，未上传' })
             break
           }
         }
       }
-      if (refs.length) {
-        editor.insertImages(range, refs.join('\n'))
-        notify('已插入 ' + refs.length + ' 张图片', 'note', uploadSummary(uploaded))
+      if (refs.size) {
+        editor.insertImages(refs, retry)
+        notify('已插入 ' + refs.size + ' 张图片', 'note', uploadSummary(uploaded))
       }
       // 插入正文会清空常规消息，失败队列独立保留，手动重试只提交失败项。
-      setFailedUploads((prev) => [...prev.filter(({ file }) => !files.includes(file)), ...failed])
+      setFailedUploads((prev) => retry ? failed : [...prev, ...failed])
     } finally {
       end()
     }
   }
   function receiveFiles(files: File[], point?: { x: number; y: number }) {
     if (files.some((file) => /\.md$/i.test(file.name))) void loadMarkdown(files)
-    else void addImages(files, point)
+    else void addImages({ files, point })
   }
   function drop(event: DragEvent) {
     setDrag(false)
@@ -284,27 +295,42 @@ export default function EditorWorkspace({
           aria-label="插入图片"
           accept="image/png,image/jpeg,image/webp,image/gif"
           onChange={(e) => {
-            void addImages(Array.from(e.target.files || []))
+            void addImages({ files: Array.from(e.target.files || []) })
             e.target.value = ''
           }}
         />
+        {drawer !== 'import' && <MarkdownRetry model={model} />}
         {failedUploads.length > 0 && (
           <div className="recovery-bar upload-failures" role="alert">
             <ul>
-              {failedUploads.map(({ file, reason }, index) => (
-                <li key={index}>
-                  {file.name} · {reason}
+              {failedUploads.map(({ file, reason, slotId }) => (
+                <li key={slotId}>
+                  {file.name} · {reason}{editor?.imageSlotLost(slotId) && ' · 原位置已删'}
                 </li>
               ))}
             </ul>
+            {positionLost ? (
+              <>
+                <button type="button" disabled={pending || !editor} onClick={() => void addImages({ retry: 'cursor' })}>
+                  插到光标后
+                </button>
+                <button type="button" disabled={pending || !editor} onClick={() => void addImages({ retry: 'end' })}>
+                  插到文末
+                </button>
+              </>
+            ) : (
+              <button type="button" disabled={pending || !editor} onClick={() => void addImages({ retry: 'original' })}>
+                重试失败项 ({failedUploads.length})
+              </button>
+            )}
             <button
               type="button"
-              disabled={pending || !editor}
-              onClick={() => void addImages(failedUploads.map(({ file }) => file))}
+              disabled={pending}
+              onClick={() => {
+                editor?.clearImages()
+                setFailedUploads([])
+              }}
             >
-              重试失败项 ({failedUploads.length})
-            </button>
-            <button type="button" disabled={pending} onClick={() => setFailedUploads([])}>
               忽略
             </button>
           </div>

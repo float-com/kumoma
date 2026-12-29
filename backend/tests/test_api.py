@@ -1097,6 +1097,210 @@ class API(unittest.TestCase):
         self.assertEqual(response.status_code, 413)
         self.assertEqual(self.client.get("/api/studio/media", headers=self.admin).json(), [])
 
+    def test_online_ranking_survives_rename_and_archives_unpublished_or_deleted_rows(self):
+        def visit(slug):
+            return self.client.post("/api/metrics/view", json={
+                "path": "/blog/read/?slug=" + slug, "kind": "blog", "title": "访客旧标题",
+            }).json()["counted"]
+
+        def stats():
+            return self.client.get("/api/studio/stats", headers=self.admin).json()
+
+        original = self.publish(slug="茶")
+        endpoint = "/api/studio/posts/"
+        changed = {**POST, "title": "新标题", "slug": "云"}
+        with patch("app.security.monotonic", return_value=0) as clock:
+            self.assertTrue(visit("茶"))
+            edit = self.client.put(endpoint + "茶", headers=self.admin, json=changed)
+            self.assertEqual(edit.status_code, 200, edit.text)
+            self.assertFalse(visit("云"))
+            self.assertEqual(stats()["top_posts"], [
+                {"path": "/blog/read/?slug=%E4%BA%91", "title": "新标题", "views": 1},
+            ])
+            self.publish(slug="茶", title="另一篇")
+            self.assertTrue(visit("茶"))
+            clock.return_value = 600
+            self.assertTrue(visit("云"))
+        self.assertEqual(stats()["top_posts"], [
+            {"path": "/blog/read/?slug=%E4%BA%91", "title": "新标题", "views": 2},
+            {"path": "/blog/read/?slug=%E8%8C%B6", "title": "另一篇", "views": 1},
+        ])
+        with closing(connect(self.settings.db)) as db:
+            path = db.execute("SELECT path FROM page_views WHERE views=2").fetchone()[0]
+            self.assertEqual(path, f"post:{original['id']}:{original['created_at']}")
+        url = endpoint + "云"
+        hidden = {**changed, "status": "draft", "title": "私人草稿标题"}
+        self.assertEqual(self.client.put(url, headers=self.admin, json=hidden).status_code, 200)
+        archived = {"path": None, "title": "新标题", "views": 2, "archived": True}
+        self.assertEqual(stats()["top_posts"][0], archived)
+        self.assertEqual(self.client.put(url, headers=self.admin, json=changed).status_code, 200)
+        self.assertEqual(stats()["top_posts"][0]["path"], "/blog/read/?slug=%E4%BA%91")
+        self.assertEqual(self.client.delete(url, headers=self.admin).status_code, 204)
+        self.assertEqual(stats()["top_posts"][0], archived)
+        self.assertEqual(stats()["total_views"], 3)
+
+    def test_legacy_online_paths_are_never_reassigned_and_static_links_follow_manifest(self):
+        self.publish(title="新云")
+        manifest = self.settings.db.with_name("static-posts.json")
+        manifest.write_text('[{"slug":"tea","title":"静态手记","date":"2026-01-01"}]', encoding="utf8")
+        settings = replace(self.settings, manifest=manifest)
+        with closing(connect(settings.db)) as db, db:
+            db.execute("INSERT INTO page_views VALUES(?,?,?,?,?)",
+                       ("/blog/read/?slug=cloud", metrics.today().isoformat(), "blog", "旧云", 5))
+        with TestClient(create_app(settings)) as client:
+            for path in ["/blog/read/?slug=cloud", "/blog/tea/"]:
+                self.assertTrue(client.post("/api/metrics/view", json={
+                    "path": path, "kind": "blog", "title": "临时标题",
+                }).json()["counted"])
+            result = client.get("/api/studio/stats", headers=self.admin).json()
+            self.assertEqual(result["total_views"], 7)
+            self.assertEqual(sum(d["views"] for d in result["daily"]), 7)
+            self.assertEqual(result["top_posts"][0],
+                             {"title": "旧云", "path": None, "views": 5, "archived": True})
+            self.assertIn({"title": "新云", "path": "/blog/read/?slug=cloud", "views": 1},
+                          result["top_posts"])
+            self.assertIn({"title": "静态手记", "path": "/blog/tea/", "views": 1}, result["top_posts"])
+        manifest.write_text("[]", encoding="utf8")
+        with TestClient(create_app(settings)) as client:
+            result = client.get("/api/studio/stats", headers=self.admin).json()
+            self.assertIn({"title": "静态手记", "path": None, "views": 1, "archived": True},
+                          result["top_posts"])
+
+    def test_frozen_creation_clock_separates_recycled_post_ids_even_after_restart(self):
+        url = "/api/studio/posts/cloud"
+        metric = {"kind": "blog", "path": "/blog/read/?slug=cloud", "title": "云"}
+        like = "/api/posts/cloud/like"
+        with patch("app.routes.studio.timestamp", return_value="2030-01-02T03:04:05.000+00:00"):
+            old = self.publish()
+            self.assertTrue(self.client.post("/api/metrics/view", json=metric).json()["counted"])
+            self.assertEqual(self.client.post(like).status_code, 200)
+            version = self.client.put(url, json=POST, headers=self.admin).json()["updated_at"]
+            self.assertEqual(self.client.delete(url, headers=self.admin).status_code, 204)
+            initialize(self.settings)
+            fresh = self.publish(title="新文章")
+            self.assertEqual(fresh["id"], old["id"])
+            self.assertGreater(fresh["created_at"], version)
+            self.assertEqual(fresh["published_at"], fresh["created_at"])
+            self.assertTrue(self.client.post("/api/metrics/view", json=metric).json()["counted"])
+            self.assertEqual(self.client.post(like).status_code, 200)
+            self.assertEqual(self.client.post(like).status_code, 429)
+            self.assertEqual(self.client.delete(url, headers=self.admin,
+                                                params={"expected_updated_at": version}).status_code, 409)
+            rows = self.client.get("/api/studio/stats", headers=self.admin).json()["top_posts"]
+            self.assertEqual(len(rows), 2)
+            self.assertEqual([r["views"] for r in rows], [1, 1])
+            self.assertEqual(sum(r.get("archived", False) for r in rows), 1)
+
+    def test_likes_follow_identity_on_rename_without_blocking_new_owner_of_slug(self):
+        self.publish()
+        url = "/api/posts/cloud/like"
+        with patch("app.security.monotonic", return_value=0) as clock:
+            self.assertEqual(self.client.post(url).status_code, 200)
+            self.assertEqual(self.client.put("/api/studio/posts/cloud", headers=self.admin,
+                                             json={**POST, "slug": "wind"}).status_code, 200)
+            self.publish()
+            self.assertEqual(self.client.post(url).status_code, 200)
+            self.assertEqual(self.client.post("/api/posts/wind/like").status_code, 429)
+            clock.return_value = 60
+            self.assertEqual(self.client.post("/api/posts/wind/like").json(), {"likes": 2})
+
+    def test_first_publication_orders_feed_and_list_without_bumping_edits_or_reposts(self):
+        def when(day):
+            return f"2026-04-{day:02d}T12:00:00.000+00:00"
+
+        def edit(status, day):
+            with patch("app.routes.studio.timestamp", return_value=when(day)):
+                result = self.client.put("/api/studio/posts/cloud", headers=self.admin,
+                                         json={**POST, "status": status, "title": "首次发布"})
+                self.assertEqual(result.status_code, 200)
+                return result.json()
+
+        with patch("app.routes.studio.timestamp", return_value=when(1)):
+            early = self.publish(status="draft")
+        self.assertIsNone(early["published_at"])
+        self.assertIsNone(edit("draft", 2)["published_at"])
+        with patch("app.routes.studio.timestamp", return_value=when(3)):
+            before = self.publish(slug="before", title="先公开")
+        self.assertEqual(before["published_at"], when(3))
+        published = edit("published", 4)
+        self.assertEqual(published["created_at"], when(1))
+        self.assertEqual(published["published_at"], when(4))
+        self.assertEqual(self.client.get("/api/posts/cloud").json()["published_at"], when(4))
+        listing = self.client.get("/api/posts").json()
+        self.assertEqual([(p["slug"], p["published_at"]) for p in listing],
+                         [("cloud", when(4)), ("before", when(3))])
+        with patch("app.routes.studio.timestamp", return_value=when(5)):
+            self.publish(slug="after", title="后公开")
+        for day, state in enumerate(("published", "draft", "published"), start=6):
+            self.assertEqual(edit(state, day)["published_at"], when(4))
+        self.assertEqual([p["slug"] for p in self.client.get("/api/posts").json()],
+                         ["after", "cloud", "before"])
+        feed = ET.fromstring(self.client.get("/api/rss.xml").content).findall("channel/item")
+        self.assertEqual([e.findtext("title") for e in feed], ["后公开", "首次发布", "先公开"])
+        self.assertEqual(parsedate_to_datetime(feed[1].findtext("pubDate")), datetime.fromisoformat(when(4)))
+
+    def test_published_at_migration_is_idempotent_and_preserves_draft_null(self):
+        original = self.publish()
+        self.publish(slug="never", status="draft")
+        with closing(connect(self.settings.db)) as db, db:
+            db.execute("DROP INDEX published_online")
+            db.execute("ALTER TABLE posts DROP COLUMN published_at")
+            db.execute("CREATE INDEX published_online ON posts(created_at DESC, id DESC) "
+                       "WHERE status='published' AND content_md IS NOT NULL")
+        initialize(self.settings)
+        with closing(connect(self.settings.db)) as db, db:
+            self.assertEqual(dict(db.execute("SELECT slug,published_at FROM posts")),
+                             {"cloud": original["created_at"], "never": None})
+            self.assertIn("COALESCE", db.execute("SELECT sql FROM sqlite_master WHERE name='published_online'")
+                          .fetchone()[0])
+            db.execute("UPDATE posts SET published_at='2030-04-01T00:00:00.000+00:00' WHERE slug='cloud'")
+        initialize(self.settings)
+        self.assertEqual(self.client.get("/api/posts/cloud").json()["published_at"],
+                         "2030-04-01T00:00:00.000+00:00")
+
+    def test_import_dates_survive_deletion_and_reuse_with_another_article(self):
+        root = self.settings.db.parent / "sources"
+        root.mkdir()
+        source = root / "note.md"
+        date_value = "2022-05-01T08:00:00+08:00"
+
+        def migrate(title):
+            source.write_text(f"---\ntitle: {title}\npubDate: {date_value}\nsummary: x\ncategory: y\n---\n正文",
+                              encoding="utf8")
+            self.assertEqual(import_posts(self.settings, root), (1, 0))
+            post = self.client.get("/api/posts/note").json()
+            self.assertEqual(post["created_at"], "2022-05-01T00:00:00.000+00:00")
+            self.assertEqual(post["published_at"], post["created_at"])
+            return post
+
+        old = migrate("旧文")
+        self.assertEqual(self.client.post("/api/posts/note/like").status_code, 200)
+        self.assertEqual(self.client.delete("/api/studio/posts/note", headers=self.admin).status_code, 204)
+        new = migrate("新文")
+        self.assertNotEqual(old["id"], new["id"])
+        self.assertEqual(self.client.post("/api/posts/note/like").status_code, 200)
+
+    def test_static_import_preflight_aggregates_conflicts_before_any_database_write(self):
+        original = self.publish(slug="read")
+        folder = self.settings.db.parent / "collection"
+        folder.mkdir()
+        for filename, slug in [("good", "good"), ("read", "read"), ("alias", "read"),
+                               ("one", "shared"), ("two", "shared")]:
+            (folder / (filename + ".md")).write_text(
+                f"---\nslug: {slug}\ntitle: 启程\npubDate: 2023-01-01\nsummary: x\ncategory: y\n---\n正文",
+                encoding="utf8",
+            )
+        (folder / "broken.md").write_text("---\ntitle: [\n---\n正文", encoding="utf8")
+        (folder / "missing.md").write_text("---\ntitle: 标题\n---\n正文", encoding="utf8")
+        with patch("scripts.import_static_posts.initialize") as init, self.assertRaises(ValueError) as failed:
+            import_posts(self.settings, folder)
+        init.assert_not_called()
+        for item in ("read.md", "alias.md", "one.md", "two.md", "broken.md", "missing.md",
+                     "仅用于静态文章迁移", "kumoma.db", "移除/改名"):
+            self.assertIn(item, str(failed.exception))
+        self.assertEqual(self.client.get("/api/posts/read").json(), original)
+        self.assertEqual(self.client.get("/api/posts/good").status_code, 404)
+
     def test_view_dedup_expiry_and_anonymity(self):
         self.publish(slug="茶", title="焙茶")
         self.publish()

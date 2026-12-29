@@ -85,6 +85,7 @@ export function useArticleDraft({
   const [job, setJob] = useState<Job | null>(null)
   const busy = job ? jobs[job] : ''
   const [message, setMessage] = useState('')
+  const [headerError, setHeaderError] = useState<{ file: File; message: string } | null>(null)
   const [failed, setFailed] = useState<'auth' | 'server' | 'local' | 'invalid' | null>(null)
   const [missing, setMissing] = useState(false)
   const paused = useRef(false)
@@ -100,13 +101,7 @@ export function useArticleDraft({
   const latest = useRef({ draft, tags })
   const titleLength = Array.from(draft.title.trim()).length
   const plan = autosavePlan(record, titleLength > 0 && titleLength <= 150 && validSlug(draft.slug))
-  const localOnly =
-    titleLength > 150 ||
-    plan?.target === 'snapshot' ||
-    missing ||
-    !!conflict ||
-    failed === 'server' ||
-    failed === 'auth'
+  const localOnly = plan.target === 'snapshot' || missing || !!conflict || failed === 'server' || failed === 'auth'
   const readOnly = job !== null && job !== 'autosave'
 
   useLayoutEffect(() => {
@@ -164,6 +159,7 @@ export function useArticleDraft({
   }
   function load(post: PublishedPost | null, imported?: Article) {
     sessionRef.current++
+    setHeaderError(null)
     const fields = imported || (post ? editablePost(post) : blankArticle)
     const text = fields.tags.join('，')
     recovery.open(post?.slug ?? '', fields, text, !!imported)
@@ -188,6 +184,7 @@ export function useArticleDraft({
   }
   function restore(saved: Recovery) {
     if (dirty && !confirm('用快照替换当前尚未保存的更改？')) return
+    setHeaderError(null)
     update({ ...saved.draft, status: record?.status ?? 'draft' }, saved.tags)
     // 快照基于旧版本时不能把新拉到的时间戳当作自己的版本。
     if (record && saved.baseUpdatedAt) setVersion(saved.baseUpdatedAt)
@@ -226,7 +223,7 @@ export function useArticleDraft({
     const auto = mode === 'auto'
     const copy = mode === 'copy'
     if (copy ? !missing || status !== 'draft' : missing) return
-    if (auto && (conflict || plan?.target !== 'server' || status !== 'draft' || snapshot)) return
+    if (auto && (conflict || plan.target !== 'server' || status !== 'draft' || snapshot)) return
     if (mode === 'overwrite' && (!conflict || conflict.intent !== status)) return
     const input = fields?.draft ?? draft
     const nextTags = fields?.tags ?? tags
@@ -393,7 +390,7 @@ export function useArticleDraft({
   useEffect(() => {
     if (!dirty || navigating || busy || failed === 'local' || snapshot) return
     // 重新登录也遵守发布设置锁。关闭弹窗后才重新计时，期间保留本机快照。
-    if (!localOnly && (failed || !active || !plan || settingsOpen)) return
+    if (!localOnly && (failed || !active || settingsOpen)) return
     const timer = window.setTimeout(
       () => {
         if (locked.current) return
@@ -401,7 +398,7 @@ export function useArticleDraft({
           if (!persist() && !failed) setFailed('local')
         } else void save('draft', 'auto')
       },
-      localOnly ? 1500 : plan!.delay,
+      localOnly ? 1500 : plan.delay,
     )
     return () => clearTimeout(timer)
   }, [
@@ -454,17 +451,25 @@ export function useArticleDraft({
     }
   }
 
-  async function loadMarkdown(files: File[]) {
+  async function loadMarkdown(files: File[], plainBody = false) {
     if (!files.length || fileBlocked()) return
     if (files.length !== 1 || !/.+\.md$/i.test(files[0].name)) {
+      setHeaderError(null)
       setMessage('请一次选择一个 .md 文件。')
       return
     }
     if (dirty && !confirm('导入文件会替换当前编辑内容并放弃本稿未提交的更改，确认继续？')) return
     if (!begin('import')) return
+    setHeaderError(null)
     try {
-      const { importMarkdown } = await import('../../lib/importMarkdown')
-      const imported = await importMarkdown(files[0])
+      const { importMarkdown, MarkdownHeaderError } = await import('../../lib/importMarkdown')
+      const file = files[0]
+      const imported = await importMarkdown(file, { plainBody }).catch((error) => {
+        if (!(error instanceof MarkdownHeaderError)) throw error
+        // 只保留本次候选文件，既不碰当前草稿，也不自动把元数据写进正文。
+        setHeaderError({ file, message: error.message })
+      })
+      if (!imported) return
       load(null, imported)
       onImported()
       if (entries.some((p) => p.slug === imported.slug))
@@ -483,8 +488,11 @@ export function useArticleDraft({
     if (snapshot) return '等待确认本地快照'
     if (failed === 'server' || missing) return '变更暂存本机 · 等待手动保存'
     if (failed) return '保存失败'
-    if (titleLength > 150) return '标题超过 150 字 · 暂停同步'
-    if (dirty && !plan) return '请保存草稿以补全文章信息'
+    if (dirty && (!titleLength || titleLength > 150)) {
+      const reason = titleLength ? '标题超长' : '缺少标题'
+      return reason + (stamp.label === '已存本地快照' ? '，已暂存本机' : '，待暂存本机')
+    }
+    if (dirty && !localOnly) return '等待自动保存'
     return stamp.label
   }
   return {
@@ -512,6 +520,8 @@ export function useArticleDraft({
     remove,
     save,
     loadMarkdown,
+    headerError,
+    dismissHeaderError: () => setHeaderError(null),
     status: saveStatus(),
     savedAt: stamp.at,
     conflict,

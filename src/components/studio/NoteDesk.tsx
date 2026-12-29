@@ -14,7 +14,13 @@ import { useRemote } from '../../lib/remote'
 import { notify } from '../../lib/feedback'
 import { useFormRevision } from './useFormRevision'
 
-export default function NoteDesk({ token, setDirty }: { token: string; setDirty: (dirty: boolean) => void }) {
+type Props = {
+  token: string
+  setDirty: (dirty: boolean) => void
+  setUploading: (uploading: boolean) => void
+}
+
+export default function NoteDesk({ token, setDirty, setUploading }: Props) {
   const { data: notes = [], reload, error } = useRemote<OnlineNote[]>('/api/notes')
   const [image, setImage] = useState('')
   const locked = useRef(false)
@@ -110,14 +116,24 @@ export default function NoteDesk({ token, setDirty }: { token: string; setDirty:
                 onChange={(e) => {
                   e.stopPropagation()
                   const file = e.target.files?.[0]
-                  if (file)
+                  if (file && !locked.current) {
+                    // 上传期间也要保留表单。只有回填成功才把干净表单标为已修改。
+                    const input = e.currentTarget
+                    setUploading(true)
                     void perform(async (current) => {
-                      const media = await upload(file, token)
+                      const media = await upload(file, token).catch((error) => {
+                        if (current() && input.closest('[hidden]')) notify(errorText(error), 'warning')
+                        throw error
+                      })
                       if (!current()) return
                       changed()
                       setImage(media.url)
                       notify('配图已上传', 'note', uploadSummary([media]))
+                    }).finally(() => {
+                      // 切换标签只隐藏表单。退出后旧表单已卸载，迟到的响应不能解除新会话的上传锁。
+                      if (input.isConnected) setUploading(false)
                     })
+                  }
                   e.target.value = ''
                 }}
               />

@@ -71,24 +71,50 @@ class _FrontLoader(yaml.SafeLoader):
         return result
 
 
-def documents(source: Path):
-    # 先检查整棵目录中是否有非法来源。实际读取与 Astro 一样仅限第一层。
-    for path in source.rglob("*"):
+def scan_documents(source: Path, problems: list[str]):
+    """扫描整个目录并标出冲突双方。调用方在写任何记录前统一检查 problems。"""
+    names: dict[str, str] = {}
+    slugs: dict[str, str] = {}
+
+    def register(value, file: Path, seen: dict[str, str]):
+        slug = static_slug(value, file.name)
+        if slug in seen:
+            raise ValueError(f"{file.name} 与 {seen[slug]} 的静态文章 Slug 重复：{slug}")
+        seen[slug] = file.name
+        return slug
+
+    for path in sorted(source.rglob("*")):
         if path.is_file() and path.suffix.lower() == ".md" and (path.parent != source or path.suffix != ".md"):
-            raise ValueError(f"静态博客仅支持单层 *.md 文件，请检查 {path.relative_to(source)}")
-    names, slugs = set(), set()
+            problems.append(f"静态博客仅支持单层 *.md 文件，请检查 {path.relative_to(source)}")
     for file in sorted(source.glob("*.md")):
-        name = static_slug(file.stem.lower(), file.name, names)
-        raw = file.read_text(encoding="utf-8-sig")
-        match = _front.match(raw)
-        if not match:
-            raise ValueError(f"缺少 frontmatter: {file.name}")
-        meta = yaml.load(match[1], Loader=_FrontLoader)
-        if not isinstance(meta, dict):
-            raise ValueError(f"{file.name} 的 YAML 文件头必须是对象")
-        slug = static_slug(meta.get("slug") if meta.get("slug") is not None else name, file.name, slugs)
+        if file.suffix != ".md" or not file.is_file():
+            continue
+        try:
+            name = register(file.stem.lower(), file, names)
+            raw = file.read_text(encoding="utf-8-sig")
+            match = _front.match(raw)
+            if not match:
+                raise ValueError(f"{file.name} 缺少 frontmatter")
+            meta = yaml.load(match[1], Loader=_FrontLoader)
+            if not isinstance(meta, dict):
+                raise ValueError(f"{file.name} 的 YAML 文件头必须是对象")
+            slug = register(meta["slug"] if meta.get("slug") is not None else name, file, slugs)
+        except (yaml.YAMLError, UnicodeError, TypeError, KeyError):
+            problems.append(f"{file.name} 的 UTF-8 或 YAML 文件头无法解析")
+            continue
+        except ValueError as error:
+            problems.append(str(error))
+            continue
         if not meta.get("draft"):
-            yield slug, meta, raw[match.end():]
+            yield file, slug, meta, raw[match.end():]
+
+
+def documents(source: Path):
+    problems = []
+    for _, slug, meta, body in scan_documents(source, problems):
+        yield slug, meta, body
+    if problems:
+        raise ValueError("\n".join(problems))
 
 
 def registry(settings: Settings) -> list[dict] | None:
@@ -130,8 +156,10 @@ def imported_post(slug: str, meta: dict, markdown: str) -> dict:
         status="published", migrated_from=meta.get("migratedFrom", "Markdown"),
         original_url=meta.get("originalUrl"),
     )
+    original = iso_date(meta["pubDate"])
     return {
         **post_values(post),
-        "created_at": iso_date(meta["pubDate"]),
+        "created_at": original,
+        "published_at": original,
         "updated_at": timestamp(),
     }

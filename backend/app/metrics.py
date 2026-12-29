@@ -2,7 +2,7 @@ from datetime import date, datetime, timedelta, timezone
 import os
 import sqlite3
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 from fastapi import Request
 
@@ -64,12 +64,17 @@ def record_view(request: Request, conn: sqlite3.Connection, view: PageView) -> b
     limiter = request.app.state.view_limits
     if limiter.try_take(("views", visitor), 120, 60):
         return False
+    path = view.path
     if view.kind == "blog":
         if view.path.startswith("/blog/read/?slug="):
             slug = unquote(view.path.removeprefix("/blog/read/?slug="))
             post = conn.execute(
-                "SELECT title FROM posts WHERE slug=? AND status='published' AND content_md IS NOT NULL", (slug,)
+                "SELECT id,title,created_at FROM posts WHERE slug=? AND status='published' AND content_md IS NOT NULL",
+                (slug,),
             ).fetchone()
+            # Slug 可以修改和复用。在线稿的去重和跨日聚合都使用相同的文章身份。
+            if post:
+                path = f"post:{post['id']}:{post['created_at']}"
         else:
             slug = unquote(view.path.removeprefix("/blog/").removesuffix("/"))
             post = request.app.state.static_posts.get(slug)
@@ -83,7 +88,7 @@ def record_view(request: Request, conn: sqlite3.Connection, view: PageView) -> b
         title = request.app.state.work_titles.get(slug)
         if not title:
             return False
-    key = (visitor, view.path)
+    key = (visitor, path)
     if limiter.try_take(key, 1, 600):
         return False
     try:
@@ -92,14 +97,37 @@ def record_view(request: Request, conn: sqlite3.Connection, view: PageView) -> b
                 INSERT INTO page_views(path,day,kind,title,views)
                 VALUES(:path, :day, :kind, :title, 1)
                 ON CONFLICT(path,day) DO UPDATE SET views=page_views.views+1, title=excluded.title
-            """, {"path": view.path, "day": today().isoformat(), "kind": view.kind, "title": title})
+            """, {"path": path, "day": today().isoformat(), "kind": view.kind, "title": title})
     except sqlite3.Error:
         limiter.clear(key)
         raise
     return True
 
 
-def stats(conn: sqlite3.Connection) -> dict:
+def stats(conn: sqlite3.Connection, static_posts: dict[str, dict], work_titles: dict[str, str]) -> dict:
+    def entry(row: sqlite3.Row, kind: str) -> dict:
+        path = row["path"]
+        title = None
+        if kind == "blog" and path.startswith("post:"):
+            post_id, _, created_at = path[5:].partition(":")
+            current = conn.execute("""
+                SELECT title,slug FROM posts WHERE id=? AND created_at=?
+                AND status='published' AND content_md IS NOT NULL
+            """, (post_id, created_at)).fetchone()
+            if current:
+                path = "/blog/read/?slug=" + quote(current["slug"], safe="")
+                title = current["title"]
+        elif kind == "blog" and path.startswith("/blog/") and path.endswith("/"):
+            slug = unquote(path[len("/blog/"):-1])
+            title = static_posts.get(slug, {}).get("title")
+        elif kind == "work" and path.startswith("/works/") and path.endswith("/"):
+            slug = unquote(path[len("/works/"):-1])
+            title = work_titles.get(slug)
+        if title:
+            return {"path": path, "title": title, "views": row["views"]}
+        # 历史在线路径无法证明属于当前同名文章。保留旧标题和计数，禁止生成误导链接。
+        return {"path": None, "title": row["title"], "views": row["views"], "archived": True}
+
     def popular(kind: str) -> list[dict]:
         rows = conn.execute("""
             WITH top AS (
@@ -110,7 +138,7 @@ def stats(conn: sqlite3.Connection) -> dict:
                 ON top.path=v.path AND top.last_day=v.day
             ORDER BY top.views DESC, top.path
         """, (kind,))
-        return [dict(r) for r in rows]
+        return [entry(r, kind) for r in rows]
 
     end = today()
     days = [(end - timedelta(days=n)).isoformat() for n in range(6, -1, -1)]

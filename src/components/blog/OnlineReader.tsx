@@ -6,7 +6,8 @@ import { site } from '../../config/site'
 import { projects, kinds, projectTitle } from '../../config/projects'
 import { useRemote } from '../../lib/remote'
 import { recordView } from '../../lib/metrics'
-import { words, readUrl, validSlug, type Listing } from '../../lib/articles'
+import { publicationDate, words, readUrl, validSlug, type Listing } from '../../lib/articles'
+import { readBookmark, removeBookmark, watchBookmark } from '../../lib/bookmark'
 import type { Heading } from '../../lib/markdown'
 import Conversation from './Conversation'
 import Contents, { useReadingDetails } from './Contents'
@@ -27,17 +28,28 @@ function ArticleIntro({ post }: { post: PublishedPost }) {
 export default function OnlineReader({ posts }: { posts: Listing[] }) {
   const [slug, setSlug] = useState<string>()
   const [headings, setHeadings] = useState<Heading[]>([])
+  const [missingMark, setMissingMark] = useState<'none' | 'saved' | 'removed' | 'temporary'>('none')
   useEffect(() => {
     setSlug(new URLSearchParams(location.search).get('slug')?.trim() || '')
   }, [])
   const valid = !!slug && validSlug(slug)
-  const {
-    data,
-    error,
-    reload,
-  } = useRemote<PublishedPost>(valid ? '/api/posts/' + encodeURIComponent(slug) : '')
+  const { data, error, status, reload } = useRemote<PublishedPost>(
+    valid ? '/api/posts/' + encodeURIComponent(slug) : '',
+  )
   const post = data?.status === 'published' && data.slug === slug ? data : undefined
   const local = posts.find((p) => p.slug === slug)
+  useEffect(() => {
+    if (status !== 404 || !slug) {
+      setMissingMark('none')
+      return
+    }
+    return watchBookmark((mark) => setMissingMark(mark?.slug === slug ? 'saved' : 'none'))
+  }, [status, slug])
+  function forgetMissing() {
+    // 另一标签可能刚夹住了新文章，删除前再次核对。
+    if (status !== 404 || !slug || readBookmark()?.slug !== slug) return
+    setMissingMark(removeBookmark() ? 'removed' : 'temporary')
+  }
   useEffect(() => {
     if (!post || post.is_static) return
     document.title = post.title + ' · ' + site.name + ' · ' + site.brand
@@ -61,12 +73,20 @@ export default function OnlineReader({ posts }: { posts: Listing[] }) {
         </h1>
         <p role="status">
           {error || (!valid && slug !== undefined ? '请通过博客列表里的文章链接进入。' : '')}
+          {status === 404 && missingMark === 'saved' && ' 这篇文章的书签可能已失效。'}
+          {status === 404 && missingMark === 'removed' && ' 已移除本机书签。'}
+          {status === 404 && missingMark === 'temporary' && ' 本机存储受限，仅在本页取下了书签。'}
         </p>
         <div className="actions">
           {error && (
             <button className="btn outline" onClick={reload}>
               <RotateCw size={15} />
               重试
+            </button>
+          )}
+          {status === 404 && missingMark === 'saved' && (
+            <button type="button" className="btn outline" data-music-control="" onClick={forgetMissing}>
+              移除本机书签
             </button>
           )}
           <a className="btn primary cut" href={local?.href || '/blog/'}>
@@ -76,6 +96,7 @@ export default function OnlineReader({ posts }: { posts: Listing[] }) {
       </section>
     )
   const count = words(post.content_md)
+  const published = publicationDate(post)
   const related = projects.filter((p) => post.related_projects.includes(p.slug))
   return (
     <div className="article-grid">
@@ -95,7 +116,7 @@ export default function OnlineReader({ posts }: { posts: Listing[] }) {
           <h1>{post.title}</h1>
           <div className="meta">
             <CalendarDays size={16} />
-            <time dateTime={post.created_at}>{siteDate(post.created_at)}</time>
+            <time dateTime={published}>{siteDate(published)}</time>
             <span>{count} 字</span>
             <Clock3 size={16} />约 {Math.max(1, Math.ceil(count / 350))} 分钟
           </div>

@@ -27,6 +27,7 @@ export interface PublishedPost extends Article {
   id: number
   likes: number
   created_at: string
+  published_at?: string | null
   updated_at: string
   is_static: boolean
 }
@@ -70,7 +71,7 @@ export type SiteNow = {
   anime: string
   stars: number
 }
-export type Popular = { path: string; title: string; views: number }
+export type Popular = { path: string | null; title: string; views: number; archived?: boolean }
 export type Stats = {
   total_views: number
   daily: { day: string; views: number }[]

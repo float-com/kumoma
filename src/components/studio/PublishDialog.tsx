@@ -1,9 +1,8 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { ImagePlus, Save, Send, WandSparkles } from 'lucide-react'
 import { projects, projectTitle } from '../../config/projects'
 import { errorText, upload, uploadSummary, type Article, type Preset } from '../../lib/api'
 import { readUrl, validArticleUrl, validSlug } from '../../lib/articles'
-import { notify } from '../../lib/feedback'
 import { extractSummary, slugifyTitle } from '../../lib/studioMarkdown'
 import { parseTags } from '../../lib/studioSnapshots'
 import Dialog from '../layout/Dialog'
@@ -17,9 +16,10 @@ type Props = {
   close: () => void
   previewStyle: (key: Preset) => void
   suspended: boolean
+  setDialogDirty: (dirty: boolean) => void
 }
 
-export default function PublishDialog({ model, token, close, previewStyle, suspended }: Props) {
+export default function PublishDialog({ model, token, close, previewStyle, suspended, setDialogDirty }: Props) {
   const { published, archived, busy, save, begin, end, message, setMessage } = model
   // 预填与取消都不写入编辑器和自动保存队列。只有确认时才将这一版设置提交给保存逻辑。
   const [fields, setFields] = useState<Article>(() => ({
@@ -27,6 +27,19 @@ export default function PublishDialog({ model, token, close, previewStyle, suspe
     slug: model.draft.slug.trim() || slugifyTitle(model.draft.title),
   }))
   const [tags, setTags] = useState(model.tags)
+  const [coverStatus, setCoverStatus] = useState('')
+  // 以预填后的初值为准，只比较设置字段，不序列化长文正文。
+  const initial = useRef({ fields, tags }).current
+  const dialogDirty =
+    tags !== initial.tags ||
+    (Object.keys(fields) as (keyof Article)[]).some((key) =>
+      key === 'related_projects'
+        ? fields[key].length !== initial.fields[key].length ||
+          fields[key].some((slug, index) => slug !== initial.fields[key][index])
+        : fields[key] !== initial.fields[key],
+    )
+  useLayoutEffect(() => setDialogDirty(dialogDirty), [dialogDirty, setDialogDirty])
+  useLayoutEffect(() => () => setDialogDirty(false), [setDialogDirty])
   const badges = parseTags(tags)
   const patch = (changes: Partial<Article>) => {
     setFields((prev) => ({ ...prev, ...changes }))
@@ -38,10 +51,11 @@ export default function PublishDialog({ model, token, close, previewStyle, suspe
   const customProjects = fields.related_projects.filter((slug) => !projects.some((p) => p.slug === slug))
   async function addCover(file: File) {
     if (!begin('upload')) return
+    setCoverStatus('')
     try {
       const image = await upload(file, token)
       patch({ cover: image.url })
-      notify('封面已上传', 'note', uploadSummary([image]))
+      setCoverStatus('封面已上传 · ' + uploadSummary([image]))
     } catch (error) {
       setMessage(errorText(error))
     } finally {
@@ -202,7 +216,10 @@ export default function PublishDialog({ model, token, close, previewStyle, suspe
                   maxLength={2048}
                   value={fields.cover ?? ''}
                   placeholder="/uploads/… 或 https://"
-                  onChange={(e) => patch({ cover: e.target.value || null })}
+                  onChange={(e) => {
+                    setCoverStatus('')
+                    patch({ cover: e.target.value || null })
+                  }}
                 />
               </label>
               <label className="file-label">
@@ -221,6 +238,11 @@ export default function PublishDialog({ model, token, close, previewStyle, suspe
               </label>
               {cover && safeCover && <img src={cover} referrerPolicy="no-referrer" alt="封面预览" />}
             </div>
+            {coverStatus && (
+              <small role="status" className="cover-status">
+                {coverStatus}
+              </small>
+            )}
             <div>
               <h3>文章背景风格</h3>
               <StylePicker

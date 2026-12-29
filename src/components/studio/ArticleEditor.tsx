@@ -8,7 +8,7 @@ import EditorWorkspace from './EditorWorkspace'
 import PublishDialog from './PublishDialog'
 import VersionDialog from './VersionDialog'
 
-export default function ArticleEditor(props: EditorProps) {
+export default function ArticleEditor(props: EditorProps & { setDialogDirty: (dirty: boolean) => void }) {
   const [canvas, setCanvas] = useState<StudioView | null>(null)
   const [previewStyle, setPreviewStyle] = useState<Preset>()
   const [publishing, setPublishing] = useState(false)
@@ -98,6 +98,7 @@ export default function ArticleEditor(props: EditorProps) {
       )}
       {canvas && publishing && !comparing && !model.missing && (
         <PublishDialog
+          setDialogDirty={props.setDialogDirty}
           suspended={!writing || navigating}
           previewStyle={setPreviewStyle}
           model={model}

@@ -6,7 +6,10 @@ from fastapi.responses import FileResponse
 
 from ..auth import require_admin
 from ..backup import backup_dir, create_backup
-from ..db import DB, as_post, insert_post, next_revision, post_values, public_entry, require, timestamp, update_post
+from ..db import (
+    DB, as_post, insert_post, next_revision, post_time, post_values, public_entry,
+    remember_post_clock, require, timestamp, update_post,
+)
 from ..media import save_upload
 from ..metrics import stats, today
 from ..models import Note, Pin, Post, PostUpdate, SiteNowUpdate, Slug
@@ -44,8 +47,9 @@ def create_post(body: Post, conn: DB):
             retired = conn.execute(
                 "SELECT updated_at FROM posts WHERE slug=? AND status='draft' AND content_md IS NULL", (body.slug,)
             ).fetchone()
-            now = timestamp()
-            data.update(created_at=now, updated_at=next_revision(now, retired["updated_at"] if retired else None))
+            now = post_time(conn, timestamp())
+            data.update(created_at=now, published_at=now if body.status == "published" else None,
+                        updated_at=next_revision(now, retired["updated_at"] if retired else None))
             if retired:
                 update_post(conn, body.slug, data, placeholder_only=True)
             else:
@@ -75,10 +79,12 @@ def edit_post(slug: Slug, body: PostUpdate, request: Request, conn: DB):
             check_version(existing, body.expected_updated_at)
             if slug in request.app.state.static_posts and (slug != body.slug or body.status == "draft"):
                 raise HTTPException(409, "静态源文件仍在发布，请先移除静态源并重建，再改名或转为草稿")
-            data.update(
-                created_at=existing["created_at"],
-                updated_at=next_revision(timestamp(), existing["updated_at"]),
-            )
+            now = timestamp()
+            first = existing["published_at"]
+            if first is None and body.status == "published":
+                now = first = post_time(conn, now)
+            data.update(created_at=existing["created_at"], published_at=first,
+                        updated_at=next_revision(now, existing["updated_at"]))
             update_post(conn, slug, data)
             return as_post(online(conn, body.slug))
     except sqlite3.IntegrityError:
@@ -97,10 +103,12 @@ def delete_post(slug: Slug, request: Request, conn: DB, expected_updated_at: str
             conn.execute("""
                 UPDATE posts SET content_md=NULL, word_count=0, title=:title, summary='', category='', tags_json='[]',
                     style_preset='paper', cover=NULL, series=NULL, series_order=NULL, related_projects_json='[]',
-                    status='published', migrated_from=NULL, original_url=NULL, created_at=:date, updated_at=:revision
+                    status='published', migrated_from=NULL, original_url=NULL, created_at=:date,
+                    published_at=:date, updated_at=:revision
                 WHERE slug=:slug
             """, {**source, "revision": next_revision(timestamp(), existing["updated_at"])})
         else:
+            remember_post_clock(conn, existing["updated_at"], existing["id"])
             conn.execute("DELETE FROM posts WHERE slug=?", (slug,))
 
 
@@ -201,8 +209,8 @@ def remove_media(id: int, request: Request, conn: DB, expected_url: str | None =
 
 
 @router.get("/stats")
-def dashboard(conn: DB):
-    return stats(conn)
+def dashboard(request: Request, conn: DB):
+    return stats(conn, request.app.state.static_posts, request.app.state.work_titles)
 
 
 @router.put("/site-now")

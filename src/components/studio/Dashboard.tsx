@@ -98,15 +98,29 @@ function Ranking({ items, works = false }: { items: Popular[]; works?: boolean }
       </h3>
       {items.length ? (
         <ol>
-          {items.map((entry, i) => (
-            <li key={entry.path}>
-              <a href={entry.path} target="_blank" rel="noopener" title={entry.title}>
+          {items.map((entry, i) => {
+            const summary = (
+              <>
                 <span>0{i + 1}</span>
                 <strong>{entry.title}</strong>
                 <b>{entry.views}</b>
-              </a>
-            </li>
-          ))}
+              </>
+            )
+            return (
+              <li key={entry.path ?? `archive-${i}`}>
+                {entry.path && !entry.archived ? (
+                  <a href={entry.path} target="_blank" rel="noopener" title={entry.title}>
+                    {summary}
+                  </a>
+                ) : (
+                  <div className="flex min-h-[50px] items-center gap-3 py-2" title={entry.title}>
+                    {summary}
+                    <small className="shrink-0">已归档</small>
+                  </div>
+                )}
+              </li>
+            )
+          })}
         </ol>
       ) : (
         <p className="blank-row">还没有访问记录</p>

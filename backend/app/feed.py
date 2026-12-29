@@ -32,11 +32,13 @@ def feed_xml(request: Request, conn: sqlite3.Connection) -> bytes:
     origin = site_origin(request)
     posts = request.app.state.static_posts.copy()
     for row in conn.execute("""
-        SELECT slug,title,summary,category,tags_json,created_at AS date,
+        SELECT id,slug,title,summary,category,tags_json,COALESCE(published_at,created_at) AS date,
                content_md IS NOT NULL AS online FROM posts WHERE status='published'
     """):
         if row["online"] or row["slug"] not in posts:
             posts[row["slug"]] = {**dict(row), "tags": json.loads(row["tags_json"])}
+        else:
+            posts[row["slug"]] = {**posts[row["slug"]], "id": row["id"]}
 
     root = ET.Element("rss", version="2.0")
     channel = ET.SubElement(root, "channel")
@@ -49,7 +51,7 @@ def feed_xml(request: Request, conn: sqlite3.Connection) -> bytes:
     add(channel, "link", origin + "/")
     add(channel, "description", "来自云隙（KUMOMA）的Python、Java、C++ 与独立游戏开发手记。")
     add(channel, "language", "zh-CN")
-    for post in sorted(posts.values(), key=lambda p: iso_date(p["date"]), reverse=True):
+    for post in sorted(posts.values(), key=lambda p: (iso_date(p["date"]), p.get("id", 0)), reverse=True):
         item = ET.SubElement(channel, "item")
         slug = quote(post["slug"], safe="")
         link = origin + (f"/blog/read/?slug={slug}" if post.get("online") else f"/blog/{slug}/")

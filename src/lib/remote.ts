@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, errorText } from './api'
+import { api, ApiError, errorText } from './api'
 
 // 页面切换和刷新时取消前一次请求，避免较旧的响应覆盖刚刚提交的内容。
 export function useRemote<T>(path: string, token?: string, poll = 0) {
   const [data, setData] = useState<T>()
   const [error, setError] = useState('')
+  const [status, setStatus] = useState<number>()
+  const [pending, setPending] = useState(!!path)
   const latest = useRef<AbortController | null>(null)
   const previous = useRef({ path, token })
   const reload = useCallback(async () => {
@@ -12,13 +14,19 @@ export function useRemote<T>(path: string, token?: string, poll = 0) {
     latest.current?.abort()
     const controller = new AbortController()
     latest.current = controller
+    setPending(true)
+    setStatus(undefined)
     try {
       const result = await api<T>(path, { token, signal: controller.signal })
       if (controller.signal.aborted) return
       setData(result)
       setError('')
     } catch (error) {
-      if (!controller.signal.aborted) setError(errorText(error))
+      if (controller.signal.aborted) return
+      setStatus(error instanceof ApiError ? error.status : undefined)
+      setError(errorText(error))
+    } finally {
+      if (!controller.signal.aborted) setPending(false)
     }
   }, [path, token])
   useEffect(() => {
@@ -26,6 +34,7 @@ export function useRemote<T>(path: string, token?: string, poll = 0) {
     if (path !== previous.current.path || (previous.current.token && !token)) setData(undefined)
     previous.current = { path, token }
     setError('')
+    setStatus(undefined)
     if (!path) return
     void reload()
     const refresh = () => {
@@ -39,5 +48,14 @@ export function useRemote<T>(path: string, token?: string, poll = 0) {
       document.removeEventListener('visibilitychange', refresh)
     }
   }, [path, reload, poll])
-  return { data, error, reload, setData }
+  // 路径刚变更时 effect 尚未发起新请求，避免短暂展示上一个资源的错误或空结果。
+  const changed = path !== previous.current.path
+  return {
+    data: changed ? undefined : data,
+    error: changed ? '' : error,
+    status: changed ? undefined : status,
+    loading: !!path && (changed || pending),
+    reload,
+    setData,
+  }
 }

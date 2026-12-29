@@ -30,6 +30,8 @@ function stamp(time: string | null) {
 function metadata(post: Article) {
   return {
     标题: post.title,
+    网址路径: post.slug,
+    发布状态: post.status === 'published' ? '已发布' : '草稿',
     分类: post.category,
     标签: post.tags.join('、'),
     摘要: post.summary,
@@ -38,6 +40,8 @@ function metadata(post: Article) {
     样式: presets[post.style_preset],
     封面: post.cover,
     关联作品: post.related_projects.join('、'),
+    迁移来源: post.migrated_from,
+    原文链接: post.original_url,
   }
 }
 

@@ -12,6 +12,24 @@ const filters: [Filter, string][] = [
   ['draft', '草稿'],
 ]
 
+export function MarkdownRetry({ model }: { model: ArticleModel }) {
+  const { headerError, busy, loadMarkdown, dismissHeaderError } = model
+  if (!headerError) return null
+  return (
+    <div className="markdown-retry" role="alert">
+      <span>
+        {headerError.file.name} · {headerError.message} 若开头是分隔线，可将全文作为正文导入。
+      </span>
+      <button type="button" className="more" disabled={!!busy} onClick={() => void loadMarkdown([headerError.file], true)}>
+        按纯正文导入
+      </button>
+      <button type="button" className="more" disabled={!!busy} onClick={dismissHeaderError}>
+        取消
+      </button>
+    </div>
+  )
+}
+
 export function ImportMarkdown({ model, dropzone = false }: { model: ArticleModel; dropzone?: boolean }) {
   const [drag, setDrag] = useState(false)
   return (
@@ -115,6 +133,7 @@ export default function ArticleLibrary({ model, open, compact = false }: Props) 
         </p>
       )}
       {!compact && message && <p role="alert">{message}</p>}
+      {!compact && <MarkdownRetry model={model} />}
       {loading && <p role="status">正在读取文章…</p>}
       {!loading && !error && !shown.length && (
         <div className="library-blank">

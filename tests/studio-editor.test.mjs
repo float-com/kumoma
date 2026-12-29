@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { parseMarkdown, importMarkdown, MarkdownHeaderError } from '../src/lib/importMarkdown.ts'
 import { api, ApiError } from '../src/lib/api.ts'
 import { audioPolicy, isStudioPath } from '../src/lib/audioPolicy.ts'
 import {
@@ -329,6 +330,25 @@ test('冲突概览标明首个改动及两版行范围，可区分新增、删�
   assert.deepEqual(changedLines('a', 'a'), { first: 2, local: 0, server: 0 })
 })
 
+test('纯正文导入须显式选择，保留 H1、缩进和换行，不放宽严格 YAML、文件大小、编码及正文限制', async () => {
+  const raw = { plainBody: true }
+  const source = '---\n\n# 图片笔记\n\n    四个空格\n'
+  assert.throws(() => parseMarkdown('原稿.md', source), MarkdownHeaderError)
+  assert.throws(() => parseMarkdown('原稿.md', '---\ntitle: [\n---\n正文'), MarkdownHeaderError)
+  const plain = parseMarkdown('原稿.md', source, raw)
+  assert.equal(plain.title, '图片笔记')
+  assert.equal(plain.content_md, source)
+  const h1 = '# 第一行\r\n\r\n正文'
+  assert.equal(parseMarkdown('原稿.md', h1, raw).content_md, h1)
+  const metadata = '---\ntitle: 标题\n---\n正文'
+  assert.equal(parseMarkdown('原稿.md', metadata, raw).content_md, metadata)
+  assert.equal(parseMarkdown('原稿.md', metadata).content_md, '正文')
+  assert.throws(() => parseMarkdown('原稿.md', '含\0空字节', raw), /UTF-8/)
+  assert.throws(() => parseMarkdown('原稿.md', '云'.repeat(500001), raw), /50 万/)
+  await assert.rejects(importMarkdown(new File([new Uint8Array([255])], '原稿.md'), raw), /UTF-8/)
+  await assert.rejects(importMarkdown(new File(['a'.repeat(2 ** 21 + 1)], '原稿.md'), raw), /过大/)
+})
+
 test('自动保存仅对已落库且表单有效的草稿安排 3 秒 PUT，其他新稿和发布稿只安排本地快照', () => {
   for (const valid of [true, false]) {
     for (const record of [null, { slug: '', status: 'draft' }, { slug: 'hello', status: 'published' }]) {
@@ -336,7 +356,7 @@ test('自动保存仅对已落库且表单有效的草稿安排 3 秒 PUT，其�
     }
   }
   const draft = { slug: 'hello', status: 'draft' }
-  assert.equal(autosavePlan(draft, false), null)
+  assert.deepEqual(autosavePlan(draft, false), { target: 'snapshot', delay: 1500 })
   assert.deepEqual(autosavePlan(draft, true), { target: 'server', delay: 3000 })
 })
 

@@ -568,8 +568,29 @@ html[data-studio-focus]:has(dialog[open]) {
   background: var(--tint);
   white-space: nowrap;
 }
+.markdown-retry,
+.upload-failures {
+  flex-wrap: wrap;
+  row-gap: 3px;
+}
+.markdown-retry {
+  display: flex;
+  align-items: center;
+  column-gap: 12px;
+  background: var(--tint);
+  border-left: 2px solid var(--tea);
+  padding: 6px 12px;
+  font-size: 13px;
+}
+.writer-drawer .markdown-retry {
+  margin-top: 12px;
+}
+.markdown-retry button {
+  min-height: 32px;
+}
+.markdown-retry span,
 .upload-failures ul {
-  flex: 1;
+  flex: 1 1 13em;
   min-width: 0;
   max-height: 6em;
   overflow: auto;
@@ -1169,6 +1190,11 @@ html[data-studio-focus]:has(dialog[open]) {
   background: var(--bg-subtle);
   border-radius: 5px;
   font-size: 12px;
+}
+.cover-status {
+  color: var(--tea);
+  font-size: 13px;
+  line-height: 1.5;
 }
 .compact-picker {
   grid-template-columns: repeat(4, minmax(0, 1fr));

@@ -1,4 +1,4 @@
-import { siteDate } from './siteDate.ts'
+import { siteDate, siteInstant } from './siteDate.ts'
 import type { PostSummary, Preset } from './api'
 import type { postInfo } from './blog'
 
@@ -44,17 +44,24 @@ export function filterPosts(posts: Listing[], category: string, tag: string, que
   )
 }
 
+// 旧接口仅有创建时间。新稿从第一次公开开始排序，修改或撤回重发不顶帖。
+export function publicationDate(post: Pick<PostSummary, 'published_at' | 'created_at'>) {
+  const date = post.published_at || post.created_at
+  return typeof date === 'string' ? date : ''
+}
+
 export function mergePosts(local: Listing[], online: PostSummary[] = []): Listing[] {
   const seen = new Map(local.map((post) => [post.slug, post]))
   for (const p of online) {
+    const published = publicationDate(p)
     seen.set(p.slug, {
       slug: p.slug,
       title: p.title,
       category: p.category,
       summary: p.summary,
       tags: p.tags,
-      date: siteDate(p.created_at),
-      timestamp: Date.parse(p.created_at),
+      date: siteDate(published),
+      timestamp: siteInstant(published).getTime(),
       series: p.series ?? undefined,
       seriesOrder: p.series_order ?? undefined,
       relatedProjects: p.related_projects,

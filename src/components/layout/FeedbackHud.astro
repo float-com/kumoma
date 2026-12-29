@@ -31,6 +31,21 @@ import { Award, CheckCheck, MailCheck, CircleAlert } from 'lucide-react'
 <script>
   import { unlock, watchAchievements, type Notice } from '../../lib/feedback'
 
+  const narrow = matchMedia('(width < 600px)')
+  const visible = new Map<HTMLElement, () => void>()
+  function trim() {
+    const limit = narrow.matches ? 1 : 2
+    for (const finish of visible.values()) {
+      if (visible.size <= limit) break
+      finish()
+    }
+  }
+  narrow.addEventListener('change', trim)
+  document.addEventListener('kumoma:dialog', () => {
+    if (!narrow.matches || !document.querySelector('dialog.publish-dialog[open]')) return
+    // 不把上一步的插图成功提示带进窄屏封面表单。
+    for (const [card, finish] of visible) if (card.dataset.kind === 'note') finish()
+  })
   function reveal(hud: HTMLElement) {
     if (hud.showPopover && !hud.matches(':popover-open')) hud.showPopover()
   }
@@ -40,6 +55,7 @@ import { Award, CheckCheck, MailCheck, CircleAlert } from 'lucide-react'
     const card = template.content.firstElementChild!.cloneNode(true) as HTMLElement
     const time = kind === 'achievement' ? 3900 : 2600
     card.dataset.kind = kind
+    card.dataset.title = title
     card.style.setProperty('--toast-time', time + 'ms')
     const heading = card.querySelector('strong')!
     heading.textContent = title
@@ -50,20 +66,26 @@ import { Award, CheckCheck, MailCheck, CircleAlert } from 'lucide-react'
       heading.append(' · ', link)
     }
     card.querySelector('p')!.textContent = detail || ''
-    if (hud.childElementCount >= 2) hud.firstElementChild?.remove()
+    for (const [previous, finish] of visible) {
+      if (previous.dataset.kind === kind && previous.dataset.title === title) finish()
+    }
     hud.append(card)
+    visible.set(card, finish)
+    trim()
     // 保证复制和保存等即时反馈位于当前操作层之上。
     if (hud.hidePopover && hud.matches(':popover-open')) hud.hidePopover()
     reveal(hud)
     function remove() {
       clearTimeout(timer)
+      visible.delete(card)
       card.remove()
       if (hud.isConnected && !hud.childElementCount) hud.hidePopover?.()
     }
-    const timer = window.setTimeout(() => {
+    function finish() {
       remove()
       finished?.()
-    }, time)
+    }
+    const timer = window.setTimeout(finish, time)
     return remove
   }
   document.addEventListener('kumoma:toast', (event) => show((event as CustomEvent<Notice>).detail))

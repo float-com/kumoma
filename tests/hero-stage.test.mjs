@@ -1,22 +1,22 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { statSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { heroStage } from '../src/config/site.ts'
 import { mountStage } from '../src/lib/heroStage.ts'
 import { atmosphere, startAtmosphere } from '../src/lib/atmosphere.ts'
 import { mockGlobals } from './helpers/components.mjs'
 
-function fixture(t, { theme = 'light', particles = 'on', saveData = false, arrival } = {}) {
+function fixture(t, { theme = 'light', particles = 'on', saveData = false, effectiveType, arrival, readyState = 'complete' } = {}) {
   const root = { dataset: { theme, particles, arrival } }
-  const doc = Object.assign(new EventTarget(), { documentElement: root, hidden: false })
-  const connection = Object.assign(new EventTarget(), { saveData })
+  const doc = Object.assign(new EventTarget(), { documentElement: root, hidden: false, readyState })
+  const connection = Object.assign(new EventTarget(), { saveData, effectiveType })
   let sync,
     intersect,
     listeners = 0
   mockGlobals(t, {
     document: doc,
     navigator: { connection },
-    window: { IntersectionObserver: true },
+    window: Object.assign(new EventTarget(), { IntersectionObserver: true }),
     MutationObserver: class {
       constructor(fn) {
         sync = fn
@@ -124,6 +124,44 @@ test('大厅随主题单路挂载，四份本地素材齐备，隐藏层没有�
   assert.equal(night.src, undefined)
   assert.equal(day.src, heroStage.dayVideo)
   assert.equal(day.plays, 1)
+})
+
+test('弱网只取当前主题海报，网络恢复后再播放单轨，降速后释放视频', (t) => {
+  const { day, night, connection, root, sync } = fixture(t, { effectiveType: 'slow-2g' })
+  assert.equal(day.poster, heroStage.dayPoster)
+  assert.equal(day.src, undefined)
+  connection.effectiveType = '2g'
+  root.theme = 'dark'
+  sync()
+  assert.equal(night.poster, heroStage.nightPoster)
+  assert.equal(night.src, undefined)
+  for (const effectiveType of ['3g', '4g']) {
+    connection.effectiveType = effectiveType
+    connection.dispatchEvent(new Event('change'))
+    assert.equal(night.src, heroStage.nightVideo)
+    assert.equal(day.src, undefined)
+    assert.equal(night.plays, 1)
+  }
+  connection.effectiveType = 'slow-2g'
+  connection.dispatchEvent(new Event('change'))
+  assert.equal(night.src, undefined)
+  assert.equal(night.paused, true)
+})
+
+test('首屏加载完毕才启用视频，页脚三张精灵低优先级同步解码且不懒加载', (t) => {
+  const { doc, day } = fixture(t, { readyState: 'interactive' })
+  assert.equal(day.poster, heroStage.dayPoster)
+  assert.equal(day.src, undefined)
+  doc.readyState = 'complete'
+  window.dispatchEvent(new Event('load'))
+  assert.equal(day.plays, 1)
+  const footer = readFileSync('src/components/layout/Footer.astro', 'utf8')
+  for (const name of ['kumo-chibi-walk', 'kumo-hug-squirrel', 'xiaohutao-chibi']) {
+    const img = footer.match(/<img\b[^>]+>/g).find((tag) => tag.includes(name + '.webp'))
+    assert.match(img, /fetchpriority="low"/)
+    assert.match(img, /decoding="sync"/)
+    assert.doesNotMatch(img, /loading="lazy"/)
+  }
 })
 
 test('用户仍开动效时省流独立生效，切换动效重置首帧和下载', (t) => {

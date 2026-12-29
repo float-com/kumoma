@@ -49,7 +49,7 @@ def posts(conn: DB, category: str = Query("", max_length=32), tag: str = Query("
     query = """
         SELECT id,slug,title,summary,category,tags_json,style_preset,cover,series,
                series_order,related_projects_json,status,migrated_from,original_url,
-               likes,created_at,updated_at,word_count
+               likes,created_at,published_at,updated_at,word_count
         FROM posts INDEXED BY published_online WHERE status='published' AND content_md IS NOT NULL
           AND (:category='' OR category=:category)
           AND (:tag='' OR EXISTS (SELECT 1 FROM json_each(tags_json) WHERE value=:tag))
@@ -58,7 +58,7 @@ def posts(conn: DB, category: str = Query("", max_length=32), tag: str = Query("
         query += """
           AND instr(lower(title||' '||summary||' '||category||' '||tags_json||' '||content_md),lower(:q))>0
         """
-    rows = conn.execute(query + " ORDER BY created_at DESC, id DESC",
+    rows = conn.execute(query + " ORDER BY COALESCE(published_at,created_at) DESC, id DESC",
                         {"category": category.strip(), "tag": tag.strip(), "q": q.strip()})
     return [as_post(row) for row in rows]
 
@@ -71,12 +71,15 @@ def read(slug: Slug, conn: DB):
 @router.post("/posts/{slug}/like")
 def like(slug: Slug, request: Request, conn: DB):
     visitor = limit(request, "likes", 30)
-    require(conn.execute("SELECT 1 FROM posts WHERE slug=? AND status='published'", (slug,)).fetchone())
-    request.app.state.limiter.take(("like", visitor, slug), 1)
     with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        post = require(conn.execute(
+            "SELECT id,created_at FROM posts WHERE slug=? AND status='published'", (slug,)
+        ).fetchone())
+        request.app.state.limiter.take(("like", visitor, post["id"], post["created_at"]), 1)
         result = conn.execute("""
-            UPDATE posts SET likes=likes+1 WHERE slug=? AND status='published' RETURNING likes
-        """, (slug,)).fetchone()
+            UPDATE posts SET likes=likes+1 WHERE id=? RETURNING likes
+        """, (post["id"],)).fetchone()
         return dict(require(result))
 
 
