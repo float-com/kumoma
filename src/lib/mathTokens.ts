@@ -1,4 +1,5 @@
 import { Marked } from 'marked'
+import { spacedImage } from './imageReferences.ts'
 
 export type Formula = { raw: string; tex: string; display: boolean }
 
@@ -28,6 +29,13 @@ export function mathLexer(marker: string) {
   const formulas: Formula[] = []
   const parser = new Marked({
     extensions: [
+      {
+        name: 'spacedImage',
+        level: 'inline',
+        tokenizer(src) {
+          if (!this.lexer.state.inRawBlock) return spacedImage(src)
+        },
+      },
       {
         name: 'displayFormula',
         level: 'block',

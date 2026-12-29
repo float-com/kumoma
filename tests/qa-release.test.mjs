@@ -14,23 +14,43 @@ const source = (file) => readFileSync(new URL('../src/' + file, import.meta.url)
 const byLabel = (view, name) => view.find((n) => n.props['aria-label'] === name)
 const input = (value) => ({ target: { value } })
 
-test('QA-04 胶囊在展开与收起状态均以未移动的基准避让，横屏上移时给退出留空', () => {
+test('QA-04 胶囊在展开与收起状态均用固定右侧基准，避开退出与刷新按钮', () => {
   const area = { left: 20, right: 824, top: 86, bottom: 372 }
   const right = { left: 736, right: 810, top: 316, bottom: 338 }
   const strip = { ...right, left: 32 }
   const logout = { left: 760, right: 810, top: 116, bottom: 142 }
-  for (const panel of [{ width: 347, height: 62 }, { width: 58, height: 58 }]) {
-    assert.equal(audioDock([logout], panel, area).dock, 'right')
-    assert.equal(audioDock([right], panel, area).dock, 'left')
+  for (const panel of [{ width: 347, height: 54 }, { width: 54, height: 54 }]) {
+    assert.deepEqual(audioDock([logout], panel, area), { folded: false, lift: 0 })
+    assert.equal(audioDock([right], panel, area).lift, 64)
     const raised = audioDock([strip, logout], panel, area)
-    assert.equal(raised.dock, 'raised')
-    assert.equal(area.right - raised.offset, logout.left - 8)
+    assert.equal(raised.folded, panel.width > panel.height)
+    assert.equal(area.bottom - raised.lift, strip.top - 8)
+    assert.ok(area.bottom - raised.lift - panel.height > logout.bottom)
     assert.deepEqual(audioDock([logout, strip], panel, area), raised)
   }
   const file = source('components/layout/AudioCapsule.tsx')
   for (const selector of ['main form', 'main .section-head a', 'main .section-head button',
     '.copy-val', '.feed-copy', '[data-copy-post-link]', '[data-copy-resume]', '.code-tools',
     '.game-info .actions', '.moderation .section-head', '.footer > a']) assert.ok(file.includes(selector))
+})
+
+test('U1 只碰到抽屉时原地收折，退出缓冲 24px，小圆钮冲突再逐层向上避让', () => {
+  const area = { left: 20, right: 1260, top: 86, bottom: 702 }
+  const panel = { width: 335, height: 54 }
+  const copy = { left: 955, right: 1110, top: 666, bottom: 700 }
+  const folded = audioDock([copy], panel, area)
+  assert.deepEqual(folded, { folded: true, lift: 0 })
+  const near = { ...copy, top: 603, bottom: 627 }
+  assert.deepEqual(audioDock([near], panel, area, folded), folded)
+  assert.deepEqual(audioDock([{ ...near, bottom: 615 }], panel, area, folded), { folded: false, lift: 0 })
+  const stack = [{...copy, right: 1245}, {left: 1210, right: 1244, top: 594, bottom: 632}]
+  const lifted = audioDock(stack, panel, area, folded)
+  assert.deepEqual(lifted, { folded: true, lift: 116 })
+  assert.deepEqual(audioDock(stack, panel, area, lifted), lifted)
+  const css = source('styles/audio.css')
+  assert.doesNotMatch(css, /data-dock|dock-offset/)
+  assert.match(css, /translateY\(calc\(-1 \* var\(--dock-lift\)/)
+  assert.match(source('components/layout/AudioCapsule.tsx'), /closest\('\.ginkgo-stage'\)/)
 })
 
 test('QA-06 横屏弹窗只在打开时使用弹性布局，舞台可收缩，操作区不收缩且至少 36px', () => {

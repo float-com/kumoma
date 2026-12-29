@@ -15,6 +15,8 @@ import { tags } from '@lezer/highlight'
 import { formatChange, type Format } from '../../lib/studioMarkdown'
 import { cursorPosition, historyState, runHistory } from '../../lib/studioCommands'
 import { trackVisibleCaret } from './visibleCaret'
+import { localImages, richPaste } from '../../lib/pasteMarkdown'
+import { notify } from '../../lib/feedback'
 import { createImageSlots } from './imageSlots'
 
 export type CursorPosition = ReturnType<typeof cursorPosition>
@@ -100,14 +102,7 @@ function pair(view: EditorView, text: string) {
 }
 
 // 每次打开/恢复文章才重建视图。输入、切换布局和保存均沿用同一份撤销历史。
-export default function MarkdownEditor({
-  initial,
-  readOnly,
-  onChange,
-  onReady,
-  onCursor,
-  onHistory,
-}: Props) {
+export default function MarkdownEditor({ initial, readOnly, onChange, onReady, onCursor, onHistory }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const active = useRef<{ view: EditorView; lock: Compartment } | null>(null)
   const callbacks = useRef({ onChange, onCursor, onHistory })
@@ -144,6 +139,28 @@ export default function MarkdownEditor({
         markdownLanguage,
         syntaxHighlighting(ink),
         EditorView.domEventHandlers({
+          paste(event, view) {
+            const data = event.clipboardData
+            if (!data || data.files.length || view.state.readOnly) return false
+            const plain = data.getData('text/plain')
+            const converted = richPaste(plain, data.getData('text/html'))
+            const count = localImages(converted ?? plain)
+            if (count)
+              notify(
+                '检测到 ' + count + ' 处本地路径图片',
+                'note',
+                '已在预览中保留占位，请拖入或粘贴图片替换。',
+              )
+            if (!converted) return false
+            event.preventDefault()
+            view.dispatch({
+              ...view.state.replaceSelection(converted),
+              annotations: isolateHistory.of('full'),
+              scrollIntoView: true,
+              userEvent: 'input.paste',
+            })
+            return true
+          },
           keydown(event, view) {
             if (event.isComposing || event.altKey) return false
             if (event.ctrlKey || event.metaKey) {

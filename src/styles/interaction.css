@@ -140,6 +140,15 @@
 }
 
 /* 站内路由过场：主舞台丝滑纵深淡入切换，顶栏保持稳固不闪动。 */
+::view-transition-group(topbar),
+::view-transition-old(topbar),
+::view-transition-new(topbar) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-old(topbar) {
+  opacity: 0;
+}
 ::view-transition-old(stage-main) {
   animation: stage-leave 190ms cubic-bezier(0.4, 0, 0.2, 1) both;
 }

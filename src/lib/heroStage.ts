@@ -1,20 +1,18 @@
 type Network = EventTarget & { saveData?: boolean; effectiveType?: string }
 
 function waitVideoFrame(video: HTMLVideoElement, cb: () => void) {
-  const rvfc = (video as HTMLVideoElement & { requestVideoFrameCallback?: (fn: () => void) => number })
-    .requestVideoFrameCallback
-  if (typeof rvfc === 'function') {
-    let called = false
-    const once = () => {
-      if (called) return
-      called = true
-      cb()
-    }
-    rvfc.call(video, once)
-    setTimeout(once, 140)
-    return
+  if (typeof video.requestVideoFrameCallback === 'function') {
+    const id = video.requestVideoFrameCallback(cb)
+    return () => video.cancelVideoFrameCallback?.(id)
   }
-  cb()
+  // 老内核保留海报至 playing 之后的绘制机会，不能靠固定超时猜测解码完成。
+  if (typeof window.requestAnimationFrame === 'function') {
+    const id = window.requestAnimationFrame(() => {
+      if (video.readyState >= 2) cb()
+    })
+    return () => window.cancelAnimationFrame(id)
+  }
+  if (video.readyState >= 2) cb()
 }
 
 // 两个镜头共用一个播放许可。单轨原生循环配合离线烘焙无缝视频，避免双解码与硬件 MPO 叠加层切换引发黑屏闪烁。
@@ -29,6 +27,7 @@ export function mountStage(hero: HTMLElement, signal: AbortSignal) {
     let failed = false
     let playing = false
     let request = 0
+    let cancelFrame: (() => void) | undefined
 
     function present() {
       if (signal.aborted || layer.dataset.scene !== (root.dataset.theme || 'light')) return
@@ -45,13 +44,16 @@ export function mountStage(hero: HTMLElement, signal: AbortSignal) {
     poster.addEventListener('error', showPoster, { signal })
 
     function stop(reset: boolean) {
+      // 先露出下方海报，再让解码器休眠。离屏暂停保留 src 与原进度。
+      layer.removeAttribute('data-playing')
+      cancelFrame?.()
+      cancelFrame = undefined
       if (playing) {
         request++
         playing = false
         video.pause()
       }
       if (reset && video.hasAttribute('src')) {
-        layer.removeAttribute('data-playing')
         // 释放下载和解码资源，load() 重置时间并恢复原生 poster。
         video.removeAttribute('src')
         video.load()
@@ -69,8 +71,10 @@ export function mountStage(hero: HTMLElement, signal: AbortSignal) {
         if (!playing || video.paused || layer.hasAttribute('data-playing')) return
         const id = request
         // 等首帧真正上屏后再露出视频，避免首帧未解码瞬间的黑闪。
-        waitVideoFrame(video, () => {
+        cancelFrame?.()
+        cancelFrame = waitVideoFrame(video, () => {
           if (id !== request || !playing || video.paused || signal.aborted) return
+          cancelFrame = undefined
           layer.setAttribute('data-playing', '')
           present()
         })

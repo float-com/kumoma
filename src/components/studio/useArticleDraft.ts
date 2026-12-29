@@ -521,11 +521,15 @@ export function useArticleDraft({
         setHeaderError({ file, message: error.message })
       })
       if (!imported) return
-      load(null, imported)
+      // 提示属于本次导入，不能进入自动保存、快照或发布请求。
+      const { warnings, ...draft } = imported
+      load(null, draft)
       onImported()
       if (entries.some((p) => p.slug === imported.slug))
         setMessage('此 Slug 已存在，请修改后保存。原文章保持不变。')
-      notify('已导入本地 Markdown', 'note',
+      if (warnings?.length)
+        notify('已导入，已调整 ' + warnings.length + ' 项', 'warning', warnings.join('。'))
+      else notify('已导入本地 Markdown', 'note',
         imported.status === 'private' ? '已保留仅自己可见，确认内容后再保存。' : '已填入新草稿，确认内容后再保存。')
     } catch (e) {
       setMessage(e instanceof Error ? e.message : '读取文件失败，请检查 Markdown 内容。')

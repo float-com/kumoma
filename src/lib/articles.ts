@@ -23,6 +23,23 @@ export function validArticleUrl(value: string) {
   return !!url.hostname && url.port !== '0' && !url.username && !url.password
 }
 
+// 外部 Markdown 和元数据中的协议相对地址统一用 HTTPS，仍执行完整的链接校验。
+export function normalizeArticleUrl(value: string) {
+  const url = value.startsWith('//') ? 'https:' + value : value
+  if (/[<>"\uFFFD]/.test(url) || !validArticleUrl(url)) return null
+  if (url.startsWith('/')) return url
+  const host = new URL(url).hostname
+  if (
+    !host.startsWith('[') &&
+    host
+      .replace(/\.$/, '')
+      .split('.')
+      .some((part) => !part || part.length > 63 || /(^-|-$|[^a-z0-9_-])/.test(part))
+  )
+    return null
+  return url
+}
+
 export function staticSlug(value: unknown, source: string, seen?: Set<string>) {
   if (typeof value !== 'string' || !validSlug(value))
     throw Error(

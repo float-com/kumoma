@@ -1033,6 +1033,23 @@ test('已存草稿标题被清空或超长时 1.5 秒只写本机，修复标题
   assert.equal(model().status, '已自动保存')
 })
 
+test('非阻断导入提示仅在当前界面显示，快照和后端载荷不含 warnings', async (t) => {
+  const { model, records, tick, writes } = setup(t)
+  const messages = []
+  document.addEventListener('kumoma:toast', (e) => messages.push(e.detail))
+  await model().loadMarkdown([new File(['---\ncover: ./img.png\n---\n正文'], 'paper.md')])
+  assert.equal(model().draft.cover, null)
+  assert.equal(model().draft.content_md, '正文')
+  assert.match(messages.at(-1).detail, /cover/)
+  assert.ok(!('warnings' in model().draft))
+  await tick(1500)
+  assert.ok(records.size > 0)
+  assert.doesNotMatch(JSON.stringify([...records]), /warnings/)
+  await model().save('draft')
+  assert.equal(writes()[0].body.content_md, '正文')
+  assert.ok(!('warnings' in writes()[0].body))
+})
+
 test('YAML 失败保留原稿和候选文件，明确按纯正文导入后保留分隔线，取消或换稿清空候选', async (t) => {
   const { model, records, tick, writes } = setup(t)
   const { MarkdownRetry } = await import('../src/components/studio/ArticleLibrary.tsx')

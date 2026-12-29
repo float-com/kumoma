@@ -53,7 +53,9 @@ import { Award, CheckCheck, MailCheck, CircleAlert } from 'lucide-react'
     const hud = document.getElementById('feedback-hud')!
     const template = document.querySelector<HTMLTemplateElement>('#notification')!
     const card = template.content.firstElementChild!.cloneNode(true) as HTMLElement
-    const time = kind === 'achievement' ? 3900 : 2600
+    const time = kind === 'achievement' ? 3900
+      : kind === 'warning' && detail ? Math.min(8000, 2600 + detail.length * 55)
+      : 2600
     card.dataset.kind = kind
     card.dataset.title = title
     card.style.setProperty('--toast-time', time + 'ms')

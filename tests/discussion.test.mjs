@@ -4,7 +4,7 @@ import { mockGlobals, mount, text } from './helpers/components.mjs'
 const { default: PaperWall } = await import('../src/components/journal/PaperWall.tsx')
 const { default: Conversation } = await import('../src/components/blog/Conversation.tsx')
 
-function setup(t) {
+function setup(t, admin = false) {
   const queue = [],
     requests = [],
     storage = new Map()
@@ -12,6 +12,7 @@ function setup(t) {
     window: Object.assign(new EventTarget(), { setInterval: () => 0, confirm: () => false }),
     document: new EventTarget(),
     localStorage: { getItem: (k) => storage.get(k), setItem: (k, v) => storage.set(k, v) },
+    sessionStorage: { getItem: () => admin ? 'admin-fixture' : null },
     requestAnimationFrame: () => 0,
     FormData: class {
       constructor(form) {
@@ -19,7 +20,8 @@ function setup(t) {
       }
     },
     fetch: async (path, options) => {
-      requests.push({ path, body: options.body ? JSON.parse(options.body) : null, signal: options.signal })
+      requests.push({ path, method: options.method, headers: options.headers,
+        body: options.body ? JSON.parse(options.body) : null, signal: options.signal })
       const response = queue.shift()
       return typeof response === 'function' ? response() : response
     },
@@ -209,4 +211,132 @@ test('点赞与评论的失败和重试互相独立', async (t) => {
   await view.flush()
   assert.match(text(await view.flush()), /点赞 2/)
   assert.equal(requests.filter((r) => r.path.endsWith('/comments')).length, 1)
+})
+
+test('静态文章恢复已赞，先撤回再点赞沿用同一访客，失败不改计数', async (t) => {
+  const { queue, requests } = setup(t)
+  queue.push(ok([]), ok({ likes: 5, liked: true }), fail(),
+    ok({ likes: 4, liked: false }), ok({ likes: 5, liked: true }))
+  const view = mount(() => Conversation({ slug: 'tea' }))
+  const button = () => view.find((n) => n.props.className === 'like-btn cut')
+  assert.match(text(await view.flush()), /已赞 5/)
+  assert.equal(button()['aria-pressed'], true)
+  await button().onClick()
+  assert.match(text(view.draw()), /已赞 5/)
+  await button().onClick()
+  assert.equal(button()['aria-pressed'], false)
+  assert.match(text(view.draw()), /点赞 4/)
+  await button().onClick()
+  assert.equal(button()['aria-pressed'], true)
+  assert.deepEqual(requests.slice(2).map((r) => r.method), ['DELETE', 'DELETE', 'POST'])
+  assert.equal(requests[0].headers.has('X-Like-Visitor'), false)
+  const ids = requests.slice(1).map((r) => r.headers.get('X-Like-Visitor'))
+  assert.match(ids[0], /^[a-f0-9]{32}$/)
+  assert.equal(new Set(ids).size, 1)
+})
+
+for (const paper of [false, true]) {
+  test((paper ? '公开纸笺' : '文章评论') + '仅本人持有凭证，确认后撤回，清除本机记录', async (t) => {
+    const { queue, requests, storage } = setup(t)
+    const key = paper ? 'kumoma-guestbook-tokens' : 'kumoma-comment-tokens'
+    const row = { id: 22, created_at: '2026-12-24', nickname: '风', mood: '晴朗', content: '手记' }
+    const token = 'a'.repeat(64)
+    const other = { ...row, id: 21, nickname: '茶' }
+    queue.push(ok([other]), ok({ ...row, delete_token: token }), ok([row, other]),
+      new Response(null, { status: 204 }), ok([other]))
+    const view = mount(() => paper ? PaperWall({}) : Conversation({ slug: 'tea', initialLikes: 0 }))
+    const remove = () => paper
+      ? view.find((n) => n.props.paper?.public && n.props.remove)?.remove
+      : view.find((n) => n.props.className === 'withdraw-reply')?.onClick
+    await view.flush()
+    assert.equal(remove(), undefined)
+    await submit(view, { nickname: '风', content: '手记', name: '风', message: '手记' })
+    await view.flush()
+    assert.equal(JSON.parse(storage.get(key))['22:2026-12-24'], token)
+    remove()()
+    assert.equal(requests.length, 3)
+    window.confirm = () => true
+    remove()()
+    await view.flush()
+    assert.equal(requests[3].method, 'DELETE')
+    assert.equal(requests[3].path, paper ? '/api/guestbook/22' : '/api/posts/tea/comments/22')
+    assert.equal(requests[3].headers.get('X-Delete-Token'), token)
+    assert.ok(requests.every((r, i) => r.headers.has('X-Delete-Token') === (i === 3)))
+    assert.deepEqual(JSON.parse(storage.get(key)), {})
+    assert.equal(remove(), undefined)
+  })
+}
+
+test('管理员会话有效时可前台删除他人的评论，失效会话静默隐藏按钮', async (t) => {
+  for (const active of [true, false]) {
+    const { queue, requests } = setup(t, true)
+    const row = { id: 8, nickname: '山', content: '听风', created_at: '2026-12-24' }
+    queue.push(ok([row]), active ? ok({ role: 'admin' }) : Response.json({}, { status: 401 }),
+      new Response(null, { status: 204 }), ok([]))
+    const view = mount(() => Conversation({ slug: 'tea', initialLikes: 0 }))
+    await view.flush()
+    await view.flush()
+    const remove = view.find((n) => n.props.className === 'withdraw-reply')
+    assert.equal(!!remove, active)
+    assert.equal(requests[1].path, '/api/auth/me')
+    if (!active) continue
+    window.confirm = () => true
+    remove.onClick()
+    await view.flush()
+    assert.equal(requests[2].path, '/api/studio/comments/8?expected_created_at=2026-12-24')
+    assert.equal(requests[2].headers.get('Authorization'), 'Bearer admin-fixture')
+    assert.equal(requests[2].headers.get('X-Delete-Token'), null)
+  }
+})
+
+test('跨标签同步本人撤回凭证，按创建时间防止旧编号误判，每类最多留 100 份', async (t) => {
+  const { queue, storage } = setup(t)
+  const key = 'kumoma-comment-tokens'
+  const token = 'c'.repeat(64)
+  const row = { id: 101, nickname: '叶子', content: '早安', created_at: '新版' }
+  const before = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [i + 1 + ':旧版', token]))
+  storage.set(key, JSON.stringify(before))
+  queue.push(ok([]), ok({ ...row, delete_token: token }), ok([row]))
+  const view = mount(() => Conversation({ slug: 'tea', initialLikes: 0 }))
+  const canRemove = () => !!view.find((n) => n.props.className === 'withdraw-reply')
+  await view.flush()
+  await submit(view, { nickname: row.nickname, content: row.content })
+  await view.flush()
+  const saved = JSON.parse(storage.get(key))
+  assert.equal(Object.keys(saved).length, 100)
+  assert.equal(saved['1:旧版'], undefined)
+  assert.equal(saved['101:新版'], token)
+  assert.ok(canRemove())
+  for (const [id, visible] of [['101:旧版', false], ['101:新版', true]]) {
+    storage.set(key, JSON.stringify({ [id]: token }))
+    window.dispatchEvent(Object.assign(new Event('storage'), { key }))
+    assert.equal(canRemove(), visible)
+  }
+})
+
+test('本机配额用尽时保留本页全部新凭证，网络失败后仍可重试撤回', async (t) => {
+  const { queue, requests } = setup(t)
+  localStorage.setItem = () => { throw new Error('quota') }
+  window.confirm = () => true
+  const first = { id: 1, nickname: '风', content: '正文', created_at: '1' }
+  const second = { ...first, id: 2, nickname: '云', created_at: '2' }
+  const token = 'a'.repeat(64)
+  queue.push(ok([]), ok({ ...first, delete_token: token }), ok([first]),
+    ok({ ...second, delete_token: 'b'.repeat(64) }), ok([second, first]), fail(),
+    new Response(null, { status: 204 }), ok([second]))
+  const view = mount(() => Conversation({ slug: 'tea', initialLikes: 0 }))
+  const remove = (name) => view.find((n) => n.props['aria-label'] === '删除' + name + '的评论')?.onClick
+  await view.flush()
+  for (const row of [first, second]) {
+    await submit(view, row)
+    await view.flush()
+  }
+  for (let i = 0; i < 2; i++) {
+    assert.ok(remove('云'))
+    remove('风')()
+    await view.flush()
+    assert.equal(requests[5 + i].headers.get('X-Delete-Token'), token)
+  }
+  assert.equal(remove('风'), undefined)
+  assert.ok(remove('云'))
 })

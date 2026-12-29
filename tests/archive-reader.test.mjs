@@ -168,7 +168,7 @@ for (const status of ['private', 'draft']) {
     await view.flush()
     await view.flush()
     assert.match(text(view.draw()), /仅管理员可见/)
-    assert.ok(!walk(view.draw()).some((n) => n.type === Conversation || n.props.article))
+    assert.ok(!walk(view.draw()).some((n) => n.type === Conversation || n.props.article || n.type?.name === 'ArticleLicense'))
     assert.deepEqual(calls.sort(), ['/api/posts/test-0', '/api/studio/posts/test-0'])
   })
 }

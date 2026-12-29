@@ -5,11 +5,15 @@ import { api, errorText, submissionError, plain, type PublishedPost, type Reply 
 import WebsiteField from '../layout/WebsiteField'
 import { useRemote } from '../../lib/remote'
 import { notify } from '../../lib/feedback'
+import { useWithdrawal, type Created } from '../../lib/withdrawal'
 
-export default function Conversation({ slug, initialLikes }: { slug: string; initialLikes?: number }) {
+type Props = { slug: string; initialLikes?: number; initialLiked?: boolean }
+export default function Conversation({ slug, initialLikes, initialLiked = false }: Props) {
   const path = '/api/posts/' + encodeURIComponent(slug)
-  const { data, error, reload } = useRemote<Reply[]>(path + '/comments', undefined, 30000)
+  const { data, error, reload, setData } = useRemote<Reply[]>(path + '/comments', undefined, 30000)
+  const withdrawal = useWithdrawal(path + '/comments', setData, reload)
   const [likes, setLikes] = useState(initialLikes)
+  const [liked, setLiked] = useState(initialLiked)
   const [likeError, setLikeError] = useState(false)
   const likeRequest = useRef<AbortController | null>(null)
   const liking = useRef(false)
@@ -31,29 +35,36 @@ export default function Conversation({ slug, initialLikes }: { slug: string; ini
     likeRequest.current = controller
     liking.current = false
     setLikes(initialLikes)
+    setLiked(initialLiked)
     setLikeError(false)
     setLikeBusy(false)
     if (initialLikes === undefined) {
       void api<PublishedPost>(path, { signal: controller.signal })
         .then((p) => {
-          if (!controller.signal.aborted) setLikes(p.likes)
+          if (controller.signal.aborted) return
+          setLikes(p.likes)
+          setLiked(!!p.liked)
         })
         .catch(() => {
           if (!controller.signal.aborted) setLikeError(true)
         })
     }
     return () => controller.abort()
-  }, [initialLikes, path, retry])
+  }, [initialLikes, initialLiked, path, retry])
   async function like() {
     const signal = likeRequest.current?.signal
     if (!signal || signal.aborted || liking.current) return
     liking.current = true
     setLikeBusy(true)
     try {
-      const result = await api<{ likes: number }>(path + '/like', { method: 'POST', signal })
+      const result = await api<{ likes: number; liked: boolean }>(path + '/like', {
+        method: liked ? 'DELETE' : 'POST',
+        signal,
+      })
       if (signal.aborted) return
       setLikes(result.likes)
-      notify('谢谢你的喜欢', 'note')
+      setLiked(result.liked)
+      notify(result.liked ? '谢谢你的喜欢' : '已取消点赞', 'note')
     } catch (e) {
       if (!signal.aborted) notify(errorText(e), 'warning')
     } finally {
@@ -79,12 +90,14 @@ export default function Conversation({ slug, initialLikes }: { slug: string; ini
     setPosting(true)
     setMessage('')
     try {
-      await api<Reply>(path + '/comments', {
+      const { delete_token, ...reply } = await api<Created<Reply>>(path + '/comments', {
         method: 'POST',
         signal: controller.signal,
         body: { nickname, content, website: data.get('website') || '' },
       })
       if (controller.signal.aborted) return
+      if (delete_token) withdrawal.remember(reply, delete_token)
+      setData((list) => [reply, ...(list || []).filter((item) => item.id !== reply.id)])
       form.reset()
       notify('评论已发表', 'note')
       await reload()
@@ -107,11 +120,12 @@ export default function Conversation({ slug, initialLikes }: { slug: string; ini
         <button
           className="like-btn cut"
           type="button"
+          aria-pressed={liked}
           onClick={like}
           disabled={likeBusy || likes === undefined}
         >
-          <Heart size={17} />
-          点赞 <b>{likes ?? '—'}</b>
+          <Heart size={17} fill={liked ? 'currentColor' : 'none'} />
+          {liked ? '已赞' : '点赞'} <b>{likes ?? '—'}</b>
         </button>
       </div>
       {(error || likeError) && (
@@ -162,6 +176,17 @@ export default function Conversation({ slug, initialLikes }: { slug: string; ini
           <ol>
             {data.map((reply) => (
               <li key={reply.id}>
+                {withdrawal.canRemove(reply) && (
+                  <button
+                    className="withdraw-reply"
+                    type="button"
+                    disabled={withdrawal.busy}
+                    aria-label={`删除${plain(reply.nickname)}的评论`}
+                    onClick={() => void withdrawal.remove(reply)}
+                  >
+                    删除
+                  </button>
+                )}
                 <strong>{plain(reply.nickname)}</strong>
                 <time dateTime={reply.created_at}>{siteDateTime(reply.created_at)}</time>
                 <p>{plain(reply.content)}</p>

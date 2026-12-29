@@ -493,11 +493,23 @@ a.corner-link {
     box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent-sage) 28%, transparent);
   }
 }
+.withdraw-reply,
+.withdraw-paper {
+  color: var(--tea);
+  font-size: 13px;
+  flex-shrink: 0;
+  min-height: 36px;
+  padding-inline: 9px;
+  border-radius: 6px;
+}
+:is(.withdraw-reply, .withdraw-paper):is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--accent-gold) 15%, transparent);
+  text-decoration: underline;
+}
 .topbar {
   position: sticky;
   top: 0;
   z-index: 10;
-  border-bottom: 1px solid color-mix(in srgb, var(--border-line) 85%, transparent);
   view-transition-name: topbar;
 }
 /* 模糊层独立绘制，悬浮音乐开关仍能以视口为定位基准。 */
@@ -507,6 +519,7 @@ a.corner-link {
   z-index: -1;
   inset: 0;
   pointer-events: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--border-line) 85%, transparent);
   background: color-mix(in srgb, var(--bg-surface) 97%, transparent);
 }
 .top-inner,
@@ -651,7 +664,8 @@ a.corner-link {
   position: absolute;
   top: calc(100% - 6px);
   left: 50%;
-  transform: translate(-50%, 8px);
+  transform-origin: top center;
+  transform: translate(-50%, -4px) scale(0.975);
   min-width: 248px;
   padding: 8px;
   border-radius: 12px;
@@ -667,9 +681,18 @@ a.corner-link {
   pointer-events: none;
   z-index: 20;
   transition:
-    opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-    visibility 0.2s;
+    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s 180ms;
+}
+.nav-group[data-instant-close] .nav-dropdown {
+  transition: none;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.nav-group[data-instant-close] .nav-caret {
+  transition: none;
 }
 [data-theme='dark'] .nav-dropdown {
   box-shadow:
@@ -677,10 +700,12 @@ a.corner-link {
     0 20px 48px -12px #000000b3;
 }
 .nav-caret-btn[aria-expanded='true'] + .nav-dropdown {
+  /* 键盘用户按下 Enter 后可以立即 Tab，首帧就要能聚焦。 */
+  transition-delay: 0s;
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
-  transform: translate(-50%, 0);
+  transform: translate(-50%, 0) scale(1);
 }
 .nav-dropdown a {
   display: grid;
@@ -691,8 +716,12 @@ a.corner-link {
   white-space: normal;
   transition: background 0.18s;
 }
-.nav-dropdown a:hover {
+.nav-dropdown a:hover,
+.nav-dropdown a[aria-current='page'] {
   background: var(--tint);
+}
+.nav-dropdown a[aria-current='page'] {
+  box-shadow: inset 3px 0 var(--accent-amber);
 }
 .nav-dropdown strong {
   font-family: var(--serif);
@@ -701,7 +730,8 @@ a.corner-link {
   letter-spacing: 0.05em;
   color: var(--text-primary);
 }
-.nav-dropdown a:hover strong {
+.nav-dropdown a:hover strong,
+.nav-dropdown a[aria-current='page'] strong {
   color: var(--tea);
 }
 .nav-dropdown small {
@@ -803,7 +833,7 @@ a.corner-link {
 }
 .drift-canvas {
   position: absolute;
-  inset: 0;
+  inset: auto 0 0;
   width: 100%;
   height: 100%;
   display: block;
@@ -827,191 +857,41 @@ a.corner-link {
 :root:not([data-particles='off']) .leaf-relay:is(:hover, :focus-visible) {
   transform: translateY(-4px) rotate(-12deg);
 }
-.kumo-walker {
+/* 绘制、投影和翻转在同一帧完成，DOM 仅负责命中、键盘操作和提示。 */
+.chibi-btn,
+.sq-btn {
   position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 76px;
-  will-change: transform;
+  display: flex;
+  justify-content: center;
+  z-index: 2;
+  border: 0;
+  border-radius: 8px;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  transition: none;
 }
 .chibi-btn {
-  position: relative;
-  display: block;
   width: 76px;
   height: 95px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
-.chibi-shadow {
-  position: absolute;
-  left: 50%;
-  bottom: 2px;
-  width: 34px;
-  height: 7px;
-  transform: translateX(-50%);
-  border-radius: 50%;
-  background: radial-gradient(ellipse, rgba(32, 16, 6, 0.42), transparent 72%);
-  pointer-events: none;
-}
-.chibi-flip {
-  width: 100%;
-  height: 100%;
-  transform-origin: center bottom;
-}
-.kumo-walker[data-dir='-1'] .chibi-flip {
-  transform: scaleX(-1);
-}
-.chibi-rig {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  transform-origin: 50% 95%;
-}
-.chibi-sprite-mask {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-}
-.chibi-sprite-mask .chibi-strip {
-  width: 800%;
-  height: 100%;
-  max-width: none;
-  display: block;
-  transform: translate3d(-25%, 0, 0);
-}
-.chibi-sprite-mask .chibi-hug {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  opacity: 0;
-  pointer-events: none;
-}
-.kumo-walker[data-hugging='true'] .chibi-strip {
-  opacity: 0;
-}
-.kumo-walker[data-hugging='true'] .chibi-hug {
-  opacity: 1;
-}
-/* 跟随在 Q 版云隙身后的小松鼠「小胡桃」（支持蹦跳跟随与五组小剧场互动） */
-.squirrel-pal {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 50px;
-  z-index: 3;
-  will-change: transform;
-}
-.squirrel-pal[data-hidden='true'] {
-  opacity: 0;
-  pointer-events: none;
-}
-.squirrel-pal[data-diving='true'] {
-  z-index: 0;
-}
-.squirrel-pal[data-diving='true'] .sq-btn {
-  clip-path: inset(-48px -18px 4px -18px);
 }
 .sq-btn {
-  position: relative;
-  display: block;
   width: 50px;
   height: 50px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
+  z-index: 3;
 }
-.sq-shadow {
-  position: absolute;
-  left: 50%;
-  bottom: 1px;
-  width: 26px;
-  height: 6px;
-  transform: translateX(-50%);
-  border-radius: 50%;
-  background: radial-gradient(ellipse, rgba(32, 16, 6, 0.36), transparent 72%);
+.sq-btn[data-hidden='true'] {
   pointer-events: none;
 }
-.sq-flip {
-  width: 100%;
-  height: 100%;
-  transform-origin: center bottom;
+.sq-btn[data-crossing='true'] {
+  height: 36px;
 }
-.squirrel-pal[data-dir='-1'] .sq-flip {
-  transform: scaleX(-1);
-}
-.sq-rig {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  transform-origin: 50% 92%;
-}
-.sq-mask {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-}
-.sq-mask .sq-strip {
-  width: 400%;
-  height: 100%;
-  max-width: none;
-  display: block;
-  transform: translate3d(0, 0, 0);
-}
+.chibi-bubble,
 .sq-bubble {
   position: absolute;
-  left: 50%;
-  bottom: calc(100% + 2px);
-  transform: translate(-50%, 5px);
-  white-space: nowrap;
-  padding: 3px 9px;
-  border-radius: 99px;
-  font: 600 10.5px/1.3 var(--serif);
-  color: var(--tea);
-  background: color-mix(in srgb, var(--bg-surface) 94%, transparent);
-  border: 1px solid color-mix(in srgb, var(--accent-gold) 48%, var(--border-line));
-  box-shadow: 0 4px 12px -5px var(--shade);
-  opacity: 0;
-  pointer-events: none;
-  transition:
-    opacity 0.2s ease,
-    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-}
-.squirrel-pal[data-talking='true'] .sq-bubble {
-  opacity: 1;
-  transform: translate(-50%, 0);
-}
-.squirrel-pal[data-edge='left'] .sq-bubble {
-  left: 0;
-  transform: translate(0, 5px);
-}
-.squirrel-pal[data-edge='left'][data-talking='true'] .sq-bubble {
-  transform: translate(0, 0);
-}
-.squirrel-pal[data-edge='right'] .sq-bubble {
-  left: auto;
-  right: 0;
-  transform: translate(0, 5px);
-}
-.squirrel-pal[data-edge='right'][data-talking='true'] .sq-bubble {
-  transform: translate(0, 0);
-}
-.kumo-walker {
-  z-index: 2;
-}
-/* 暖茶半透明小气泡（位于翻转层之外，字永远端正可读） */
-.chibi-bubble {
-  position: absolute;
-  left: 50%;
   bottom: calc(100% + 4px);
-  transform: translate(-50%, 6px);
-  white-space: nowrap;
+  width: max-content;
+  max-width: min(240px, 80vw);
   padding: 5px 12px;
   border-radius: 99px;
   font: 600 11.5px/1.3 var(--serif);
@@ -1019,46 +899,34 @@ a.corner-link {
   color: var(--tea);
   background: color-mix(in srgb, var(--bg-surface) 94%, transparent);
   border: 1px solid color-mix(in srgb, var(--accent-gold) 52%, var(--border-line));
-  box-shadow: 0 6px 16px -6px var(--shade);
   opacity: 0;
   pointer-events: none;
-  transition:
-    opacity 0.24s ease,
-    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 200ms ease;
 }
-.kumo-walker[data-talking='true'] .chibi-bubble,
-.kumo-walker:has(.chibi-btn:focus-visible) .chibi-bubble {
+.sq-bubble {
+  bottom: calc(100% + 2px);
+  padding: 3px 9px;
+  font-size: 10.5px;
+}
+.chibi-btn:is([data-talking='true'], :focus-visible) .chibi-bubble,
+.sq-btn:not([data-hidden='true']):is([data-talking='true'], :focus-visible) .sq-bubble {
   opacity: 1;
-  transform: translate(-50%, 0);
 }
-.kumo-walker[data-edge='left'] .chibi-bubble {
+.ginkgo-stage [data-edge='left'] span {
   left: 0;
-  transform: translate(0, 6px);
 }
-.kumo-walker[data-edge='left'][data-talking='true'] .chibi-bubble,
-.kumo-walker[data-edge='left']:has(.chibi-btn:focus-visible) .chibi-bubble {
-  transform: translate(0, 0);
-}
-.kumo-walker[data-edge='right'] .chibi-bubble {
-  left: auto;
+.ginkgo-stage [data-edge='right'] span {
   right: 0;
-  transform: translate(0, 6px);
-}
-.kumo-walker[data-edge='right'][data-talking='true'] .chibi-bubble,
-.kumo-walker[data-edge='right']:has(.chibi-btn:focus-visible) .chibi-bubble {
-  transform: translate(0, 0);
 }
 @media (max-width: 700px) {
   .ginkgo-stage {
     top: -104px;
     height: 104px;
   }
-  .kumo-walker,
   .chibi-btn {
     width: 64px;
     height: 80px;
   }
-  .squirrel-pal,
   .sq-btn {
     width: 42px;
     height: 42px;

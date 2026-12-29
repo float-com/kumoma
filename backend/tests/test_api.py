@@ -161,7 +161,7 @@ class API(unittest.TestCase):
             self.assertEqual(db.execute("PRAGMA journal_mode").fetchone()[0], "wal")
             self.assertEqual(db.execute("PRAGMA foreign_keys").fetchone()[0], 1)
             self.assertEqual({r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")},
-                             {"posts", "notes", "guestbook", "post_comments", "media_assets",
+                             {"posts", "notes", "guestbook", "post_comments", "post_likes", "media_assets",
                               "page_views", "site_settings", "sqlite_sequence"})
         response = self.client.get("/api/health")
         self.assertEqual(response.headers["cache-control"], "no-store")
@@ -543,12 +543,15 @@ class API(unittest.TestCase):
         with patch("app.security.monotonic", return_value=0) as clock:
             self.assertEqual(self.client.post(url).json()["likes"], 1)
             clock.return_value = 1
+            self.assertEqual(self.client.post(url).json(), {"likes": 1, "liked": True})
+            for _ in range(28):
+                self.assertEqual(self.client.post(url).json()["likes"], 1)
             self.assertEqual(self.client.post(url).status_code, 429)
             clock.return_value = 2
             with TestClient(self.client.app, client=("192.0.2.10", 50001)) as second:
                 self.assertEqual(second.post(url).json()["likes"], 2)
             clock.return_value = 61
-            self.assertEqual(self.client.post(url).json()["likes"], 3)
+            self.assertEqual(self.client.post(url).json(), {"likes": 2, "liked": True})
 
     def test_drafts_and_presets(self):
         draft = self.publish(status="draft", content_md="")
@@ -633,6 +636,7 @@ class API(unittest.TestCase):
         self.assertEqual(detail["server_updated_at"], updated["updated_at"])
         self.assertEqual(detail["server_post"], updated)
         self.assertEqual(self.client.get(url, headers=self.admin).json(), updated)
+        self.assertTrue(comment.pop("delete_token"))
         self.assertEqual(self.client.get(comments).json(), [comment])
         refreshed = self.client.get("/api/studio/posts", headers=self.admin).json()[0]
         self.assertEqual(remove(refreshed["updated_at"]).status_code, 204)
@@ -681,8 +685,8 @@ class API(unittest.TestCase):
     def test_likes_comments_rename_and_moderation(self):
         self.publish()
         url = "/api/posts/cloud"
-        self.assertEqual(self.client.post(url + "/like").json(), {"likes": 1})
-        self.assertEqual(self.client.post(url + "/like").status_code, 429)
+        self.assertEqual(self.client.post(url + "/like").json(), {"likes": 1, "liked": True})
+        self.assertEqual(self.client.post(url + "/like").json(), {"likes": 1, "liked": True})
         comment = self.client.post(url + "/comments", json={**MESSAGE, "content": "<img> &"}).json()
         self.assertEqual(comment["content"], "&lt;img&gt; &amp;")
         self.assertNotIn("ip_hash", comment)
@@ -1185,7 +1189,7 @@ class API(unittest.TestCase):
             self.assertEqual(fresh["published_at"], fresh["created_at"])
             self.assertTrue(self.client.post("/api/metrics/view", json=metric).json()["counted"])
             self.assertEqual(self.client.post(like).status_code, 200)
-            self.assertEqual(self.client.post(like).status_code, 429)
+            self.assertEqual(self.client.post(like).json(), {"likes": 1, "liked": True})
             self.assertEqual(self.client.delete(url, headers=self.admin,
                                                 params={"expected_updated_at": version}).status_code, 409)
             rows = self.client.get("/api/studio/stats", headers=self.admin).json()["top_posts"]
@@ -1202,9 +1206,9 @@ class API(unittest.TestCase):
                                              json={**POST, "slug": "wind"}).status_code, 200)
             self.publish()
             self.assertEqual(self.client.post(url).status_code, 200)
-            self.assertEqual(self.client.post("/api/posts/wind/like").status_code, 429)
+            self.assertEqual(self.client.post("/api/posts/wind/like").json(), {"likes": 1, "liked": True})
             clock.return_value = 60
-            self.assertEqual(self.client.post("/api/posts/wind/like").json(), {"likes": 2})
+            self.assertEqual(self.client.post("/api/posts/wind/like").json(), {"likes": 1, "liked": True})
 
     def test_first_publication_orders_feed_and_list_without_bumping_edits_or_reposts(self):
         def when(day):
@@ -1300,7 +1304,7 @@ class API(unittest.TestCase):
         for item in ("read.md", "alias.md", "one.md", "two.md", "broken.md", "missing.md",
                      "仅用于静态文章迁移", "kumoma.db", "移除/改名"):
             self.assertIn(item, str(failed.exception))
-        self.assertEqual(self.client.get("/api/posts/read").json(), original)
+        self.assertEqual(self.client.get("/api/posts/read").json(), {**original, "liked": False})
         self.assertEqual(self.client.get("/api/posts/good").status_code, 404)
 
     def test_view_dedup_expiry_and_anonymity(self):

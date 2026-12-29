@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import hmac
 from ipaddress import IPv6Address, IPv6Network
 import math
+import re
 from threading import Lock
 from time import monotonic
 
@@ -87,3 +88,24 @@ def limit(request: Request, action: str, maximum: int, slug: str = "") -> str:
     visitor = ip_hash(request)
     request.app.state.limiter.take((action, visitor, slug), maximum)
     return visitor
+
+
+def like_visitor(request: Request) -> str:
+    # 浏览器独立标识只用于点赞归属。限流仍按 IP，避免同一出口的访客互相撤赞。
+    visitor = request.headers.get("x-like-visitor")
+    if visitor is None:
+        return ip_hash(request)
+    if not re.fullmatch(r"[a-f0-9]{32}", visitor):
+        raise HTTPException(400, "点赞标识无效")
+    secret = request.app.state.settings.secret.encode()
+    return hmac.digest(secret, b"like:" + visitor.encode(), "sha256").hex()
+
+
+def make_delete_token(kind: str, row_id: int, created_at: str, secret: str) -> str:
+    payload = f"kumoma:withdraw:v1:{kind}:{row_id}:{created_at}".encode()
+    return hmac.digest(secret.encode(), payload, "sha256").hex()
+
+
+def verify_delete_token(token: str, kind: str, row_id: int, created_at: str, secret: str) -> bool:
+    expected = make_delete_token(kind, row_id, created_at, secret)
+    return token.isascii() and hmac.compare_digest(token, expected)

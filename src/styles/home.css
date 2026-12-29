@@ -55,11 +55,13 @@
 }
 .scene video {
   opacity: 0;
+  transition: none;
+  /* 海报始终在视频下方。保持同一合成路径，隐藏解码面时立即露出海报。 */
+  filter: contrast(1.001);
 }
 .scene[data-playing] video {
   opacity: 1;
-  /* 走标准 Skia GPU 着色器合成，规避 Windows Intel Iris Xe / 远程虚拟显卡的 MPO 硬件叠加层黑屏闪烁。 */
-  filter: contrast(1.001);
+  transition: opacity 130ms ease-out;
 }
 .stage::after {
   content: '';

@@ -78,7 +78,7 @@ class MediaRelease(ReleaseCase):
         with closing(connect(self.settings.db)) as db:
             tables = db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
             self.assertEqual({row[0] for row in tables}, {"posts", "notes", "guestbook", "post_comments",
-                                                         "media_assets", "page_views", "site_settings"})
+                                                         "media_assets", "page_views", "site_settings", "post_likes"})
 
     def test_reference_variants_every_location_and_detach(self):
         for number, suffix in enumerate(("", "?v=2", "#pic_center", "?v=2#pic_center")):

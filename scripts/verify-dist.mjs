@@ -7,6 +7,7 @@ import { checkEditorBudget, checkRegistry, hasAsset, linkedChunks, scanDocument 
 import { navigation } from '../src/config/site.ts'
 import { resume } from '../src/config/resume.ts'
 import { resumePdf } from '../src/lib/resume.ts'
+import { footerSheets } from '../src/lib/footerSprites.ts'
 
 checkBlogTree('src/content/blog')
 const generated = new Map()
@@ -55,6 +56,7 @@ if (
 
 // 入口和静默态必须存在于静态 HTML，避免依赖 React 加载后才生效。
 for (const [, href] of navigation) paths.set(href, '主导航')
+for (const [key, url] of Object.entries(footerSheets)) paths.set(url, '页脚画布 · ' + key)
 const heroResume = home.match(/<a\b[^>]*\bhero-resume\b[^>]*>[\s\S]*?<\/a>/)?.[0]
 if (!heroResume?.includes('href="/resume/"') || !heroResume.includes('在线简历'))
   throw Error('首页 Hero 缺少在线简历按钮')

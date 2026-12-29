@@ -5,7 +5,7 @@ import SearchModal from './SearchModal'
 import Preferences from './Preferences'
 
 const current = Astro.url.pathname.split('/')[1]
-const aboutActive = ['about', 'notes', 'assets', 'guestbook'].includes(current)
+const aboutActive = current === 'guestbook' || moreLinks.some(([, href]) => href.split('/')[1] === current)
 ---
 
 <header class="topbar" data-past-fold="false">
@@ -34,7 +34,7 @@ const aboutActive = ['about', 'notes', 'assets', 'guestbook'].includes(current)
                 </button>
                 <div id="nav-more" class="nav-dropdown" role="region" aria-label="更多入口">
                   {moreLinks.map(([subLabel, subHref, subDesc]) => (
-                    <a href={subHref}>
+                    <a href={subHref} aria-current={subHref.split('#')[0] === Astro.url.pathname ? 'page' : undefined}>
                       <strong>{subLabel}</strong>
                       <small>{subDesc}</small>
                     </a>
@@ -86,11 +86,13 @@ const aboutActive = ['about', 'notes', 'assets', 'guestbook'].includes(current)
     const nav = document.getElementById('main-navigation')!
     const group = nav.querySelector<HTMLElement>('.nav-group')!
     const caret = nav.querySelector<HTMLButtonElement>('.nav-caret-btn')!
+    const dropdown = group.querySelector<HTMLElement>('.nav-dropdown')
     const compact = matchMedia('(max-width: 820px)')
     const scrollBtn = header.querySelector<HTMLButtonElement>('[data-scroll-top]')
     const ringEl = header.querySelector<SVGCircleElement>('[data-scroll-ring]')
 
     const setOpen = (open: boolean) => {
+      if (open) delete group.dataset.instantClose
       header.classList.toggle('menu-open', open)
       toggle.setAttribute('aria-expanded', String(open))
       toggle.setAttribute('aria-label', open ? '收起导航' : '展开导航')
@@ -100,11 +102,30 @@ const aboutActive = ['about', 'notes', 'assets', 'guestbook'].includes(current)
     let previousPercent = -1
     const hover = matchMedia('(hover: hover)')
     let more: 'hover' | 'open' | null = null
+    let leaveTimer: number | undefined
+    function cancelLeave() {
+      if (leaveTimer !== undefined) window.clearTimeout(leaveTimer)
+      leaveTimer = undefined
+    }
     function setMore(state: typeof more) {
+      cancelLeave()
+      if (state) delete group.dataset.instantClose
       more = state
+      if (dropdown) dropdown.inert = !state && !compact.matches
       caret.setAttribute('aria-expanded', String(!!state))
       caret.setAttribute('aria-label', state ? '收起更多入口' : '展开更多入口')
     }
+    // 捕获阶段先收起，避免把过渡到一半的弹层截进旧页面快照。
+    function closeForNavigation() {
+      group.dataset.instantClose = 'true'
+      setMore(null)
+      setOpen(false)
+    }
+    group.addEventListener('click', (e) => {
+      if (e.target instanceof Element && e.target.closest('a')) closeForNavigation()
+    }, { signal, capture: true })
+    document.addEventListener('astro:before-preparation', closeForNavigation, { signal })
+    signal.addEventListener('abort', cancelLeave, { once: true })
     caret.addEventListener('click', () => setMore(more === 'open' ? null : 'open'), { signal })
     document.addEventListener('kumoma:dialog', () => {
       if (!document.querySelector('dialog[open]')) return
@@ -112,10 +133,16 @@ const aboutActive = ['about', 'notes', 'assets', 'guestbook'].includes(current)
       setOpen(false)
     }, { signal })
     group.addEventListener('pointerenter', (e) => {
+      cancelLeave()
       if (e.pointerType === 'mouse' && hover.matches && !compact.matches && !more) setMore('hover')
     }, { signal })
     group.addEventListener('pointerleave', () => {
-      if (more === 'hover' && !group.contains(document.activeElement)) setMore(null)
+      if (more !== 'hover') return
+      cancelLeave()
+      leaveTimer = window.setTimeout(() => {
+        leaveTimer = undefined
+        if (more === 'hover' && !group.contains(document.activeElement)) setMore(null)
+      }, 120)
     }, { signal })
     function updateScroll() {
       const max = document.documentElement.scrollHeight - window.innerHeight

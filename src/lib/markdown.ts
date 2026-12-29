@@ -1,20 +1,18 @@
-import { marked } from 'marked'
+import { marked, type Tokens } from 'marked'
 import DOMPurify from 'dompurify'
 import { outlineTokens } from './scrollSync'
 import { enhanceCode } from './codeBlocks'
 import { headingAnchors } from './headingAnchors'
 import { mathLexer, type Formula } from './mathTokens'
-import { imageAlignment, imageReferrerPolicy } from './mediaPolicy'
+import { articleCleaner, prepareImage } from './articleImages'
 
 export type Heading = { id: string; text: string; sub: boolean }
 
-function safeLink(value: string, image = false) {
+function safeLink(value: string) {
   if (!value || /[\u0000-\u0020\\]/.test(value) || value.startsWith('//')) return false
   try {
     const url = new URL(value, location.href)
-    return (
-      ['https:', 'http:'].includes(url.protocol) || (!image && ['mailto:', 'tel:'].includes(url.protocol))
-    )
+    return ['https:', 'http:', 'mailto:', 'tel:'].includes(url.protocol)
   } catch {
     return false
   }
@@ -35,12 +33,19 @@ export function renderMarkdown(
   const heading = renderer.heading.bind(renderer)
   // 临时类名只在本次清洗中传递行号，外部 HTML 的 data-* 仍不放行。
   const marker = 'km-outline-' + Math.random().toString(36).slice(2) + '-'
+  // 不插值原始地址或 alt，只允许当前渲染创建的编号取回原始图片 token。
+  const sources = new Map<string, Tokens.Image>()
+  renderer.image = (token) => {
+    const id = marker + 'img-' + sources.size
+    sources.set(id, token)
+    return '<img class="' + id + '">'
+  }
   renderer.heading = (token) => {
     const item = positions.get(token)
     const html = heading(token)
     return item ? html.replace(/^<h([1-6])>/, '<h$1 class="' + marker + item.line + '">') : html
   }
-  const fragment = DOMPurify.sanitize(marked.parser(tokens, { gfm: true, renderer }), {
+  const fragment = articleCleaner.sanitize(marked.parser(tokens, { gfm: true, renderer }), {
     RETURN_DOM_FRAGMENT: true,
     ALLOW_DATA_ATTR: false,
     ALLOW_ARIA_ATTR: false,
@@ -78,7 +83,7 @@ export function renderMarkdown(
       'details',
       'summary',
     ],
-    ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'class', 'start'],
+    ALLOWED_ATTR: ['href', 'alt', 'title', 'class', 'start'],
   })
   if (!fragment) {
     root.textContent = source
@@ -86,6 +91,7 @@ export function renderMarkdown(
   }
   // 输入的类名不能影响页面控件。只读取围栏语言，图标和复制按钮均在清洗后创建。
   const formulas = new Map<HTMLElement, Formula>()
+  const images = [...fragment.querySelectorAll('img')].map((img) => [img, sources.get(img.className)] as const)
   for (const el of fragment.querySelectorAll('[class]')) {
     if (el.tagName === 'KBD' && el.className.startsWith(mathMarker) && !el.closest('pre,code')) {
       const formula = math.formulas[Number(el.className.slice(mathMarker.length))]
@@ -105,6 +111,7 @@ export function renderMarkdown(
       el.parentElement.dataset.language = language.toLowerCase()
     el.removeAttribute('class')
   }
+  for (const [img, token] of images) prepareImage(img, token, zoom)
   // 仅正文分配页面级锚点，写作台可同时存在两个同名预览。
   const anchors = headingAnchors((id) => {
     const node = document.getElementById(id)
@@ -123,26 +130,6 @@ export function renderMarkdown(
       continue
     }
     link.rel = 'noopener noreferrer'
-  }
-  for (const img of fragment.querySelectorAll('img')) {
-    if (!safeLink(img.getAttribute('src') || '', true)) {
-      img.remove()
-      continue
-    }
-    img.alt = img.alt || '文章配图'
-    img.loading = 'lazy'
-    const src = img.getAttribute('src') || ''
-    img.referrerPolicy = imageReferrerPolicy(src)
-    const align = imageAlignment(src)
-    if (align) img.classList.add(align)
-    if (zoom && !img.closest('a')) {
-      const button = document.createElement('button')
-      button.type = 'button'
-      button.className = 'zoom-button'
-      button.ariaLabel = '放大图片 ' + img.alt
-      img.replaceWith(button)
-      button.append(img)
-    }
   }
   const headings = [...fragment.querySelectorAll<HTMLElement>('h2,h3')].map((el, i) => {
     return { id: el.id, text: el.textContent || '章节 ' + (i + 1), sub: el.tagName === 'H3' }

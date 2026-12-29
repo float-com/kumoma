@@ -28,7 +28,7 @@ function fire(el, type, params = {}) {
   return e
 }
 
-test('滚动后仍可访问导航，回顶环按百分比去重，保留键盘与触屏子菜单', () => {
+function topBar() {
   class Node extends EventTarget {
     dataset = {}
     classes = new Set()
@@ -51,6 +51,8 @@ test('滚动后仍可访问导航，回顶环按百分比去重，保留键盘�
     nav = new Node(),
     group = new Node(),
     caret = new Node()
+  const dropdown = new Node()
+  group.querySelector = (selector) => selector === '.nav-dropdown' ? dropdown : null
   nav.querySelector = (selector) => (selector === '.nav-group' ? group : caret)
   caret.focus = () => {
     doc.activeElement = caret
@@ -73,15 +75,57 @@ test('滚动后仍可访问导航，回顶环按百分比去重，保留键盘�
       selector === '.nav-toggle' ? toggle : selector === '.topbar' ? header : null,
   })
   const controller = new AbortController()
-  const window = Object.assign(new EventTarget(), { scrollY: 500, innerHeight: 800 })
+  const timers = new Map()
+  const window = Object.assign(new EventTarget(), { scrollY: 500, innerHeight: 800,
+    setTimeout(fn, delay) { timers.set(delay, fn); return delay },
+    clearTimeout(id) { timers.delete(id) },
+  })
+  group.closest = () => group
   runInNewContext(script('src/components/layout/TopBar.astro'), {
     Node,
+    Element: Node,
     document: doc,
     window,
     location: { pathname: '/' },
     onPage: (fn) => fn(controller.signal),
     matchMedia: (q) => (q.includes('hover') ? hover : new EventTarget()),
   })
+  return { header, group, caret, dropdown, toggle, hover, window, doc, offsets, controller, timers }
+}
+
+test('关于入口移出缓冲可取消，点击和路由准备阶段立即闭合，重开与卸载清理定时器', () => {
+  const { group, caret, dropdown, doc, timers, controller } = topBar()
+  const enter = () => fire(group, 'pointerenter', { pointerType: 'mouse' })
+  const leave = () => fire(group, 'pointerleave')
+  enter()
+  assert.equal(dropdown.inert, false)
+  leave()
+  assert.ok(timers.has(120))
+  assert.equal(caret['aria-expanded'], 'true')
+  enter()
+  assert.equal(timers.size, 0)
+  leave()
+  timers.get(120)()
+  assert.equal(caret['aria-expanded'], 'false')
+  timers.clear()
+  for (const close of [() => fire(group, 'click'), () => fire(doc, 'astro:before-preparation')]) {
+    enter()
+    assert.equal(group.dataset.instantClose, undefined)
+    leave()
+    close()
+    assert.equal(group.dataset.instantClose, 'true')
+    assert.equal(dropdown.inert, true)
+    assert.equal(caret['aria-expanded'], 'false')
+    assert.equal(timers.size, 0)
+  }
+  enter()
+  leave()
+  controller.abort()
+  assert.equal(timers.size, 0)
+})
+
+test('滚动后仍可访问导航，回顶环按百分比去重，保留键盘与触屏子菜单', () => {
+  const { header, caret, toggle, hover, window, doc, offsets, controller } = topBar()
   assert.equal(header.dataset.pastFold, 'true')
   assert.equal(offsets.length, 1)
   window.scrollY++

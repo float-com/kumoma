@@ -192,6 +192,28 @@ async function readOnline() {
   return view
 }
 
+test('在线阅读器在目录就绪后才允许双向宽屏，复制地址不携带预览参数', async (t) => {
+  setup(t)
+  location.search += '&preview=studio&other=1'
+  const post = { ...article, status: 'published', style_preset: 'paper', content_md: '## 茶',
+    tags: [], category: '其他', created_at: '2026-12-01', related_projects: [], liked: true, likes: 8 }
+  mockGlobals(t, { fetch: async () => Response.json(post) })
+  const view = await readOnline()
+  const toolbar = () => view.find((n) => n.type?.name === 'ArticleTopbar')
+  const grid = () => view.find((n) => n.props.className === 'article-grid')
+  assert.equal(toolbar().hasToc, false)
+  view.find((n) => typeof n.props.headings === 'function').headings([{ title: '茶', depth: 2 }])
+  assert.equal(toolbar().hasToc, true)
+  assert.equal(grid()['data-wide'], false)
+  toolbar().toggle()
+  assert.equal(grid()['data-wide'], true)
+  assert.equal(toolbar().wide, true)
+  toolbar().toggle()
+  assert.equal(grid()['data-wide'], false)
+  assert.equal(view.find((n) => n.type?.name === 'ArticleLicense').href, '/blog/read/?slug=tea')
+  assert.equal(view.find((n) => n.type?.name === 'Conversation').initialLiked, true)
+})
+
 test('R4 404 仅提示手动移除当前稿的书签，其他标签更换后旧按钮不能删除新书签', async (t) => {
   setup(t)
   saveBookmark(mark)

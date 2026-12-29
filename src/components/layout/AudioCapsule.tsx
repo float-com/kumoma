@@ -2,7 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Bell, BellRing, Pause, Play, ChevronsRight } from 'lucide-react'
 import { site } from '../../config/site'
-import { audioDock, audioOnEntry, audioPolicy, expandedQuery, isResumePath, isStudioPath } from '../../lib/audioPolicy'
+import {
+  audioDock,
+  audioOnEntry,
+  audioPolicy,
+  expandedQuery,
+  isResumePath,
+  isStudioPath,
+} from '../../lib/audioPolicy'
 import { notify } from '../../lib/feedback'
 
 const offKey = 'kumoma-music-off'
@@ -44,70 +51,120 @@ function useShortcut(playing: boolean) {
   return playing && dock?.isConnected ? dock : null
 }
 
-function useSafePosition() {
+const actions = [
+  'main form :is(button, input:not([type=hidden]), textarea, select)',
+  'main .section-head a.more',
+  'main .section-head button',
+  '.copy-val',
+  '.feed-copy',
+  '[data-copy-post-link]',
+  '[data-copy-resume]',
+  '.code-tools button',
+  '.game-info .actions :is(a,button)',
+  '.moderation .section-head button',
+  '.desk-header > button',
+  '.desk-tabs button',
+  '.desk-subtabs button',
+  '.settings-actions button',
+  '.writer-actions button',
+  '.footer > a',
+  '.withdraw-paper',
+  '.withdraw-reply',
+].join(',')
+
+function useSafePosition(prefersCompact: boolean) {
   const capsule = useRef<HTMLDivElement>(null)
+  const manual = useRef(false)
+  const [autoFold, setAutoFold] = useState(false)
   useEffect(() => {
     const panel = capsule.current
-    if (!panel) return
+    const drawer = panel?.querySelector<HTMLElement>('.capsule-drawer-inner')
+    if (!panel || !drawer) return
     let frame = 0
-    let throttle = 0
-    let lastRun = 0
+    let release = 0
+    let placement = { folded: false, lift: 0 }
+    let lastScroll = 0
     const measure = () => {
       frame = 0
-      throttle = 0
-      lastRun = performance.now()
-      const size = panel.getBoundingClientRect()
-      if (!size.width || !size.height) return
+      if (!panel.offsetWidth) return
       const style = getComputedStyle(panel)
-      const controls = document.querySelectorAll(
-        'main form, main .section-head a, main .section-head button, .copy-val, .feed-copy, ' +
-        '[data-copy-post-link], [data-copy-resume], .code-tools, .game-info .actions, .moderation .section-head, ' +
-        '.desk-header > button, .desk-tabs, .desk-subtabs, .settings-top .settings-actions, .footer > a',
-      )
-      const boxes = [...controls].filter((node) => !node.closest('dialog')).map((node) => node.getBoundingClientRect())
-      const { dock, offset } = audioDock(boxes, size, {
+      const area = {
         left: parseFloat(style.marginLeft),
         right: document.documentElement.clientWidth - parseFloat(style.marginRight),
         top: parseFloat(style.marginTop),
         bottom: window.innerHeight - parseFloat(style.marginBottom),
-      })
-      if (panel.dataset.dock !== dock) panel.dataset.dock = dock
-      panel.style.setProperty('--dock-offset', offset + 'px')
-      panel.toggleAttribute('data-raised', dock === 'raised')
+      }
+      const height = panel.offsetHeight
+      const width = height + (prefersCompact ? 0 : drawer.offsetWidth)
+      const boxes = [...document.querySelectorAll<HTMLElement>(actions)]
+        .filter((node) => node.offsetWidth && !node.closest('dialog, [inert], [hidden]'))
+        .map((node) => node.getBoundingClientRect())
+      const next = audioDock(
+        boxes,
+        { width, height },
+        area,
+        placement,
+        manual.current || !!drawer.querySelector(':focus-visible'),
+      )
+      const quiet = 220 - (performance.now() - lastScroll)
+      window.clearTimeout(release)
+      if (placement.folded && !next.folded && quiet > 0 && !manual.current) {
+        next.folded = true
+        release = window.setTimeout(schedule, quiet)
+      }
+      if (next.lift !== placement.lift) {
+        panel.style.setProperty('--dock-lift', next.lift + 'px')
+        panel.toggleAttribute('data-raised', next.lift > 0)
+      }
+      setAutoFold(next.folded)
+      placement = next
     }
     function schedule() {
-      if (frame || throttle) return
-      const elapsed = performance.now() - lastRun
-      if (elapsed >= 120) frame = requestAnimationFrame(measure)
-      else throttle = window.setTimeout(() => {
-        throttle = 0
-        if (!frame) frame = requestAnimationFrame(measure)
-      }, 120 - elapsed)
+      if (!frame) frame = requestAnimationFrame(measure)
+    }
+    function scroll() {
+      manual.current = false
+      lastScroll = performance.now()
+      schedule()
+    }
+    function interact(event: Event) {
+      if (event.target instanceof Element && !event.target.closest('.ginkgo-stage')) schedule()
     }
     const resize = new ResizeObserver(schedule)
-    resize.observe(panel)
-    resize.observe(document.body)
-    schedule()
-    window.addEventListener('resize', schedule)
-    window.addEventListener('scroll', schedule, { passive: true })
-    document.addEventListener('astro:page-load', schedule)
-    document.addEventListener('focusin', schedule)
-    document.addEventListener('click', schedule)
+    const page = (event?: Event) => {
+      if (event) manual.current = false
+      resize.disconnect()
+      resize.observe(document.body)
+      resize.observe(drawer)
+      schedule()
+    }
+    page()
+    window.addEventListener('resize', scroll)
+    window.addEventListener('scroll', scroll, { passive: true })
+    document.addEventListener('astro:page-load', page)
+    document.addEventListener('focusin', interact)
+    document.addEventListener('click', interact)
     return () => {
       resize.disconnect()
       cancelAnimationFrame(frame)
-      clearTimeout(throttle)
-      window.removeEventListener('resize', schedule)
-      window.removeEventListener('scroll', schedule)
-      document.removeEventListener('astro:page-load', schedule)
-      document.removeEventListener('focusin', schedule)
-      document.removeEventListener('click', schedule)
+      window.clearTimeout(release)
+      window.removeEventListener('resize', scroll)
+      window.removeEventListener('scroll', scroll)
+      document.removeEventListener('astro:page-load', page)
+      document.removeEventListener('focusin', interact)
+      document.removeEventListener('click', interact)
       panel.removeAttribute('data-raised')
-      panel.removeAttribute('data-dock')
-      panel.style.removeProperty('--dock-offset')
+      panel.style.removeProperty('--dock-lift')
     }
-  }, [])
-  return capsule
+  }, [prefersCompact])
+  return {
+    capsule,
+    compact: prefersCompact || autoFold,
+    reveal() {
+      manual.current = true
+      setAutoFold(false)
+    },
+  }
 }
 
 // 导航的 pointerdown 发生在路由切换之前，直达简历前不提前唤醒音乐。
@@ -127,7 +184,7 @@ export default function AudioCapsule({
   const audio = useRef<HTMLAudioElement>(null)
   const [defaultCompact, setDefaultCompact] = useState(initialCompact)
   const [folded, setFolded] = useState<boolean | null>(null)
-  const compact = folded ?? defaultCompact
+  const { capsule, compact, reveal } = useSafePosition(folded ?? defaultCompact)
   const quiet = useRef(initialQuiet)
   const synth = useRef<AudioContext | null>(null)
   const analyser = useRef<AnalyserNode | null>(null)
@@ -145,7 +202,6 @@ export default function AudioCapsule({
   const [muted, setMuted] = useState(false)
   const [waiting, setWaiting] = useState(!initialQuiet)
   const dock = useShortcut(playing)
-  const capsule = useSafePosition()
 
   function setPlayingState(next: boolean) {
     playingRef.current = next
@@ -343,9 +399,10 @@ export default function AudioCapsule({
     if (!quiet.current && !first.signal.aborted && !isStudioPath(location.pathname)) {
       const arrival = (window as Window & { kumomaArrival?: Promise<boolean> }).kumomaArrival
       if (!arrival) void start('probe')
-      else void arrival.then((completed) => {
-        if (completed && !first.signal.aborted) void start('probe')
-      })
+      else
+        void arrival.then((completed) => {
+          if (completed && !first.signal.aborted) void start('probe')
+        })
     }
 
     const routeOptions = { signal: routes.signal }
@@ -531,58 +588,64 @@ export default function AudioCapsule({
       role="group"
       aria-label="背景音乐"
     >
-      <button
-        className="record-button"
-        type="button"
-        aria-label={recordLabel}
-        aria-expanded={stopDirectly ? undefined : !compact}
-        onClick={() => (stopDirectly ? stop() : setFolded(!compact))}
-        title={compact ? recordLabel + ' · ' + hint : recordLabel}
-      >
-        <span className="record" aria-hidden="true" />
-        {stopDirectly ? (
-          <Pause size={12} fill="currentColor" aria-hidden="true" />
-        ) : (
-          <ChevronsRight size={12} aria-hidden="true" />
-        )}
-      </button>
-      <div className="capsule-drawer" aria-hidden={compact ? 'true' : undefined}>
-        <div className="capsule-drawer-inner">
-          <div className="track">
-            <span>{site.now.bgm}</span>
-            <small>{hint}</small>
+      <div className="capsule-body">
+        <button
+          className="record-button"
+          type="button"
+          aria-label={recordLabel}
+          aria-expanded={stopDirectly ? undefined : !compact}
+          onClick={() => {
+            if (stopDirectly) return stop()
+            if (compact) reveal()
+            setFolded(!compact)
+          }}
+          title={compact ? recordLabel + ' · ' + hint : recordLabel}
+        >
+          <span className="record" aria-hidden="true" />
+          {stopDirectly ? (
+            <Pause size={12} fill="currentColor" aria-hidden="true" />
+          ) : (
+            <ChevronsRight size={12} aria-hidden="true" />
+          )}
+        </button>
+        <div className="capsule-drawer" aria-hidden={compact ? 'true' : undefined}>
+          <div className="capsule-drawer-inner">
+            <div className="track">
+              <span>{site.now.bgm}</span>
+              <small>{hint}</small>
+            </div>
+            <span className="waveform" ref={bars} aria-hidden="true">
+              {Array.from({ length: 7 }, (_, i) => (
+                <i key={i} />
+              ))}
+            </span>
+            <button
+              type="button"
+              className="music-switch cut"
+              tabIndex={compact ? -1 : undefined}
+              onClick={() => (playing ? stop() : void start('manual'))}
+              aria-label={label}
+              title={label + ' · ' + site.now.bgm}
+            >
+              {playing ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" />}
+              <span>{label}</span>
+            </button>
+            <button
+              type="button"
+              className="mini-button chime"
+              tabIndex={compact ? -1 : undefined}
+              aria-pressed={sound}
+              title={(sound ? '关闭' : '开启') + '按键音效'}
+              aria-label="按键音效"
+              onClick={async () => {
+                if (sound) setSound(false)
+                else if (await getContext()) setSound(true)
+                else notify('当前浏览器不支持按键音效', 'warning')
+              }}
+            >
+              {sound ? <BellRing size={16} /> : <Bell size={16} />}
+            </button>
           </div>
-          <span className="waveform" ref={bars} aria-hidden="true">
-            {Array.from({ length: 7 }, (_, i) => (
-              <i key={i} />
-            ))}
-          </span>
-          <button
-            type="button"
-            className="music-switch cut"
-            tabIndex={compact ? -1 : undefined}
-            onClick={() => (playing ? stop() : void start('manual'))}
-            aria-label={label}
-            title={label + ' · ' + site.now.bgm}
-          >
-            {playing ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" />}
-            <span>{label}</span>
-          </button>
-          <button
-            type="button"
-            className="mini-button chime"
-            tabIndex={compact ? -1 : undefined}
-            aria-pressed={sound}
-            title={(sound ? '关闭' : '开启') + '按键音效'}
-            aria-label="按键音效"
-            onClick={async () => {
-              if (sound) setSound(false)
-              else if (await getContext()) setSound(true)
-              else notify('当前浏览器不支持按键音效', 'warning')
-            }}
-          >
-            {sound ? <BellRing size={16} /> : <Bell size={16} />}
-          </button>
         </div>
       </div>
       <audio

@@ -49,6 +49,17 @@ CREATE TABLE IF NOT EXISTS post_comments (
         ON UPDATE CASCADE ON DELETE CASCADE,
     nickname TEXT NOT NULL, content TEXT NOT NULL, ip_hash TEXT NOT NULL, created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS post_likes (
+    post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+    post_created_at TEXT NOT NULL, visitor_hash TEXT NOT NULL, created_at TEXT NOT NULL,
+    PRIMARY KEY (post_id, post_created_at, visitor_hash)
+) WITHOUT ROWID;
+-- 静态文章认领、恢复或校正日期仍是同一行。物理删除则由外键清理旧点赞。
+CREATE TRIGGER IF NOT EXISTS sync_like_creation AFTER UPDATE OF created_at ON posts
+WHEN OLD.created_at <> NEW.created_at BEGIN
+    UPDATE post_likes SET post_created_at=NEW.created_at
+    WHERE post_id=OLD.id AND post_created_at=OLD.created_at;
+END;
 CREATE TABLE IF NOT EXISTS media_assets (
     id INTEGER PRIMARY KEY AUTOINCREMENT, filename TEXT NOT NULL, url TEXT NOT NULL UNIQUE,
     mime_type TEXT NOT NULL, size_bytes INTEGER NOT NULL, created_at TEXT NOT NULL,

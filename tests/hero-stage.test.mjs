@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { readFileSync, statSync } from 'node:fs'
 import { heroStage } from '../src/config/site.ts'
 import { mountStage } from '../src/lib/heroStage.ts'
+import { drawActor, footerSheets, pose, squirrelHitArea } from '../src/lib/footerSprites.ts'
+import { hasAsset } from '../scripts/static-audit.mjs'
 import { atmosphere, startAtmosphere } from '../src/lib/atmosphere.ts'
 import { mockGlobals } from './helpers/components.mjs'
 
@@ -67,6 +69,7 @@ function fixture(t, { theme = 'light', particles = 'on', saveData = false, effec
         poster: i ? heroStage.nightPoster : heroStage.dayPoster,
       },
       paused: true,
+      readyState: 4,
       plays: 0,
       currentTime: 0,
       async play() {
@@ -156,11 +159,40 @@ test('首屏加载完毕才启用视频，页脚三张精灵低优先级同步�
   window.dispatchEvent(new Event('load'))
   assert.equal(day.plays, 1)
   const footer = readFileSync('src/components/layout/Footer.astro', 'utf8')
-  for (const name of ['kumo-chibi-walk', 'kumo-hug-squirrel', 'xiaohutao-chibi']) {
-    const img = footer.match(/<img\b[^>]+>/g).find((tag) => tag.includes(name + '.webp'))
-    assert.match(img, /fetchpriority="low"/)
-    assert.match(img, /decoding="sync"/)
-    assert.doesNotMatch(img, /loading="lazy"/)
+  for (const [key, url] of Object.entries(footerSheets)) {
+    assert.ok(footer.includes('spriteSheet(footerSheets.' + key + ','))
+    assert.ok(statSync('public' + url).size > 0)
+  }
+  const source = readFileSync('src/lib/footerSprites.ts', 'utf8')
+  assert.match(source, /fetchPriority = 'low'/)
+  assert.match(source, /decoding = 'sync'/)
+  assert.doesNotMatch(source, /loading = 'lazy'/)
+})
+
+test('U4 追逐交错时两个点击中心独立，离开交错区后松鼠热区随跳跃恢复', () => {
+  // 取自桌面与手机逐帧实测。桌面上松鼠跳跃时曾盖过云隙中心 16.5px。
+  for (const [height, size, offset] of [[95, 50, 31], [80, 42, 24]]) {
+    const mid = height / 2
+    for (let dx = -size / 2; dx <= size / 2; dx++) {
+      const { top, crossing } = squirrelHitArea(dx, mid, offset, size)
+      assert.ok(crossing)
+      assert.ok(top > mid)
+      assert.ok(top <= offset + size / 2)
+    }
+    assert.deepEqual(squirrelHitArea(90, mid, offset, size), { top: offset, crossing: false })
+  }
+})
+
+test('U4 产物巡检覆盖全部三份脚本加载的精灵图，缺少任意一份时检测失败', async () => {
+  const urls = Object.values(footerSheets)
+  assert.equal(new Set(urls).size, 3)
+  const { normalize, resolve } = await import('node:path')
+  const names = new Set(urls.map((url) => normalize(url.slice(1))))
+  for (const url of urls) {
+    assert.ok(await hasAsset(resolve('public'), names, url))
+    const missing = new Set(names)
+    missing.delete(normalize(url.slice(1)))
+    assert.equal(await hasAsset(resolve('public'), missing, url), false)
   }
 })
 
@@ -319,4 +351,53 @@ test('首帧未提交合成器前保持海报可见，首帧就绪后单轨稳�
   assert.equal(typeof pendingFrame, 'function')
   pendingFrame()
   assert.ok(layers[1].hasAttribute('data-playing'))
+})
+
+test('U4 离屏立即露出海报，恢复时拒绝过期回调和超时抢跑，进度保持', async (t) => {
+  const { day, layers, show, controller } = fixture(t)
+  const frames = []
+  const cancelled = []
+  day.requestVideoFrameCallback = (cb) => frames.push(cb)
+  day.cancelVideoFrameCallback = (id) => cancelled.push(id)
+  const playing = () => layers[0].hasAttribute('data-playing')
+  assert.ok(playing())
+  day.currentTime = 2.8
+  show(false)
+  assert.ok(!playing() && day.paused)
+  show(true)
+  show(false)
+  assert.deepEqual(cancelled, [1])
+  show(true)
+  frames[0]()
+  await new Promise((done) => setTimeout(done, 165))
+  assert.ok(!playing())
+  frames[1]()
+  assert.ok(playing())
+  assert.equal(day.currentTime, 2.8)
+  assert.equal(day.src, heroStage.dayVideo)
+  controller.abort()
+  assert.ok(!playing())
+})
+
+test('U4 角色、阴影与两层叶坡共用一张画布，未解码不绘制，单帧切片完整', () => {
+  const footer = readFileSync('src/components/layout/Footer.astro', 'utf8')
+  const css = readFileSync('src/styles/global.css', 'utf8')
+  assert.equal(footer.match(/<canvas\b/g)?.length, 1)
+  assert.doesNotMatch(footer + css, /(?:chibi|sq)-(?:strip|hug|rig|shadow|flip|mask)/)
+  assert.doesNotMatch(footer, /translate3d|clipPath|createElement\('canvas'\)/)
+  assert.match(footer, /drawDriftLayer\(0, dark\)\s+if \(diving\) drawSquirrel\(\)\s+drawDriftLayer\(1, dark\)/)
+  const calls = []
+  const ctx = { save() {}, restore() {}, rotate() {}, scale() {}, translate() {},
+    fillRect() { calls.push('shadow') }, drawImage(...args) { calls.push(args.slice(1, 5)) } }
+  for (const [count, w, h] of [[8, 160, 200], [1, 160, 200], [4, 140, 140]]) {
+    const sheet = { complete: false, naturalWidth: count * w, naturalHeight: h }
+    const render = (frame) => drawActor(ctx, sheet, count, pose(frame), 10, 120, 76, -1, {})
+    render(0)
+    assert.equal(calls.length, 0)
+    sheet.complete = true
+    for (let frame = 0; frame < count; frame++) {
+      render(frame)
+      assert.deepEqual(calls.splice(0), ['shadow', [w * frame, 0, w, h]])
+    }
+  }
 })

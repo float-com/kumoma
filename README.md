@@ -15,10 +15,10 @@
   <img src="https://img.shields.io/badge/React-19-149eca?style=flat-square&logo=react&logoColor=white" alt="React 19" />
   <img src="https://img.shields.io/badge/Tailwind_CSS-4-06b6d4?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS 4" />
   <img src="https://img.shields.io/badge/FastAPI-Python_3.12-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI" />
-  <img src="https://img.shields.io/badge/SQLite-WAL_7_Tables-003b57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite WAL" />
+  <img src="https://img.shields.io/badge/SQLite-WAL_8_Tables-003b57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite WAL" />
   <img src="https://img.shields.io/badge/CodeMirror_6-公开页_0_B-c87d32?style=flat-square" alt="CodeMirror 6 公开页 0 B" />
   <img src="https://img.shields.io/badge/KaTeX-按需_0_B-8b6d3c?style=flat-square" alt="KaTeX 按需 0 B" />
-  <img src="https://img.shields.io/badge/Tests-461_Passing-2e7d32?style=flat-square" alt="461 项自动化测试通过" />
+  <img src="https://img.shields.io/badge/Tests-489_Passing-2e7d32?style=flat-square" alt="489 项自动化测试通过" />
 </p>
 
 <p>
@@ -51,10 +51,10 @@
 | --- | --- |
 | **🎨 暖茶零粉美学 × 沉浸式互动** | 日间暖茶宣纸 × 暗夜深焙茶双主题；单轨无缝循环日夜动态大厅；7 表情交互看板少女 **Kumo**；页脚 8 帧漫步云隙 × **小胡桃松鼠 5 组小剧场**；**云隙银杏手账**（6 枚木版套色纪念笺 + 跨标签阅读书签）；银杏风铃三色留言墙。 |
 | **🎛️ 五标签零代码可视 CMS** | 登录 `/studio/` 即可在线可视化管理 **技术博客 · 作品集与演示视频 · 素材画廊 · 在线简历与原版 PDF · 留言图床与备份**，保存即生效，无需改代码重建；未配置或后端离线时无缝回退默认静态模板。 |
-| **⚡ 2 核 4 GB 极致轻量化** | Astro 5 静态公开层 + React 19 Islands，**20 个公开入口**初始引入 CodeMirror 6 **0 B**、KaTeX **0 B**、CMS 管理面板 **0 B**；静态中文字体减重约 40%；后端单 Uvicorn + SQLite WAL（7 张业务表），常驻内存仅约 **35–60 MB**。 |
+| **⚡ 2 核 4 GB 极致轻量化** | Astro 5 静态公开层 + React 19 Islands，**20 个公开入口**初始引入 CodeMirror 6 **0 B**、KaTeX **0 B**、CMS 管理面板 **0 B**；静态中文字体减重约 40%；后端单 Uvicorn + SQLite WAL（8 张业务表），常驻内存仅约 **35–60 MB**。 |
 | **🛡️ 工业级内容与数据安全** | ASGI 网关前置 JWT 鉴权（未授权零正文消费）；文章/配置修订号乐观锁 + 409 字段级差异对照；跨标签活跃心跳本地草稿快照；图床两阶段并发防断链删图；一键导出 SQLite 原生快照 + Markdown + 站点配置 ZIP。 |
 | **☁️ 双引擎图床 × 30 MiB 视频直传** | 默认本机 WebP 自动转码与动图隐私校验（`/uploads/`），环境变量一键切换 **腾讯云 COS 私有桶 + CDN 回源**，支持 30 MiB MP4/WebM 浏览器预签名直传与 B 站 BV 号懒加载。 |
-| **✅ 461 项自动化测试护航** | `287` 项前端测试 + `174` 项后端测试 + `640` 个站内路径与分块体积硬门槛巡检；纯手写工程与测试代码约 **4.88 万行**，配合 GitHub Actions CI 与 Windows 一键原子发布脚本（支持失败自动回滚）。 |
+| **✅ 489 项自动化测试护航** | `306` 项前端测试 + `183` 项后端测试 + `641` 个站内路径与分块体积硬门槛巡检；配合 GitHub Actions CI 与 Windows 一键原子发布脚本（支持失败自动回滚）。 |
 
 ---
 
@@ -135,7 +135,7 @@ flowchart LR
   Browser["访客 / 站长浏览器"] --> Proxy["Nginx / Caddy 入口代理<br/>HTTPS · 10 MiB 上限 · /rss.xml 兜底"]
   Proxy -->|静态页面 & 搜索索引| Dist["Astro 5 静态产物 dist/<br/>20 个公开入口 · 编辑器与公式首屏 0 B"]
   Proxy -->|/api/* & /rss.xml| API["FastAPI 单进程 API<br/>ASGI 鉴权前置 · 流式限流 · 两阶段删图锁"]
-  API --> DB[("SQLite WAL · 7 张业务表<br/>修订乐观锁 · 站点可视配置 · 原生备份")]
+  API --> DB[("SQLite WAL · 8 张业务表<br/>修订乐观锁 · 站点可视配置 · 原生备份")]
   API -->|local 模式| Local["本机 /uploads/"]
   API -->|cos 模式 & 30 MiB 预签名直传| COS["腾讯云 COS 私有桶 + CDN 回源"]
   Proxy -->|/uploads/*| Local
@@ -146,11 +146,11 @@ flowchart LR
 | 指标项 | 实测结果 |
 | --- | --- |
 | **前端架构** | Astro 5（`output: 'static'`）+ React 19 Islands + Tailwind CSS 4 + Lucide + Framer Motion，共 **20 个公开 HTML 入口** |
-| **CodeMirror 6 体积** | 原始 `325,426 B` / gzip **`107,002 B`**（≤ `160,000 B` 硬预算），**20 个公开页引入 0 B** |
+| **CodeMirror 6 体积** | 原始 `327,653 B` / gzip **`108,049 B`**（≤ `160,000 B` 硬预算），**20 个公开页引入 0 B** |
 | **KaTeX 与语法高亮** | JS gzip **`78,261 B`** / CSS gzip `8,095 B`，**公开首屏 0 B**；高亮支持 TypeScript / Java / C++ / C / Go / Python / Rust 等 |
 | **可视 CMS 面板** | 作品集、素材库与在线简历管理模块按需拆包，公开页及未登录写作台初始引入 **0 B** |
-| **后端与数据库** | Python 3.12 + FastAPI + 单 Worker Uvicorn + SQLite WAL（7 张业务表，外键约束，常驻内存 35–60 MB） |
-| **自动化测试与巡检** | 前端 `287` + 后端 `174` = **461 项自动化测试全通过**；产物巡检 **640 个站内地址** 0 缺失；纯手写代码约 **4.88 万行** |
+| **后端与数据库** | Python 3.12 + FastAPI + 单 Worker Uvicorn + SQLite WAL（8 张业务表，外键约束，常驻内存 35–60 MB） |
+| **自动化测试与巡检** | 前端 `306` + 后端 `183` = **489 项自动化测试全通过**；产物巡检 **641 个站内地址** 0 缺失 |
 
 <details>
 <summary><strong>展开查看：仓库目录结构总览</strong></summary>
@@ -171,11 +171,11 @@ kumoma/
 ├── backend/
 │   ├── app/             # FastAPI 路由、SQLite WAL、媒体双引擎、鉴权与在线备份
 │   ├── scripts/         # 本地初始化、静态迁移、CSDN 归档安全预演、密码哈希
-│   └── tests/           # 174 项隔离后端与安全回归测试
+│   └── tests/           # 183 项隔离后端与安全回归测试
 ├── public/              # 静态图片、原创配乐 komorebi.m4a、动态大厅视频、H5 Demo
 ├── deploy/              # Linux systemd、Nginx/Caddy 模板与 Windows 原子发布脚本
 ├── scripts/             # dev:full 联动启动、产物硬校验 verify-dist、CSDN 迁移脚本
-└── tests/               # 287 项前端单测与 Linux 发布演练脚本
+└── tests/               # 306 项前端单测与 Linux 发布演练脚本
 ```
 
 </details>
@@ -224,14 +224,14 @@ npm run dev:full
 ```powershell
 npm run check                                                        # Astro 与 TypeScript 类型检查（0 错误/警告）
 npm run build                                                        # 构建静态产物、独立搜索索引、RSS 与站点地图
-npm run verify                                                       # 产物硬巡检：640 地址、大小写、CodeMirror/KaTeX 体积门槛
-npm test                                                             # 287 项前端自动化测试
+npm run verify                                                       # 产物硬巡检 641 个地址、大小写、CodeMirror/KaTeX 体积门槛
+npm test                                                             # 306 项前端自动化测试
 Push-Location backend
-& .\.venv\Scripts\python.exe -B -m unittest discover -s tests -v     # 174 项隔离后端与并发安全测试
+& .\.venv\Scripts\python.exe -B -m unittest discover -s tests -v     # 183 项隔离后端与并发安全测试
 Pop-Location
 ```
 
-推送至 `main` 时，[GitHub Actions](.github/workflows/ci.yml) 会自动执行完整构建、产物巡检与全部 461 项前后端测试。
+推送至 `main` 时，[GitHub Actions](.github/workflows/ci.yml) 会自动执行完整构建、产物巡检与全部 489 项前后端测试。
 
 ---
 
@@ -272,6 +272,9 @@ Pop-Location
 ### 登录安全与编辑器能力
 - 管理令牌仅保存在当前标签页 `sessionStorage`（8 小时有效），管理接口在 ASGI 网关层即前置校验 JWT，未授权请求零字节消费、零临时文件落盘。
 - **CodeMirror 6 分栏画布**：支持 `Ctrl+B / I / K / S`、`Tab / Shift+Tab`、17 项工具栏、15 条可插入语法速查、比对 / 仅编辑 / 仅预览 / 全屏专注、顶层标题双向源行同步、拖拽/粘贴批量传图（失败项保序重试）及本地 `.md` 导入。
+- **导入和粘贴**时，本地封面、超长摘要和标签会触发提示，正文仍可编辑。无法直接显示的配图会在原处保留提示卡，拖入或粘贴图片后再保存。
+- **文章互动**支持再次点击取消点赞。首次启动自动创建 `post_likes`，升级前的点赞总数原样保留，旧点赞缺少归属记录，无法逐笔撤销。
+- **公开评论和纸笺**发表后可在原浏览器撤回，每类最多保留最近 100 条凭证。清除站点数据、更换设备或轮换服务端签名密钥后，访客无法凭原记录撤回。升级前发表的内容和遗失凭证的内容仍可由站长登录后在前台或写作台删除。
 - **防误发与防丢稿**：发布弹窗内普通回车与输入法回车绝不误触公开，发送中锁定取消；草稿停笔 3 秒自动同步服务端，无有效标题或新稿停笔 1.5 秒写入本机活跃心跳快照（按实例隔离，保留 7 天）；浏览器后退/慢网换页保护不丢新字。
 - **并发与引用保护**：文章、配置更新与删除均在事务内校验修订号，409 冲突支持完整正文与元数据字段差异对照；删除被引用的媒体返回 `409 MEDIA_IN_USE`，并通过两阶段 `deleting` 状态彻底杜绝「删除与保存并发导致断链」。
 

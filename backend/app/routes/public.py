@@ -1,16 +1,19 @@
 from time import monotonic
+from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, Response
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Path, Query, Request, Response
 
+from ..auth import verify_bearer
 from ..db import DB, as_post, public_entry, public_post, require, timestamp
 from ..feed import feed_xml
 from ..metrics import memory_mb, record_view
 from ..models import Comment, PageView, Paper, SiteNow, Slug
-from ..security import limit
+from ..security import like_visitor, limit, make_delete_token, verify_delete_token
 from ..site_settings import online_work, read_setting
 from ..webhook import schedule
 
 router = APIRouter(prefix="/api", tags=["公开"])
+RowId = Annotated[int, Path(ge=1, le=2**63 - 1)]
 
 
 @router.get("/health")
@@ -91,23 +94,62 @@ def posts(conn: DB, category: str = Query("", max_length=32), tag: str = Query("
 
 
 @router.get("/posts/{slug}")
-def read(slug: Slug, conn: DB):
-    return as_post(public_post(conn, slug))
+def read(slug: Slug, request: Request, conn: DB):
+    # 总数与本人的点赞标记来自同一个读快照。列表接口不带任何访客信息。
+    post = as_post(require(conn.execute("""
+        SELECT p.*, EXISTS (
+            SELECT 1 FROM post_likes WHERE post_id=p.id
+                AND post_created_at=p.created_at AND visitor_hash=?
+        ) AS liked FROM posts p WHERE p.slug=? AND p.status='published'
+    """, (like_visitor(request), slug)).fetchone()))
+    post["liked"] = bool(post["liked"])
+    return post
 
 
 @router.post("/posts/{slug}/like")
+@router.delete("/posts/{slug}/like")
 def like(slug: Slug, request: Request, conn: DB):
-    visitor = limit(request, "likes", 30)
+    limit(request, "likes", 30)
+    visitor = like_visitor(request)
+    liked = request.method == "POST"
     with conn:
         conn.execute("BEGIN IMMEDIATE")
         post = require(conn.execute(
-            "SELECT id,created_at FROM posts WHERE slug=? AND status='published'", (slug,)
+            "SELECT id,created_at,likes FROM posts WHERE slug=? AND status='published'", (slug,)
         ).fetchone())
-        request.app.state.limiter.take(("like", visitor, post["id"], post["created_at"]), 1)
-        result = conn.execute("""
-            UPDATE posts SET likes=likes+1 WHERE id=? RETURNING likes
-        """, (post["id"],)).fetchone()
-        return dict(require(result))
+        key = (post["id"], post["created_at"], visitor)
+        if liked:
+            changed = conn.execute("""
+                INSERT INTO post_likes(post_id,post_created_at,visitor_hash,created_at)
+                VALUES(?,?,?,?) ON CONFLICT(post_id,post_created_at,visitor_hash) DO NOTHING
+            """, (*key, timestamp())).rowcount
+        else:
+            changed = conn.execute("""
+                DELETE FROM post_likes WHERE post_id=? AND post_created_at=? AND visitor_hash=?
+            """, key).rowcount
+        # 升级前只存了总数，保留旧值。只有成功写入或移除本人的记录才改变计数。
+        count = post["likes"]
+        if changed == 1:
+            count = conn.execute("""
+                UPDATE posts SET likes=MAX(0,likes+?) WHERE id=? RETURNING likes
+            """, (1 if liked else -1, post["id"])).fetchone()[0]
+        return {"likes": count, "liked": liked}
+
+
+def _receipt(request: Request, kind: str, entry: dict) -> dict:
+    # 只给创建者的响应添加撤回凭证，不能改变已交给通知任务的公开数据。
+    token = make_delete_token(kind, entry["id"], entry["created_at"], request.app.state.settings.secret)
+    return {**entry, "delete_token": token}
+
+
+def _authorize_removal(request: Request, kind: str, row_id: int, created_at: str) -> None:
+    secret = request.app.state.settings.secret
+    if verify_delete_token(request.headers.get("x-delete-token", ""), kind, row_id, created_at, secret):
+        return
+    try:
+        verify_bearer(request.headers.get("authorization"), secret)
+    except HTTPException:
+        raise HTTPException(403, "仅发布者或站长可以删除") from None
 
 
 @router.get("/posts/{slug}/comments")
@@ -130,7 +172,20 @@ def comment(slug: Slug, body: Comment, request: Request, conn: DB, tasks: Backgr
         """, (body.nickname, body.content, visitor, timestamp(), slug)).fetchone()
         entry = public_entry(require(row))
     schedule(tasks, request.app.state.settings.webhook_url, entry, f"云隙 · 新文章评论 / {slug}")
-    return entry
+    return _receipt(request, "comment", entry)
+
+
+@router.delete("/posts/{slug}/comments/{comment_id}", status_code=204)
+def delete_comment(slug: Slug, comment_id: RowId, request: Request, conn: DB):
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        # 校验当前文章归属，文章改名后仍可在新地址使用原撤回凭证。
+        row = require(conn.execute("""
+            SELECT c.created_at FROM post_comments c JOIN posts p ON p.slug=c.post_slug
+            WHERE c.id=? AND c.post_slug=? AND p.status='published'
+        """, (comment_id, slug)).fetchone())
+        _authorize_removal(request, "comment", comment_id, row["created_at"])
+        conn.execute("DELETE FROM post_comments WHERE id=? AND post_slug=?", (comment_id, slug))
 
 
 @router.get("/notes")
@@ -157,4 +212,13 @@ def write_paper(body: Paper, request: Request, conn: DB, tasks: BackgroundTasks)
         """, (body.nickname, body.mood, body.paper_style, body.content, visitor, timestamp())).fetchone()
         entry = public_entry(row)
     schedule(tasks, request.app.state.settings.webhook_url, entry, "云隙 · 收到新纸笺")
-    return entry
+    return _receipt(request, "guestbook", entry)
+
+
+@router.delete("/guestbook/{paper_id}", status_code=204)
+def delete_paper(paper_id: RowId, request: Request, conn: DB):
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = require(conn.execute("SELECT created_at FROM guestbook WHERE id=?", (paper_id,)).fetchone())
+        _authorize_removal(request, "guestbook", paper_id, row["created_at"])
+        conn.execute("DELETE FROM guestbook WHERE id=?", (paper_id,))

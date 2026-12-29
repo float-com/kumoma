@@ -79,14 +79,17 @@ test('普通 Markdown 支持首个 H1 和文件名回退，不把代码块当标
   assert.equal(parseMarkdown('随笔.md', '标题\n===\n\n正文').title, '标题')
 })
 
-test('导入拒绝无效 YAML、别名、异常链接、错误编码及超限文本', async () => {
+test('导入拒绝无效 YAML、别名、错误编码及超限文本，链接独立降级', async () => {
   for (const bad of [
     'title: [',
     'title: &x hi\ntags: [*x]',
-    'cover: javascript:alert(1)',
-    'originalUrl: //test.test/path',
   ])
     assert.throws(() => parseMarkdown('cloud.md', '---\n' + bad + '\n---\n文字'))
+  const links = parseMarkdown('cloud.md', '---\ncover: javascript:alert(1)\noriginalUrl: //test.test/path\n---\n文字')
+  assert.equal(links.cover, null)
+  assert.match(links.warnings.join(), /cover/)
+  assert.equal(links.original_url, 'https://test.test/path')
+  assert.equal(links.content_md, '文字')
   assert.throws(() => parseMarkdown('bad.txt', 'hello'), /\.md/)
   assert.throws(() => parseMarkdown('bad.md', '---\ntitle: Broken'), /结束/)
   assert.throws(() => parseMarkdown('bad.md', 'x'.repeat(500001)), /50 万/)
@@ -169,8 +172,14 @@ test('导入校验隐藏字段、系列范围及地址，不清除合法自定�
     'related_projects: [bad/path]',
     'relatedProjects: [ok, false]',
     'relatedProjects: [' + Array.from({ length: 41 }, (_, i) => 'game-' + i).join(', ') + ']',
-  ])
-    assert.throws(() => read(bad), /series|migrated_from|cover|original_url|related_projects/, bad)
+  ]) {
+    const draft = read(bad)
+    assert.match(draft.warnings.join(), /series|migrated_from|cover|original_url|related_projects/, bad)
+    assert.equal(draft.content_md, '正文')
+    assert.deepEqual(draft.related_projects, [])
+    for (const name of ['series', 'series_order', 'cover', 'original_url', 'migrated_from'])
+      assert.equal(draft[name], null, bad)
+  }
   const custom = read(
     'related_projects: [custom-game, 𠀀-工具]\nseriesOrder: "100000"\noriginalUrl: https://host:8443/path',
   )
@@ -178,6 +187,28 @@ test('导入校验隐藏字段、系列范围及地址，不清除合法自定�
   assert.equal(custom.series_order, 100000)
   assert.equal(custom.original_url, 'https://host:8443/path')
   assert.equal(read('series: ' + '𠀀'.repeat(80)).series, '𠀀'.repeat(80))
+})
+
+test('导入本地封面、日期与数字时保留正文和隐私，摘要与标签按 Unicode 码点裁剪', async () => {
+  for (const cover of ['./img.png', 'images/a.jpg', 'false', 'file:///drive/a.png', '//bad host/a.png']) {
+    const tags = ['茶'.repeat(33), ...Array.from({ length: 21 }, (_, i) => '标签' + i)]
+    const header = ['---', 'status: private', 'title: !!timestamp 2025-12-04', 'category: 2026',
+      'summary: ' + '🍁'.repeat(501), 'cover: ' + cover, 'tags: [' + tags.join(',') + ']', '---'].join('\n')
+    const post = await importMarkdown(new File([header + '\n正文\n\n![图](./img.png)'], '云.md'))
+    assert.equal(post.title, '2025-12-04T00:00:00.000Z')
+    assert.equal(post.category, '2026')
+    assert.equal(post.cover, null)
+    assert.equal(post.summary, '🍁'.repeat(500))
+    assert.equal(post.tags.length, 18)
+    assert.equal(post.tags[0], '茶'.repeat(32))
+    assert.equal(post.status, 'private')
+    assert.equal(post.content_md, '正文\n\n![图](./img.png)')
+    for (const key of ['cover', 'summary', 'tags']) assert.ok(post.warnings.some((w) => w.includes(key)))
+  }
+  const result = parseMarkdown('x.md', '---\nsummary: 123\ncover: //img.example.org/a.jpg\n---\n正文')
+  assert.equal(result.cover, 'https://img.example.org/a.jpg')
+  assert.equal(result.summary, '123')
+  assert.equal(result.warnings, undefined)
 })
 
 test('仅剥离第一个实质块的重复 H1，空行和 CRLF 不改变缩进与其余正文', () => {

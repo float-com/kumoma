@@ -30,75 +30,14 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
         <path d="M39 30v8m-4-4h8" stroke="var(--tea)" stroke-width="1.5" />
       </svg>
     </button>
-    <div class="kumo-walker" data-kumo-walker data-walking="false" data-dir="1">
+    <button type="button" class="chibi-btn" data-chibi-btn data-kumo-walker
+      aria-label="点击 Q 版云隙回到顶部" title="点我带你回顶部晒太阳 ☀">
       <span class="chibi-bubble" aria-hidden="true" data-chibi-say>踩到松软的银杏叶堆啦~</span>
-      <button
-        type="button"
-        class="chibi-btn"
-        aria-label="点击 Q 版云隙回到顶部"
-        title="点我带你回顶部晒太阳 ☀"
-        data-chibi-btn
-      >
-        <span class="chibi-shadow" data-chibi-shadow aria-hidden="true"></span>
-        <div class="chibi-flip">
-          <div class="chibi-rig" data-chibi-rig>
-            <div class="chibi-sprite-mask">
-              <img
-                class="chibi-strip"
-                data-chibi-strip
-                src="/images/avatar/kumo-chibi-walk.webp"
-                fetchpriority="low"
-                alt=""
-                width="1280"
-                height="200"
-                decoding="sync"
-                draggable="false"
-              />
-              <img
-                class="chibi-hug"
-                data-chibi-hug
-                src="/images/avatar/kumo-hug-squirrel.webp"
-                fetchpriority="low"
-                alt=""
-                width="160"
-                height="200"
-                decoding="sync"
-                draggable="false"
-              />
-            </div>
-          </div>
-        </div>
-      </button>
-    </div>
-    <div class="squirrel-pal" data-squirrel-pal data-dir="1">
+    </button>
+    <button type="button" class="sq-btn" data-sq-btn data-squirrel-pal
+      aria-label="逗一逗小松鼠小胡桃" title="点我看看和小云隙的互动小剧场">
       <span class="sq-bubble" aria-hidden="true" data-sq-say>吱吱~</span>
-      <button
-        type="button"
-        class="sq-btn"
-        aria-label="逗一逗小松鼠小胡桃"
-        title="点我看看和小云隙的互动小剧场"
-        data-sq-btn
-      >
-        <span class="sq-shadow" data-sq-shadow aria-hidden="true"></span>
-        <div class="sq-flip">
-          <div class="sq-rig" data-sq-rig>
-            <div class="sq-mask">
-              <img
-                class="sq-strip"
-                data-sq-strip
-                src="/images/avatar/xiaohutao-chibi.webp"
-                fetchpriority="low"
-                alt=""
-                width="560"
-                height="140"
-                decoding="sync"
-                draggable="false"
-              />
-            </div>
-          </div>
-        </div>
-      </button>
-    </div>
+    </button>
   </div>
   <img src="/images/placeholders/seal.svg" width="33" height="33" alt={site.name + '印章'} />
   <span>© {new Date().getFullYear()} {site.name} · {site.brand}</span>
@@ -110,6 +49,7 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
 <script>
   import { onPage } from '../../lib/page'
   import { pickUpLeaf } from '../../lib/leafRelay'
+  import { drawActor, footerSheets, pose, ready, spriteSheet, squirrelHitArea } from '../../lib/footerSprites'
 
   const strollLines = [
     '踩到松软的银杏叶堆啦~',
@@ -229,60 +169,37 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
     )
     const stageEl = document.querySelector<HTMLElement>('[data-ginkgo-stage]')
     const canvasEl = document.querySelector<HTMLCanvasElement>('[data-drift-canvas]')
-    const walkerEl = document.querySelector<HTMLElement>('[data-kumo-walker]')
-    const rigEl = document.querySelector<HTMLElement>('[data-chibi-rig]')
-    const stripEl = document.querySelector<HTMLImageElement>('[data-chibi-strip]')
-    const hugEl = document.querySelector<HTMLImageElement>('[data-chibi-hug]')
-    const shadowEl = document.querySelector<HTMLElement>('[data-chibi-shadow]')
     const btnEl = document.querySelector<HTMLButtonElement>('[data-chibi-btn]')
     const bubbleEl = document.querySelector<HTMLElement>('[data-chibi-say]')
-    const sqPalEl = document.querySelector<HTMLElement>('[data-squirrel-pal]')
-    const sqRigEl = document.querySelector<HTMLElement>('[data-sq-rig]')
-    const sqStripEl = document.querySelector<HTMLImageElement>('[data-sq-strip]')
-    const sqShadowEl = document.querySelector<HTMLElement>('[data-sq-shadow]')
     const sqBtnEl = document.querySelector<HTMLButtonElement>('[data-sq-btn]')
     const sqBubbleEl = document.querySelector<HTMLElement>('[data-sq-say]')
-    if (
-      !stageEl ||
-      !canvasEl ||
-      !walkerEl ||
-      !rigEl ||
-      !stripEl ||
-      !shadowEl ||
-      !btnEl ||
-      !bubbleEl ||
-      !sqPalEl ||
-      !sqRigEl ||
-      !sqStripEl ||
-      !sqShadowEl ||
-      !sqBtnEl ||
-      !sqBubbleEl
-    )
-      return
+    if (!stageEl || !canvasEl || !btnEl || !sqBtnEl || !bubbleEl || !sqBubbleEl) return
 
     const stage = stageEl
     const canvas = canvasEl
     const ctx = canvas.getContext('2d')
     if (!ctx) return
     const context = ctx
-    const kumo = walkerEl
-    const rig = rigEl
-    const strip = stripEl
-    const hugImg = hugEl
-    const shadow = shadowEl
-    const btn = btnEl
+    const kumo = btnEl
     const say = bubbleEl
-    const sqPal = sqPalEl
-    const sqRig = sqRigEl
-    const sqStrip = sqStripEl
-    const sqShadow = sqShadowEl
-    const sqBtn = sqBtnEl
+    const sqPal = sqBtnEl
     const sqSay = sqBubbleEl
-    // 提前触发解码，保证首次抱起小胡桃立绘零白帧瞬切。
-    strip.decode?.().catch(() => {})
-    hugImg?.decode?.().catch(() => {})
-    sqStrip.decode?.().catch(() => {})
-
+    // 顶部多留一段透明画幅，跳跃时不会切掉头发，也不扩大点击区域。
+    const bleed = 32
+    canvas.style.height = 'calc(100% + ' + bleed + 'px)'
+    function loaded() {
+      if (!signal.aborted && !raf) drawScene(performance.now() * 0.001)
+    }
+    const strip = spriteSheet(footerSheets.walk, loaded, signal)
+    const hugImg = spriteSheet(footerSheets.hug, loaded, signal)
+    const sqStrip = spriteSheet(footerSheets.squirrel, loaded, signal)
+    const ground = context.createRadialGradient(0, 0, 0, 0, 0, 1)
+    ground.addColorStop(0, 'rgba(32, 16, 6, 0.42)')
+    ground.addColorStop(1, 'rgba(32, 16, 6, 0)')
+    let girl = pose(2)
+    let squirrel = pose(0)
+    let hugging = false
+    let small = false
     const TOTAL_FRAMES = 8
     const SQ_FRAMES = 4
     type SkitKind = 'hug' | 'twirl' | 'gift' | 'peek' | 'syncHop'
@@ -305,7 +222,6 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
     let smoothGroundH = 10
     let lastTime = 0
     let frameFloat = 2
-    let appliedFrame = -1
     let prevWalkFrame = 2
     let leanDeg = 0
     let breathPhase = 0
@@ -326,7 +242,6 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
     let sqDir = 1
     let sqFollowing = false
     let sqHopPhase = 0
-    let sqFrame = -1
     let sqSmoothGroundH = 10
     let sqSquash = 0
     let appliedKumoDir = 1
@@ -352,14 +267,7 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
     let cachedGradCh = 0
     let gradBack: CanvasGradient | null = null
     let gradFront: CanvasGradient | null = null
-    let moundCache: HTMLCanvasElement | null = null
-    let moundCacheTheme: boolean | null = null
-    let lastKumoPos = ''
-    let lastSqPos = ''
-    let lastShadowT = ''
-    let lastShadowO = ''
-    let lastSqShadowT = ''
-    let lastSqShadowO = ''
+    const drifts: { ridge: Path2D; fill: Path2D }[] = []
 
     function setData(el: HTMLElement, key: string, value: string) {
       if (el.dataset[key] !== value) el.dataset[key] = value
@@ -373,26 +281,12 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
       return document.documentElement.dataset.particles !== 'off' && !document.hidden
     }
 
-    function setSpriteFrame(idx: number) {
-      const f = ((idx % TOTAL_FRAMES) + TOTAL_FRAMES) % TOTAL_FRAMES
-      if (f === appliedFrame) return
-      appliedFrame = f
-      strip.style.transform = `translate3d(${(-f * 12.5).toFixed(3)}%, 0, 0)`
-    }
-
-    function setSqFrame(idx: number) {
-      const f = ((idx % SQ_FRAMES) + SQ_FRAMES) % SQ_FRAMES
-      if (f === sqFrame) return
-      sqFrame = f
-      sqStrip.style.transform = `translate3d(${(-f * 25).toFixed(2)}%, 0, 0)`
-    }
-
     function walkerWidth() {
-      return window.innerWidth <= 700 ? 64 : 76
+      return small ? 64 : 76
     }
 
     function sqWidth() {
-      return window.innerWidth <= 700 ? 42 : 50
+      return small ? 42 : 50
     }
 
     function nextSkitKind(): SkitKind {
@@ -417,15 +311,14 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
 
     function clearSkit() {
       activeSkit = null
-      setData(kumo, 'hugging', 'false')
+      hugging = false
       setData(sqPal, 'hidden', 'false')
-      setData(sqPal, 'diving', 'false')
     }
 
     function startSkit(now: number, kind?: SkitKind) {
       if (!particlesOn()) return
       let chosen = kind ?? nextSkitKind()
-      if (chosen === 'hug' && !(hugImg && hugImg.complete && hugImg.naturalWidth > 0)) {
+      if (chosen === 'hug' && !ready(hugImg)) {
         chosen = 'syncHop'
       }
       dashing = false
@@ -493,7 +386,9 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
       const width = Math.max(240, Math.round(rect.width))
       const height = Math.max(100, Math.round(rect.height))
       const ratio = Math.min(1.5, window.devicePixelRatio || 1)
-      if (cw === width && ch === height && dpr === ratio) return
+      const narrow = window.innerWidth <= 700
+      if (cw === width && ch === height && dpr === ratio && small === narrow) return
+      small = narrow
       cw = width
       ch = height
       dpr = ratio
@@ -506,7 +401,8 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
         moundPts1[i] = driftHeight(px, cw, 1)
       }
       cachedGradTheme = null
-      moundCacheTheme = null
+      drifts[0] = driftPath(0, false)
+      drifts[1] = driftPath(1, false)
       const { min, max } = bounds()
       const sb = sqBounds()
       x = Math.max(min, Math.min(max, x))
@@ -516,7 +412,7 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
       renderWalkerPos(true)
       renderSqPos(true)
       canvas.width = Math.round(cw * dpr)
-      canvas.height = Math.round(ch * dpr)
+      canvas.height = Math.round((ch + bleed) * dpr)
       ambientStars = Array.from({ length: Math.min(26, Math.max(12, Math.floor(cw / 56))) }, (_, i) => ({
         u: ((i * 37 + 11) % 96) / 100 + 0.02,
         yFrac: 0.14 + ((i * 29) % 66) / 100,
@@ -609,93 +505,50 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
       gradFront = g1
     }
 
-    function drawDriftLayer(layer: 0 | 1, dark: boolean) {
-      ensureGradients(dark)
+    // 只缓存叶坡的几何路径。两层叶坡和所有角色都画在同一张画布上。
+    function driftPath(layer: 0 | 1, dent: boolean) {
       const pts = layer === 0 ? moundPts0 : moundPts1
-      const hasDent = dentDepth > 0.05
-      const dentScale = layer === 1 ? 1 : 0.45
-      context.beginPath()
-      context.moveTo(0, ch)
+      const ridge = new Path2D()
       for (let i = 0; i < pts.length; i++) {
         const px = Math.min(cw, i * STEP)
         let h = pts[i]
-        if (hasDent) {
-          const dist = Math.abs(px - dentX)
-          if (dist < 38) {
-            const k = Math.cos(((dist / 38) * Math.PI) / 2)
-            h = Math.max(2, h - dentDepth * k * k * dentScale)
-          }
+        const dist = Math.abs(px - dentX)
+        if (dent && dist < 38) {
+          const k = Math.cos(((dist / 38) * Math.PI) / 2)
+          h = Math.max(2, h - dentDepth * k * k * (layer === 1 ? 1 : 0.45))
         }
-        context.lineTo(px, ch - h)
+        if (i === 0) ridge.moveTo(px, ch - h)
+        else ridge.lineTo(px, ch - h)
       }
-      context.lineTo(cw, ch)
-      context.closePath()
-      context.fillStyle = (layer === 0 ? gradBack : gradFront)!
-      context.fill()
+      const fill = new Path2D(ridge)
+      fill.lineTo(cw, ch)
+      fill.lineTo(0, ch)
+      fill.closePath()
+      return { ridge, fill }
+    }
 
+    function drawDriftLayer(layer: 0 | 1, dark: boolean) {
+      const path = dentDepth > 0.05 ? driftPath(layer, true) : drifts[layer]
+      context.fillStyle = (layer === 0 ? gradBack : gradFront)!
+      context.fill(path.fill)
       if (layer === 1) {
-        context.beginPath()
-        for (let i = 0; i < pts.length; i++) {
-          const px = Math.min(cw, i * STEP)
-          let h = pts[i]
-          if (hasDent) {
-            const dist = Math.abs(px - dentX)
-            if (dist < 38) {
-              const k = Math.cos(((dist / 38) * Math.PI) / 2)
-              h = Math.max(2, h - dentDepth * k * k)
-            }
-          }
-          if (i === 0) context.moveTo(px, ch - h + 0.6)
-          else context.lineTo(px, ch - h + 0.6)
-        }
         context.strokeStyle = dark ? 'rgba(255, 240, 198, 0.72)' : 'rgba(255, 250, 232, 0.88)'
         context.lineWidth = 1.4
-        context.stroke()
+        context.stroke(path.ridge)
       }
     }
 
-    function ensureMoundCache(dark: boolean) {
-      if (!moundCache) moundCache = document.createElement('canvas')
-      const pw = Math.round(cw * dpr)
-      const ph = Math.round(ch * dpr)
-      if (moundCacheTheme === dark && moundCache.width === pw && moundCache.height === ph) return
-      moundCache.width = pw
-      moundCache.height = ph
-      moundCacheTheme = dark
-      const mctx = moundCache.getContext('2d')
-      if (!mctx) return
-      mctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-      mctx.clearRect(0, 0, cw, ch)
-      ensureGradients(dark)
-      for (const layer of [0, 1] as const) {
-        const pts = layer === 0 ? moundPts0 : moundPts1
-        mctx.beginPath()
-        mctx.moveTo(0, ch)
-        for (let i = 0; i < pts.length; i++) mctx.lineTo(Math.min(cw, i * STEP), ch - pts[i])
-        mctx.lineTo(cw, ch)
-        mctx.closePath()
-        mctx.fillStyle = (layer === 0 ? gradBack : gradFront)!
-        mctx.fill()
-        if (layer === 1) {
-          mctx.beginPath()
-          for (let i = 0; i < pts.length; i++) {
-            const px = Math.min(cw, i * STEP)
-            if (i === 0) mctx.moveTo(px, ch - pts[i] + 0.6)
-            else mctx.lineTo(px, ch - pts[i] + 0.6)
-          }
-          mctx.strokeStyle = dark ? 'rgba(255, 240, 198, 0.72)' : 'rgba(255, 250, 232, 0.88)'
-          mctx.lineWidth = 1.4
-          mctx.stroke()
-        }
-      }
+    function drawSquirrel() {
+      if (!hugging) drawActor(context, sqStrip, SQ_FRAMES, squirrel, sqX, ch - sqSmoothGroundH + 3,
+        sqWidth(), appliedSqDir, ground)
     }
 
     function drawScene(tSec: number) {
       if (!cw) return
       const dark = document.documentElement.dataset.theme === 'dark'
       context.save()
-      context.setTransform(dpr, 0, 0, dpr, 0, 0)
-      context.clearRect(0, 0, cw, ch)
+      context.setTransform(dpr, 0, 0, dpr, 0, bleed * dpr)
+      context.clearRect(0, -bleed, cw, ch + bleed)
 
       // 1. 积叶上方极柔和的暖金氛围微光与星点（呼应反重力落雪微尘）
       if (particlesOn()) {
@@ -712,19 +565,15 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
         }
       }
 
-      // 2. 无脚印凹陷时直接贴离屏缓存的金色落叶堆，零重复建路径；踩踏瞬间再走实时微压形变
-      if (dentDepth > 0.05) {
-        drawDriftLayer(0, dark)
-        drawDriftLayer(1, dark)
-      } else {
-        ensureMoundCache(dark)
-        if (moundCache) {
-          context.save()
-          context.setTransform(1, 0, 0, 1, 0, 0)
-          context.drawImage(moundCache, 0, 0)
-          context.restore()
-        }
-      }
+      // 2. 藏猫猫时让小胡桃真实钻到前景叶坡下面。拥抱帧同时替换两人。
+      ensureGradients(dark)
+      const diving = squirrel.lift < -0.5
+      drawDriftLayer(0, dark)
+      if (diving) drawSquirrel()
+      drawDriftLayer(1, dark)
+      drawActor(context, hugging ? hugImg : strip, hugging ? 1 : TOTAL_FRAMES, girl,
+        x, ch - smoothGroundH + 4, walkerWidth(), appliedKumoDir, ground)
+      if (!diving) drawSquirrel()
 
       // 3. 脚下踩起 / 鼠标拂起的真实物理银杏叶与暖金微尘
       const palette = dark
@@ -777,22 +626,28 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
       return candidate
     }
 
+    // 透明按钮仅在位置变化时按整像素跟随。呼吸、翻转与缩放均留在画布内。
+    function hitArea(button: HTMLButtonElement, left: number, top: number) {
+      const px = Math.round(left) + 'px'
+      const py = Math.round(top) + 'px'
+      if (button.style.left !== px) button.style.left = px
+      if (button.style.top !== py) button.style.top = py
+    }
+
+    function walkerTop() {
+      return ch - smoothGroundH + 4 - walkerWidth() * 1.25 - girl.lift
+    }
+
     function renderWalkerPos(instant = false) {
       const centerX = x + walkerWidth() * 0.5
       const rawGroundH = driftHeight(centerX, cw, 1)
       smoothGroundH = instant ? rawGroundH : smoothGroundH + (rawGroundH - smoothGroundH) * 0.28
-      const liftY = -(smoothGroundH - 4)
-      const pos = `translate3d(${x.toFixed(1)}px, ${liftY.toFixed(1)}px, 0)`
-      if (pos !== lastKumoPos) {
-        lastKumoPos = pos
-        kumo.style.transform = pos
-      }
+      hitArea(kumo, x, walkerTop())
       const nextDir = dir >= 0 ? 1 : -1
       if (nextDir !== appliedKumoDir) {
         appliedKumoDir = nextDir
         if (!instant) landingSquash = Math.max(landingSquash, 0.24)
       }
-      setData(kumo, 'dir', String(nextDir))
       setData(kumo, 'edge', centerX < 96 ? 'left' : cw - centerX < 110 ? 'right' : 'mid')
     }
 
@@ -800,18 +655,19 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
       const centerX = sqX + sqWidth() * 0.5
       const rawH = driftHeight(centerX, cw, 1)
       sqSmoothGroundH = instant ? rawH : sqSmoothGroundH + (rawH - sqSmoothGroundH) * 0.3
-      const liftY = -(sqSmoothGroundH - 3)
-      const pos = `translate3d(${sqX.toFixed(1)}px, ${liftY.toFixed(1)}px, 0)`
-      if (pos !== lastSqPos) {
-        lastSqPos = pos
-        sqPal.style.transform = pos
-      }
+      const { top, crossing } = squirrelHitArea(
+        centerX - (x + walkerWidth() * 0.5),
+        walkerTop() + walkerWidth() * 1.25 * 0.5,
+        ch - sqSmoothGroundH + 3 - sqWidth() - Math.max(0, squirrel.lift),
+        sqWidth(),
+      )
+      setData(sqPal, 'crossing', String(crossing))
+      hitArea(sqPal, sqX, top)
       const nextDir = sqDir >= 0 ? 1 : -1
       if (nextDir !== appliedSqDir) {
         appliedSqDir = nextDir
         if (!instant) sqSquash = Math.max(sqSquash, 0.26)
       }
-      setData(sqPal, 'dir', String(nextDir))
       setData(sqPal, 'edge', centerX < 84 ? 'left' : cw - centerX < 100 ? 'right' : 'mid')
     }
 
@@ -1086,7 +942,7 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
           } else if (elapsed < durSec - 0.55) {
             sqX = hugTargetX
             setData(sqPal, 'hidden', 'true')
-            setData(kumo, 'hugging', 'true')
+            hugging = true
             const hugT = elapsed - 0.52
             // 云隙抱着小胡桃轻轻左右摇晃贴贴，并洒下柔和暖金微尘
             targetLean = Math.sin(hugT * 3.6) * 3.8
@@ -1101,7 +957,7 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
             }
           } else {
             const u = Math.min(1, (elapsed - (durSec - 0.55)) / 0.55)
-            setData(kumo, 'hugging', 'false')
+            hugging = false
             setData(sqPal, 'hidden', 'false')
             sqX = hugTargetX + (frontSpot - hugTargetX) * u
             sqDir = -desiredSide
@@ -1211,8 +1067,6 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
               liftPx = Math.max(liftPx, Math.sin(ku * Math.PI) * 10.5)
             }
           }
-          // 严格按叶脊高度切换裁切与层级，绝不在半空突兀切 z-index
-          setData(sqPal, 'diving', sqLift < -0.5 ? 'true' : 'false')
         } else if (activeSkit.kind === 'syncHop') {
           // 模组 5：云隙与小胡桃默契同步三连跳
           sqX += (frontSpot - sqX) * Math.min(1, 6 * dt)
@@ -1300,38 +1154,9 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
         currentFrame = 3
       }
 
-      setSpriteFrame(currentFrame)
       leanDeg += (targetLean - leanDeg) * Math.min(1, 12 * dt)
-      rig.style.transform = `translate3d(0, ${(-liftPx).toFixed(2)}px, 0) rotate(${leanDeg.toFixed(2)}deg) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`
-
-      // 阴影跟随跳跃高度与原画步态腾空帧（3 / 7）细腻缩放
-      const spriteBobLift = currentFrame === 3 || currentFrame === 7 ? 5 : currentFrame === 1 || currentFrame === 5 ? -1.5 : 0
-      const shadowScale = Math.max(0.62, Math.min(1.06, 1 - (liftPx + spriteBobLift) / 52))
-      const shT = `translateX(-50%) scale(${shadowScale.toFixed(2)})`
-      const shO = Math.max(0.42, Math.min(0.95, shadowScale)).toFixed(2)
-      if (shT !== lastShadowT) {
-        lastShadowT = shT
-        shadow.style.transform = shT
-      }
-      if (shO !== lastShadowO) {
-        lastShadowO = shO
-        shadow.style.opacity = shO
-      }
-
-      // 更新小胡桃姿态与阴影
-      setSqFrame(sqCurFrame)
-      sqRig.style.transform = `translate3d(0, ${(-sqLift).toFixed(2)}px, 0) rotate(${sqRot.toFixed(2)}deg) scale(${(sqSx * sqSpinX).toFixed(3)}, ${sqSy.toFixed(3)})`
-      const sqShadowScale = Math.max(0.48, Math.min(1.06, 1 - Math.max(0, sqLift) / 38))
-      const sqShT = `translateX(-50%) scale(${sqShadowScale.toFixed(2)})`
-      const sqShO = sqLift < -6 ? '0.2' : Math.max(0.32, Math.min(0.9, sqShadowScale)).toFixed(2)
-      if (sqShT !== lastSqShadowT) {
-        lastSqShadowT = sqShT
-        sqShadow.style.transform = sqShT
-      }
-      if (sqShO !== lastSqShadowO) {
-        lastSqShadowO = sqShO
-        sqShadow.style.opacity = sqShO
-      }
+      girl = { frame: currentFrame, lift: liftPx, tilt: leanDeg, sx, sy }
+      squirrel = { frame: sqCurFrame, lift: sqLift, tilt: sqRot, sx: sqSx * sqSpinX, sy: sqSy }
 
       renderWalkerPos()
       renderSqPos()
@@ -1384,15 +1209,8 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
       leaves.length = motes.length = 0
       setData(kumo, 'walking', 'false')
       setData(kumo, 'hopping', 'false')
-      lastKumoPos = lastSqPos = lastShadowT = lastShadowO = lastSqShadowT = lastSqShadowO = ''
-      rig.style.removeProperty('transform')
-      shadow.style.removeProperty('transform')
-      shadow.style.removeProperty('opacity')
-      sqRig.style.removeProperty('transform')
-      sqShadow.style.removeProperty('transform')
-      sqShadow.style.removeProperty('opacity')
-      setSpriteFrame(2)
-      setSqFrame(0)
+      girl = pose(2)
+      squirrel = pose(0)
       sqX = Math.max(sqBounds().min, Math.min(sqBounds().max, x + (x > 110 ? -walkerWidth() * 0.92 : walkerWidth() * 0.92)))
       sqDir = dir
       renderWalkerPos(true)
@@ -1401,8 +1219,6 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
 
     const ro = new ResizeObserver(resize)
     ro.observe(stage)
-    setSpriteFrame(2)
-    setSqFrame(0)
     resize()
 
     const themeObs = new MutationObserver((mutations) => {
@@ -1468,7 +1284,7 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
     )
 
     // 交互 3：点击小松鼠「小胡桃」，立刻随机上演一组双人可爱小剧场（抱抱/转圈/献胡桃/钻叶堆/双人跳）
-    sqBtn.addEventListener(
+    sqPal.addEventListener(
       'click',
       (e) => {
         e.stopPropagation()
@@ -1480,7 +1296,7 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
       { signal },
     )
 
-    btn.addEventListener(
+    kumo.addEventListener(
       'pointerenter',
       (e) => {
         if (e.pointerType !== 'mouse') return
@@ -1489,7 +1305,7 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
       },
       { signal },
     )
-    btn.addEventListener(
+    kumo.addEventListener(
       'pointerleave',
       (e) => {
         if (e.pointerType !== 'mouse') return
@@ -1500,7 +1316,7 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
     )
 
     // 直接点 Q 版云隙本人：欢快一跳扬起漫天小银杏，丝滑回顶部！
-    btn.addEventListener(
+    kumo.addEventListener(
       'click',
       (e) => {
         e.stopPropagation()

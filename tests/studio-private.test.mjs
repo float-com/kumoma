@@ -36,9 +36,15 @@ test('备份导入保留私密状态、有序专栏与来源键，显式无专�
   assert.deepEqual(parse('category: 旧稿\ncolumns: []').columns, ['旧稿'])
   assert.equal(parse('source_id: 123').source_id, '123')
   assert.equal(parse('status: published').status, 'draft')
-  assert.throws(() => parse('sourceId: ../id'), /来源标识/)
-  assert.throws(() => parse('columns: [a,b,c,d,e,f,g,h,i]'), /8 个专栏/)
-  assert.throws(() => parse('columns: [' + '题'.repeat(33) + ']'), /32 字/)
+  const invalid = parse('sourceId: ../id')
+  assert.equal(invalid.source_id, null)
+  assert.match(invalid.warnings.join(), /来源标识/)
+  const many = parse('columns: [a,b,c,d,e,f,g,h,i]')
+  assert.deepEqual(many.columns, ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'])
+  assert.match(many.warnings.join(), /专栏.*8 项/)
+  const long = parse('columns: [' + '题'.repeat(33) + ']')
+  assert.equal(long.category, '题'.repeat(32))
+  assert.match(long.warnings.join(), /32 字/)
 })
 
 test('文章库交叉筛选私密与次专栏，阅读页用同一标签页且不附带令牌', () => {

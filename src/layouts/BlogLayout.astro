@@ -8,15 +8,12 @@ import {
   ArrowUpRight,
   CalendarDays,
   Clock3,
-  Copy,
-  Maximize2,
-  Minimize2,
   Sparkles,
 } from 'lucide-react'
 import BaseLayout from './BaseLayout.astro'
 import { postInfo } from '../lib/blog'
 import { categoryUrl } from '../lib/articles'
-import { site } from '../config/site'
+import { ArticleLicense, ArticleTopbar } from '../components/blog/ArticleTools'
 import TocSidebar from '../components/blog/TocSidebar.astro'
 import ReadingProgress from '../components/blog/ReadingProgress.astro'
 import Conversation from '../components/blog/Conversation'
@@ -41,24 +38,7 @@ const { originalUrl, migratedFrom, cover, updatedDate } = post.data
 
 <BaseLayout title={title} description={summary} image={cover}>
   <ReadingProgress />
-  <div class="article-topbar">
-    <a href="/blog/" class="back"><ArrowLeft size={16} />返回技术博客</a>
-    {
-      hasToc && (
-        <button
-          type="button"
-          class="wide-toggle"
-          aria-pressed="false"
-          title="切换宽屏专注阅读"
-          data-wide-reading
-        >
-          <Maximize2 size={14} className="icon-expand" />
-          <Minimize2 size={14} className="icon-restore" />
-          <span>宽屏阅读</span>
-        </button>
-      )
-    }
-  </div>
+  <ArticleTopbar hasToc={hasToc} />
   <div class="article-grid" data-article-grid>
     <article class="article panel">
       <header class="article-heading">
@@ -96,18 +76,7 @@ const { originalUrl, migratedFrom, cover, updatedDate } = post.data
       </div>
       <slot name="series" />
       <slot name="projects" />
-      <aside class="article-license" aria-label="版权与分享">
-        <div>
-          <strong>{site.name} · {site.brand}</strong>
-          <p>
-            本文采用 <span class="mono">CC BY-NC-SA 4.0</span> 协议共享，欢迎注明出处与原文链接后转载。
-          </p>
-        </div>
-        <button type="button" class="btn outline" data-copy-post-link>
-          <Copy size={15} />复制文章链接
-        </button>
-        <input hidden readonly type="text" data-post-url aria-label="文章链接，按 Ctrl+C 或长按复制" />
-      </aside>
+      <ArticleLicense />
       {
         relatedPosts.length > 0 && (
           <section class="related-posts" aria-label="延伸阅读">
@@ -174,8 +143,9 @@ const { originalUrl, migratedFrom, cover, updatedDate } = post.data
 
   onPage((signal) => {
     const grid = document.querySelector<HTMLElement>('[data-article-grid]')
+    if (!grid) return
     const wideBtn = document.querySelector<HTMLButtonElement>('[data-wide-reading]')
-    if (grid && wideBtn) {
+    if (wideBtn) {
       const label = wideBtn.querySelector('span')
       wideBtn.addEventListener(
         'click',
@@ -183,7 +153,7 @@ const { originalUrl, migratedFrom, cover, updatedDate } = post.data
           const next = grid.dataset.wide !== 'true'
           grid.dataset.wide = next ? 'true' : 'false'
           wideBtn.setAttribute('aria-pressed', String(next))
-          if (label) label.textContent = next ? '显示目录' : '宽屏阅读'
+          if (label) label.textContent = next ? '退出宽屏' : '宽屏阅读'
         },
         { signal },
       )

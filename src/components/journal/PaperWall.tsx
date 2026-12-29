@@ -6,6 +6,7 @@ import { api, ApiError, submissionError, plain, type GuestPaper } from '../../li
 import { useRemote } from '../../lib/remote'
 import WebsiteField from '../layout/WebsiteField'
 import { notify } from '../../lib/feedback'
+import { useWithdrawal, type Created } from '../../lib/withdrawal'
 
 const colors = { amber: '琥珀', sage: '青瓷', cream: '米纸' }
 type WallPaper = Paper & { style?: GuestPaper['paper_style']; pinned?: boolean; public?: boolean }
@@ -21,7 +22,7 @@ function display(p: GuestPaper): WallPaper {
     public: true,
   }
 }
-function PaperCard({ paper, remove }: { paper: WallPaper; remove?: () => void }) {
+function PaperCard({ paper, remove, busy }: { paper: WallPaper; remove?: () => void; busy?: boolean }) {
   return (
     <li className="pinned-note" data-paper={paper.style} data-id={paper.id}>
       <article className="paper cut">
@@ -30,18 +31,18 @@ function PaperCard({ paper, remove }: { paper: WallPaper; remove?: () => void })
             <Leaf size={14} />
             {paper.mood}
           </span>
-          {remove ? (
+          {paper.public && (!remove || paper.pinned) && <small>{paper.pinned ? '置顶' : '公开'}</small>}
+          {remove && (
             <button
               type="button"
-              className="icon-button"
-              aria-label={`删除${paper.name}的本地纸笺`}
-              title="删除本地纸笺"
+              disabled={busy}
+              className={paper.public ? 'withdraw-paper' : 'icon-button'}
+              aria-label={`删除${paper.name}的${paper.public ? '公开' : '本地'}纸笺`}
+              title={paper.public ? '取下公开纸笺' : '删除本地纸笺'}
               onClick={remove}
             >
-              <X size={16} />
+              {paper.public ? '删除' : <X size={16} />}
             </button>
-          ) : (
-            <small>{paper.pinned ? '置顶' : '公开'}</small>
           )}
         </header>
         <p>{paper.message}</p>
@@ -68,12 +69,13 @@ export default function PaperWall({ embedded = false }: { embedded?: boolean }) 
     reload,
     setData,
   } = useRemote<GuestPaper[]>('/api/guestbook', undefined, 30000)
+  const withdrawal = useWithdrawal('/api/guestbook', setData, reload)
   // 重新连上只恢复读取。用户选的预览和断网后的草稿，都要显式切回才能公开。
   const local = !!offline || mode !== 'public'
   useEffect(() => {
     if (offline) setMode((current) => (current === 'public' ? 'offline' : current))
   }, [offline])
-  const visible = data?.map(display) ?? []
+  const visible = data ?? []
   const [mine, setMine] = useState<Paper[]>([])
   const [mood, setMood] = useState<string>(moods[0])
   const [length, setLength] = useState(0)
@@ -148,7 +150,7 @@ export default function PaperWall({ embedded = false }: { embedded?: boolean }) 
       setSending(true)
       setError('')
       try {
-        const fresh = await api<GuestPaper>('/api/guestbook', {
+        const { delete_token, ...fresh } = await api<Created<GuestPaper>>('/api/guestbook', {
           method: 'POST',
           body: {
             nickname: name,
@@ -159,6 +161,7 @@ export default function PaperWall({ embedded = false }: { embedded?: boolean }) 
           },
         })
         newId = 'public-' + fresh.id
+        if (delete_token) withdrawal.remember(fresh, delete_token)
         setData((current) => [
           ...(current || []).filter((p) => p.is_pinned),
           fresh,
@@ -227,7 +230,12 @@ export default function PaperWall({ embedded = false }: { embedded?: boolean }) 
       {(visible.length > 0 || mine.length > 0) && (
         <ul ref={wall} tabIndex={-1} aria-labelledby="wall-title" className="paper-wall">
           {visible.map((p) => (
-            <PaperCard key={p.id} paper={p} />
+            <PaperCard
+              key={'public-' + p.id}
+              paper={display(p)}
+              remove={withdrawal.canRemove(p) ? () => void withdrawal.remove(p) : undefined}
+              busy={withdrawal.busy}
+            />
           ))}
           {mine.map((p) => (
             <PaperCard

@@ -118,7 +118,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         api.add_middleware(
             CORSMiddleware, allow_origins=list(settings.origins),
             allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-            allow_headers=["Authorization", "Content-Type"],
+            allow_headers=["Authorization", "Content-Type", "X-Delete-Token", "X-Like-Visitor"],
             expose_headers=["X-Total-Count", "Content-Disposition", "Retry-After"],
         )
     for module in (public, auth, studio, uploads):

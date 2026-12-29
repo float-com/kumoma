@@ -29,6 +29,7 @@ export interface Article {
 export interface PublishedPost extends Article {
   id: number
   likes: number
+  liked?: boolean
   created_at: string
   published_at?: string | null
   updated_at: string
@@ -38,7 +39,10 @@ export type PostSummary = Omit<PublishedPost, 'is_static' | 'content_md'> & { wo
 export type EditorEntry = Pick<
   PublishedPost,
   'slug' | 'title' | 'status' | 'updated_at' | 'id' | 'style_preset' | 'columns' | 'published_at'
-> & Partial<Pick<Article, 'category' | 'source_platform' | 'source_id' | 'tags' | 'summary'>> & { has_source: boolean }
+> &
+  Partial<Pick<Article, 'category' | 'source_platform' | 'source_id' | 'tags' | 'summary'>> & {
+    has_source: boolean
+  }
 export type OnlineNote = {
   id: number
   tag: string
@@ -114,6 +118,7 @@ type Options = {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   body?: object
   token?: string
+  deleteToken?: string
   signal?: AbortSignal
   timeout?: number
   zip?: boolean
@@ -121,15 +126,52 @@ type Options = {
   responseHeaders?: (headers: Headers) => void
 }
 
+// 匿名读者只在文章详情和点赞请求上使用独立随机标识，避免共享网络串赞。
+let temporaryVisitor = ''
+function likeVisitor() {
+  const key = 'kumoma-like-visitor'
+  try {
+    const id = localStorage.getItem(key)
+    if (id && /^[a-f0-9]{32}$/.test(id)) return id
+  } catch {
+    /* 禁用持久存储时，本页仍能切换点赞。 */
+  }
+  temporaryVisitor ||= Array.from(crypto.getRandomValues(new Uint8Array(16)), (v) =>
+    v.toString(16).padStart(2, '0'),
+  ).join('')
+  try {
+    localStorage.setItem(key, temporaryVisitor)
+  } catch {
+    /* 仅保存在当前文档。 */
+  }
+  return temporaryVisitor
+}
+
 export async function api<T>(
   path: string,
-  { method = 'GET', body, token, signal, timeout = 8000, zip = false, silent, responseHeaders }: Options = {},
+  {
+    method = 'GET',
+    body,
+    token,
+    deleteToken,
+    signal,
+    timeout = 8000,
+    zip = false,
+    silent,
+    responseHeaders,
+  }: Options = {},
 ): Promise<T> {
   const controller = new AbortController()
   const abort = () => controller.abort()
   if (signal?.aborted) abort()
   signal?.addEventListener('abort', abort, { once: true })
   const headers = new Headers({ Accept: zip ? 'application/zip' : 'application/json' })
+  if (/^\/api\/posts\/[^/?#]+(?:\/like)?$/.test(path)) headers.set('X-Like-Visitor', likeVisitor())
+  if (deleteToken) {
+    if (method !== 'DELETE' || !/^\/api\/(?:guestbook|posts\/[^/?#]+\/comments)\/\d+$/.test(path))
+      throw new Error('撤回凭证范围无效')
+    headers.set('X-Delete-Token', deleteToken)
+  }
   if (token) {
     if (!path.startsWith('/api/studio/') && path !== '/api/auth/me') throw new Error('工坊验证范围无效')
     headers.set('Authorization', 'Bearer ' + token)
@@ -185,7 +227,11 @@ export async function api<T>(
 }
 
 const imageTypes: Record<string, string> = {
-  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  gif: 'image/gif',
 }
 
 export async function upload(file: File, token: string, signal?: AbortSignal) {
