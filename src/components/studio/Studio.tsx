@@ -1,13 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState, type SubmitEvent } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type SubmitEvent } from 'react'
 import {
   ArrowRight,
   ChartNoAxesCombined,
   Feather,
+  FileUser,
+  FolderOpen,
   KeyRound,
   Library,
   LogOut,
   NotebookPen,
-  Radio,
   ShieldCheck,
 } from 'lucide-react'
 import { api, ApiError, errorText } from '../../lib/api'
@@ -17,13 +18,20 @@ import Dashboard from './Dashboard'
 import NoteDesk from './NoteDesk'
 import Moderation from './Moderation'
 import { lazyStudio } from './lazyStudio'
+import { confirmSwitch, unsavedChanges } from './studioTabs'
 
 const ArticleEditor = lazyStudio('ArticleEditor', () => import('./ArticleEditor'))
+const SettingsDesk = lazy(() =>
+  import('./SettingsDesk').catch(() => ({
+    default: () => <p role="alert">管理面板暂时无法加载，请检查连接后刷新页面。其他功能仍可使用。</p>,
+  })),
+)
 const key = 'kumoma-studio-session'
 const tabs = [
   { label: '文章管理', icon: Feather },
-  { label: '微动态发布', icon: Radio },
-  { label: '纸笺 & 图床管理', icon: Library },
+  { label: '作品与素材', icon: FolderOpen },
+  { label: '在线简历', icon: FileUser },
+  { label: '互动与图床', icon: Library },
   { label: '看板 & 备份', icon: ChartNoAxesCombined },
 ]
 
@@ -33,15 +41,59 @@ export default function Studio() {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [tab, setTab] = useState(0)
+  const [catalog, setCatalog] = useState(0)
+  const [community, setCommunity] = useState(0)
   const [dirty, setDirty] = useState(false)
   const [nowDirty, setNowDirty] = useState(false)
   const [noteDirty, setNoteDirty] = useState(false)
   const [noteUploading, setNoteUploading] = useState(false)
   const [dialogDirty, setDialogDirty] = useState(false)
-  const unsaved = dirty || dialogDirty || noteDirty || noteUploading || nowDirty
+  const [worksDirty, setWorksDirty] = useState(false)
+  const [assetsDirty, setAssetsDirty] = useState(false)
+  const [resumeDirty, setResumeDirty] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const changes = {
+    article: dirty || dialogDirty,
+    note: noteDirty || noteUploading,
+    now: nowDirty,
+    works: worksDirty,
+    assets: assetsDirty,
+    resume: resumeDirty,
+    uploading,
+    saving,
+  }
+  const unsaved = unsavedChanges(changes)
+  const section = tab === 2 ? 'resume' : catalog === 0 ? 'works' : 'assets'
+  const writingNote = tab === 3 && community === 0
   const dirtyRef = useRef(unsaved)
   const [navigating, setNavigating] = useState(false)
   const [expired, setExpired] = useState(false)
+
+  function clearSettings() {
+    setWorksDirty(false)
+    setAssetsDirty(false)
+    setResumeDirty(false)
+    setNowDirty(false)
+    setUploading(false)
+    setSaving(false)
+  }
+  function switchTo(next: number, sub = false) {
+    const current = sub ? (tab === 1 ? catalog : community) : tab
+    if (
+      current === next ||
+      !confirmSwitch({
+        ...changes,
+        article: tab === 0 && changes.article,
+        note: writingNote && changes.note,
+      })
+    )
+      return
+    clearSettings()
+    if (!sub) setTab(next)
+    else if (tab === 1) setCatalog(next)
+    else setCommunity(next)
+  }
 
   function clear() {
     try {
@@ -120,7 +172,7 @@ export default function Studio() {
   function logout() {
     if (unsaved && !confirm('有更改尚未保存，确定退出并舍弃本次更改？')) return
     discardDraft()
-    setNowDirty(false)
+    clearSettings()
     setNoteDirty(false)
     setNoteUploading(false)
     setDialogDirty(false)
@@ -128,6 +180,8 @@ export default function Studio() {
     setDirty(false)
     setToken('')
     setTab(0)
+    setCatalog(0)
+    setCommunity(0)
   }
 
   return (
@@ -198,12 +252,8 @@ export default function Studio() {
                   type="button"
                   aria-pressed={i === tab}
                   className="cut"
-                  onClick={() => {
-                    if (tab === i) return
-                    if (nowDirty && !confirm('近况尚未保存，确定放弃更改？')) return
-                    setNowDirty(false)
-                    setTab(i)
-                  }}
+                  disabled={saving && i !== tab}
+                  onClick={() => switchTo(i)}
                 >
                   <Icon size={16} />
                   {label}
@@ -215,6 +265,23 @@ export default function Studio() {
               退出
             </button>
           </header>
+          {(tab === 1 || tab === 3) && (
+            <div className="desk-subtabs" role="group" aria-label={tabs[tab].label + '分区'}>
+              {(tab === 1 ? ['作品集管理', '素材库管理'] : ['微动态发布', '纸笺与评论', '图床管理']).map(
+                (label, i) => (
+                  <button
+                    type="button"
+                    key={label}
+                    aria-pressed={(tab === 1 ? catalog : community) === i}
+                    disabled={saving}
+                    onClick={() => switchTo(i, true)}
+                  >
+                    {label}
+                  </button>
+                ),
+              )}
+            </div>
+          )}
           <div hidden={tab !== 0}>
             <ArticleEditor
               navigating={navigating}
@@ -226,13 +293,27 @@ export default function Studio() {
               onUnavailable={() => setDirty(false)}
             />
           </div>
-          {(tab === 1 || noteDirty || noteUploading) && (
-            <div hidden={tab !== 1}>
+          {(tab === 1 || tab === 2) && (
+            <Suspense fallback={<p role="status">正在加载管理面板…</p>}>
+              <SettingsDesk
+                key={section}
+                token={token}
+                section={section}
+                setDirty={{ works: setWorksDirty, assets: setAssetsDirty, resume: setResumeDirty }[section]}
+                setUploading={setUploading}
+                setSaving={setSaving}
+              />
+            </Suspense>
+          )}
+          {(writingNote || noteDirty || noteUploading) && (
+            <div hidden={!writingNote}>
               <NoteDesk token={token} setDirty={setNoteDirty} setUploading={setNoteUploading} />
             </div>
           )}
-          {tab === 2 && <Moderation token={token} />}
-          {tab === 3 && <Dashboard token={token} setDirty={setNowDirty} />}
+          {tab === 3 && community !== 0 && (
+            <Moderation key={community} token={token} mode={community === 1 ? 'discussion' : 'media'} />
+          )}
+          {tab === 4 && <Dashboard token={token} setDirty={setNowDirty} />}
         </div>
       )}
     </div>

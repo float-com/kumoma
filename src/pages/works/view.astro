@@ -1,0 +1,13 @@
+---
+import {ArrowLeft} from 'lucide-react'
+import BaseLayout from '../../layouts/BaseLayout.astro'
+import ImageLightbox from '../../components/layout/ImageLightbox.astro'
+import OnlineWorkView from '../../components/works/OnlineWorkView'
+import {posts,postInfo} from '../../lib/blog'
+import '../../styles/demo-video.css'
+---
+<BaseLayout title="作品详情" description="云隙的在线演示与开发手记。" noindex>
+  <a href="/works/" class="back"><ArrowLeft size={16}/>返回作品集</a>
+  <OnlineWorkView client:load posts={(await posts()).map(postInfo)} />
+  <ImageLightbox/>
+</BaseLayout>

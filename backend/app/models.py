@@ -3,7 +3,10 @@ import re
 from typing import Annotated, Literal
 from urllib.parse import quote, unquote, urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, TypeAdapter, field_validator, model_validator
+from pydantic import (
+    AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, TypeAdapter, ValidationInfo,
+    field_validator, model_validator,
+)
 
 # 与 Node 24 的 Unicode 17 Script=Han 保持一致。Pydantic 自带的 Han 表滞后于前端。
 HAN = (
@@ -144,7 +147,244 @@ class SiteNowUpdate(SiteNow):
     expected_updated_at: str | None = Field(default=None, max_length=64)
 
 
+class SiteForm(Form):
+    model_config = ConfigDict(strict=True)
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def empty_optional_text(cls, value, info: ValidationInfo):
+        # 表单清空可选项时允许 null，对外始终提供与静态模板一致的字符串。
+        if value is None and cls.model_fields[info.field_name].default == "":
+            return ""
+        return value
+
+
+class SiteUpdate(SiteForm):
+    expected_updated_at: str | None = Field(default=None, max_length=64, exclude=True)
+
+
+def _check_link(value: str) -> str:
+    if re.search(r"\s", value):
+        raise ValueError("链接中不能含空白字符")
+    return safe_url(value) or ""
+
+
+def _direct_file(value: str, roots: tuple[str, ...], extensions: tuple[str, ...]) -> bool:
+    # Link 已检查协议、主机、凭据与端口。在浏览器归一化前检查路径，保留原始查询串。
+    url = urlsplit(value)
+    if not (value.startswith(roots) or url.scheme == "https") or not url.path.lower().endswith(extensions):
+        return False
+    if "%" in url.netloc or re.search(r"%(?![0-9a-fA-F]{2})", value):
+        return False
+    try:
+        decoded = unquote(value, errors="strict")
+    except UnicodeDecodeError:
+        return False
+    return (not re.search(r"[\s\\\x00-\x1f\x7f]", decoded)
+            and all(part not in ("", ".", "..") for part in unquote(url.path)[1:].split("/")))
+
+
+def _work_slug(value: str) -> str:
+    if value == "view":
+        raise ValueError("view 是在线作品阅读页的保留路径")
+    return value
+
+
+Link = Annotated[str, StringConstraints(max_length=2048, strip_whitespace=False), AfterValidator(_check_link)]
+RequiredLink = Annotated[Link, Field(min_length=1)]
+WorkSlug = Annotated[Slug, AfterValidator(_work_slug)]
+Name = Annotated[str, StringConstraints(min_length=1, max_length=80)]
+Description = Annotated[str, StringConstraints(min_length=1, max_length=1000)]
+TechList = Annotated[list[Tag], Field(max_length=30)]
+
+
+class ResumeMeta(SiteForm):
+    location: str = Field(default="", max_length=100)
+    status: str = Field(default="", max_length=100)
+    email: str = Field(default="", max_length=254, pattern=r"^(?:[^@\s<>?&#/:,;]+@[^@\s<>?&#/:,;]+\.[^@\s<>?&#/:,;]+)?$")
+    github: Link = ""
+
+
+class Education(SiteForm):
+    school: str = Field(min_length=1, max_length=120)
+    degree: str = Field(default="", max_length=120)
+    period: str = Field(default="", max_length=60)
+    focus: str = Field(default="", max_length=500)
+
+
+class Award(SiteForm):
+    title: str = Field(min_length=1, max_length=120)
+    result: str = Field(default="", max_length=120)
+    year: str = Field(default="", max_length=32)
+    tone: Literal["gold", "sage"] = "gold"
+    emblem: Literal["trophy", "medal", "game"] | None = None
+    certificate_image: Link = ""
+
+
+class Skill(SiteForm):
+    name: Name
+    level: Literal["了解", "熟悉", "熟练", "深入"]
+
+
+class SkillGroup(SiteForm):
+    title: Name
+    skills: list[Skill] = Field(default_factory=list, max_length=30)
+
+
+class Experience(SiteForm):
+    title: str = Field(min_length=1, max_length=120)
+    role: str = Field(default="", max_length=80)
+    period: str = Field(default="", max_length=60)
+    stack: TechList = Field(default_factory=list)
+    summary: str = Field(default="", max_length=1000)
+    highlights: list[Description] = Field(default_factory=list, max_length=30)
+    project_slug: WorkSlug | Literal[""] = ""
+    demo_url: Link = ""
+    source_url: Link = ""
+
+
+class TimelineEntry(SiteForm):
+    year: Tag
+    event: str = Field(min_length=1, max_length=500)
+
+
+class ResumeUpdate(SiteUpdate):
+    name: Name
+    headline: str = Field(default="", max_length=160)
+    intro: str = Field(default="", max_length=2000)
+    meta: ResumeMeta = Field(default_factory=ResumeMeta)
+    pdf_url: Link = ""
+    education: list[Education] = Field(default_factory=list, max_length=15)
+    awards: list[Award] = Field(default_factory=list, max_length=40)
+    skill_groups: list[SkillGroup] = Field(default_factory=list, max_length=20)
+    experiences: list[Experience] = Field(default_factory=list, max_length=20)
+    timeline: list[TimelineEntry] = Field(default_factory=list, max_length=40)
+    sample: Literal[False] = False
+
+    @field_validator("pdf_url")
+    @classmethod
+    def pdf_link(cls, value: str) -> str:
+        if value and not _direct_file(value, ("/",), (".pdf",)):
+            raise ValueError("简历请使用站内或 HTTPS 的 PDF 直链")
+        return value
+
+    @field_validator("sample", mode="before")
+    @classmethod
+    def live_only(cls, value):
+        if value is not False:
+            raise ValueError("在线简历的 sample 必须为 false")
+        return value
+
+
+class ResumeReset(SiteUpdate):
+    reset: Literal[True]
+
+    @field_validator("reset", mode="before")
+    @classmethod
+    def confirm_reset(cls, value):
+        if value is not True:
+            raise ValueError("恢复示例时请明确传入 reset=true")
+        return value
+
+
+class WorkScreenshot(SiteForm):
+    src: RequiredLink
+    alt: str = Field(default="", max_length=160)
+
+
+class DemoCredentials(SiteForm):
+    username: str = Field(min_length=1, max_length=100)
+    password: Annotated[str, StringConstraints(strip_whitespace=False, min_length=1, max_length=128)] = Field(repr=False)
+
+
+# JSON 没有元组，允许 [名称, 内容] 数组，但两个元素仍须分别通过严格字符串校验。
+Highlight = Annotated[tuple[Name, Description], Field(strict=False)]
+
+
+class Work(SiteForm):
+    slug: WorkSlug
+    kind: Literal["ai", "skill", "fullstack", "backend", "game", "rust", "tool", "custom"]
+    kind_label: str = Field(default="", max_length=20)
+    name: Name
+    subtitle: str = Field(default="", max_length=90)
+    summary: str = Field(default="", max_length=1000)
+    cover: RequiredLink
+    screenshots: list[WorkScreenshot] = Field(default_factory=list, max_length=30)
+    tags: TechList = Field(default_factory=list)
+    frontend: TechList = Field(default_factory=list)
+    backend: TechList = Field(default_factory=list)
+    highlights: list[Highlight] = Field(default_factory=list, max_length=30)
+    review: str = Field(default="", max_length=5000)
+    version: str = Field(default="", max_length=40)
+    engine: str = Field(default="", max_length=80)
+    url: Link = ""
+    source_url: Link = ""
+    download: Link = ""
+    video_url: Link = ""
+    bilibili_bvid: Annotated[str, StringConstraints(
+        strip_whitespace=False, max_length=32, pattern=r"^(?:BV[0-9A-Za-z]+)?$",
+    )] = ""
+    demo_credentials: DemoCredentials | None = None
+
+    @field_validator("video_url")
+    @classmethod
+    def video_link(cls, value: str) -> str:
+        if value and not _direct_file(value, ("/videos/", "/uploads/"), (".mp4", ".webm")):
+            raise ValueError("视频请使用 /videos/、/uploads/ 或 HTTPS 下的 MP4、WebM 直链")
+        return value
+
+    @model_validator(mode="after")
+    def category_label(self):
+        if self.kind == "custom" and not self.kind_label:
+            raise ValueError("请填写自定义作品分类名称")
+        return self
+
+    @property
+    def title(self) -> str:
+        if self.kind == "game" and self.subtitle and self.subtitle != self.name:
+            return f"{self.name} · {self.subtitle}"
+        return self.name
+
+
+class WorksUpdate(SiteUpdate):
+    items: list[Work] = Field(max_length=60)
+    featured_slug: WorkSlug | Literal[""] = ""
+    secondary_slug: WorkSlug | Literal[""] = ""
+    hidden_static_slugs: list[WorkSlug] = Field(default_factory=list, max_length=60)
+
+    @model_validator(mode="after")
+    def unique_works(self):
+        if len({item.slug for item in self.items}) != len(self.items):
+            raise ValueError("作品 Slug 不能重复")
+        self.hidden_static_slugs = list(dict.fromkeys(self.hidden_static_slugs))
+        return self
+
+
+class Asset(SiteForm):
+    id: Slug
+    name: Name
+    category: Tag
+    image: RequiredLink
+    format: str = Field(default="", max_length=40)
+    size: str = Field(default="", max_length=80)
+    license: Literal["仅展示", "免费下载"]
+    file: Link = ""
+
+
+class AssetsUpdate(SiteUpdate):
+    items: list[Asset] = Field(max_length=200)
+    hidden_static_ids: list[Slug] = Field(default_factory=list, max_length=200)
+
+    @model_validator(mode="after")
+    def unique_assets(self):
+        if len({item.id for item in self.items}) != len(self.items):
+            raise ValueError("素材 ID 不能重复")
+        self.hidden_static_ids = list(dict.fromkeys(self.hidden_static_ids))
+        return self
+
+
 _slug = TypeAdapter(Slug)
+_work = TypeAdapter(WorkSlug)
 
 
 PAGE_TITLES = {
@@ -167,10 +407,14 @@ class PageView(Form):
             slug = unquote(self.path.removeprefix("/blog/read/?slug="))
             self.path = "/blog/read/?slug=" + quote(_slug.validate_python(slug))
             return self
+        if self.kind == "work" and self.path.startswith("/works/view/?slug="):
+            slug = unquote(self.path.removeprefix("/works/view/?slug="))
+            self.path = "/works/view/?slug=" + quote(_work.validate_python(slug))
+            return self
         prefix = {"blog": "/blog/", "work": "/works/"}.get(self.kind)
         if prefix and self.path.startswith(prefix):
             slug = unquote(self.path.removeprefix(prefix).removesuffix("/"))
-            if slug != "read" or self.kind != "blog":
+            if (self.kind, slug) not in {("blog", "read"), ("work", "view")}:
                 self.path = prefix + quote(_slug.validate_python(slug)) + "/"
                 return self
         raise ValueError("请使用公开页面的站内路径")

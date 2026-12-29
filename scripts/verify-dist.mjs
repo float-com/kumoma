@@ -30,6 +30,7 @@ for (const pathname of [
   '/notes/',
   '/studio/',
   '/blog/read/',
+  '/works/view/',
   '/static-posts.json',
   '/search-index.json',
   '/rss.xml',
@@ -77,6 +78,13 @@ if (pdf ? !download?.includes(`href="${pdf}"`) || !download.includes(' download'
 if (pdf && (await readFile(resolve(root, '.' + pdf))).toString('ascii', 0, 5) !== '%PDF-')
   throw Error('原版简历必须为有效 PDF 文件')
 
+const workView = await readFile(resolve(root, 'works/view/index.html'), 'utf8')
+if (!/name="robots" content="noindex,nofollow"/.test(workView) || !workView.includes('OnlineWorkView'))
+  throw Error('在线作品入口缺少 noindex 或动态详情组件')
+for (const file of files.filter((name) => /sitemap.*\.xml$/.test(name))) {
+  if ((await readFile(resolve(root, file), 'utf8')).includes('/works/view/'))
+    throw Error('在线作品入口不应进入站点地图')
+}
 const feed = await readFile(resolve(root, 'rss.xml'), 'utf8')
 if (
   files.includes('rss.xsl') ||
@@ -91,8 +99,7 @@ for (const file of documents) {
     if (file !== 'index.html' && /<template\b[^>]*id="arrival-template"/.test(body))
       throw Error(file + ' 不应包含首页开场素材')
     const nav = body.match(/<nav\b[^>]*id="main-navigation"[^>]*>([\s\S]*?)<\/nav>/)?.[1] || ''
-    if ((nav.match(/href="\/resume\/"/g) || []).length !== 1)
-      throw Error(file + ' 的简历导航不完整')
+    if ((nav.match(/href="\/resume\/"/g) || []).length !== 1) throw Error(file + ' 的简历导航不完整')
     if (!/<link\b[^>]*type="application\/rss\+xml"[^>]*href="\/rss.xml"/.test(body))
       throw Error(file + ' 缺少 RSS 自动发现链接')
     if (!anchors.has('/rss/')) throw Error(file + ' 缺少订阅引导入口')
@@ -112,13 +119,18 @@ const mathFiles = Object.keys(graph).filter((file) => graph[file].math)
 if (!mathFiles.length) throw Error('未找到 KaTeX 动态入口')
 const mathCSS = []
 for (const file of files.filter((name) => name.endsWith('.css'))) {
-  if (/\.katex\s*\{/.test(await readFile(resolve(root, file), 'utf8'))) mathCSS.push(file.split(sep).join('/'))
+  if (/\.katex\s*\{/.test(await readFile(resolve(root, file), 'utf8')))
+    mathCSS.push(file.split(sep).join('/'))
 }
 if (!mathCSS.length) throw Error('未找到 KaTeX 样式')
 function checkMath(html, label) {
   const initial = linkedChunks(graph, html, false)
-  if (mathFiles.some((f) => initial.has(f)) || mathCSS.some((f) => html.includes('/' + f))
-    || /KaTeX_[\w-]+\.\w+\.woff/i.test(html)) throw Error('入口提前加载 KaTeX ' + label)
+  if (
+    mathFiles.some((f) => initial.has(f)) ||
+    mathCSS.some((f) => html.includes('/' + f)) ||
+    /KaTeX_[\w-]+\.\w+\.woff/i.test(html)
+  )
+    throw Error('入口提前加载 KaTeX ' + label)
 }
 if (
   !editorFiles.some((file) => graph[file].editor.includes('MarkdownEditor')) ||
@@ -134,7 +146,8 @@ const studioHTML = await readFile(resolve(root, 'studio/index.html'), 'utf8')
 const studioFiles = dependencies(studioHTML)
 checkMath(studioHTML, 'studio')
 for (const file of editorFiles) checkMath('/' + file, file)
-let mathRaw = 0, mathGzip = 0
+let mathRaw = 0,
+  mathGzip = 0
 for (const file of [...mathFiles, ...mathCSS]) {
   const bytes = await readFile(resolve(root, file))
   const gzip = gzipSync(bytes).length
@@ -146,6 +159,9 @@ for (const file of [...mathFiles, ...mathCSS]) {
   }
 }
 const eager = linkedChunks(graph, studioHTML, false)
+const managers = Object.keys(graph).filter((file) => graph[file].manager)
+if (!managers.length || managers.some((file) => eager.has(file) || !studioFiles.has(file)))
+  throw Error('作品、素材和简历管理组件必须按需加载')
 const retryEntries = JSON.parse(await readFile(resolve(root, 'studio/editor-assets.json'), 'utf8'))
 for (const name of ['ArticleEditor', 'MarkdownEditor']) {
   const url = retryEntries[name]
@@ -175,6 +191,7 @@ for (const file of documents.filter(
   const html = await readFile(resolve(root, file), 'utf8')
   const linked = dependencies(html)
   checkMath(html, file)
+  if (managers.some((chunk) => linked.has(chunk))) throw Error('公开页引入内容管理面板 ' + file)
   if (file === ['blog', 'read', 'index.html'].join(sep) && !mathFiles.every((f) => linked.has(f)))
     throw Error('在线阅读器缺少公式模块')
   if (editorFiles.some((f) => linked.has(f)) || /@codemirror\/|@lezer\//.test(html))
@@ -186,7 +203,16 @@ console.log(
   `CodeMirror 6 合计原始 ${rawTotal} B，gzip ${gzipTotal} B。${publicCount} 个公开 HTML 入口引入 0 B。`,
 )
 checkEditorBudget(gzipTotal)
-console.log('KaTeX JS 合计原始 ' + mathRaw + ' B，gzip ' + mathGzip + ' B。' + publicCount + ' 个公开 HTML 入口初始引入 0 B。')
+console.log('作品、素材和简历管理面板在公开页和未登录写作台初始引入 0 B。')
+console.log(
+  'KaTeX JS 合计原始 ' +
+    mathRaw +
+    ' B，gzip ' +
+    mathGzip +
+    ' B。' +
+    publicCount +
+    ' 个公开 HTML 入口初始引入 0 B。',
+)
 
 const search = JSON.parse(await readFile(resolve(root, 'search-index.json'), 'utf8'))
 if (!Array.isArray(search)) throw Error('search-index.json 必须是搜索条目数组')
@@ -206,7 +232,9 @@ for (const [i, item] of search.entries()) {
 if (
   !search.some(
     (item) =>
-      item.href === '/resume/' && item.title === '在线简历' && item.keywords.includes('简历 resume PDF 求职 履历'),
+      item.href === '/resume/' &&
+      item.title === '在线简历' &&
+      item.keywords.includes('简历 resume PDF 求职 履历'),
   )
 )
   throw Error('search-index.json 缺少在线简历或搜索关键词')

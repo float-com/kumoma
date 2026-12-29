@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ImagePlus, Lock, Save, Send, WandSparkles } from 'lucide-react'
-import { projects, projectTitle } from '../../config/projects'
+import { mergeWorks, workTitle, type WorksData } from '../../lib/showcase'
+import { useRemote } from '../../lib/remote'
 import { errorText, upload, uploadSummary, type Article, type Preset } from '../../lib/api'
 import { readUrl, validArticleUrl, validSlug } from '../../lib/articles'
 import { imageReferrerPolicy } from '../../lib/mediaPolicy'
@@ -58,6 +59,7 @@ export default function PublishDialog({ model, token, close, previewStyle, suspe
   const slug = fields.slug.trim()
   const cover = fields.cover?.trim()
   const safeCover = !cover || validArticleUrl(cover)
+  const projects = mergeWorks(useRemote<WorksData>('/api/works').data)
   const customProjects = fields.related_projects.filter((slug) => !projects.some((p) => p.slug === slug))
   async function addCover(file: File) {
     if (!begin('upload')) return
@@ -317,7 +319,7 @@ export default function PublishDialog({ model, token, close, previewStyle, suspe
                         })
                       }
                     />
-                    {projectTitle(p)}
+                    {workTitle(p)}
                   </label>
                 ))}
                 {customProjects.map((slug) => (

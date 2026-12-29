@@ -24,6 +24,7 @@ type References = {
   code: 'MEDIA_IN_USE'
   posts: Pick<Article, 'title' | 'slug' | 'status'>[]
   notes: number[]
+  settings?: string[]
 }
 
 function mediaReferences(error: unknown) {
@@ -39,10 +40,10 @@ function Empty({ error, count }: { error: string; count: number | undefined }) {
   return count ? null : <p className="blank-row">还没有记录。</p>
 }
 
-export default function Moderation({ token }: { token: string }) {
-  const papers = useRemote<GuestPaper[]>('/api/guestbook')
-  const comments = useRemote<Reply[]>('/api/studio/comments', token)
-  const photos = useMediaPages(token)
+export default function Moderation({ token, mode }: { token: string; mode?: 'media' | 'discussion' }) {
+  const papers = useRemote<GuestPaper[]>(mode === 'media' ? '' : '/api/guestbook')
+  const comments = useRemote<Reply[]>(mode === 'media' ? '' : '/api/studio/comments', token)
+  const photos = useMediaPages(token, mode !== 'discussion')
   const [conflict, setConflict] = useState<{ photo: Media; refs: References } | null>(null)
   const [busy, setBusy] = useState(false)
   const locked = useRef(false)
@@ -100,15 +101,16 @@ export default function Moderation({ token }: { token: string }) {
     if (force) {
       if (photo !== conflict?.photo) return
       setConflict(null)
-    } else if (!confirm('确认永久删除图片“' + photo.filename + '”？')) return
+    } else if (!confirm('确认永久删除文件“' + photo.filename + '”？')) return
     const identity = new URLSearchParams({ expected_url: photo.url })
     if (force) identity.set('force', 'true')
     void perform(
-      () => api('/api/studio/media/' + photo.id + '?' + identity, {
-        token,
-        method: 'DELETE',
-        timeout: 15000,
-      }),
+      () =>
+        api('/api/studio/media/' + photo.id + '?' + identity, {
+          token,
+          method: 'DELETE',
+          timeout: 15000,
+        }),
       '已删除',
       photos.reload,
       force ? undefined : photo,
@@ -137,159 +139,214 @@ export default function Moderation({ token }: { token: string }) {
         </button>
       </div>
       {error && <p role="alert">{error}</p>}
-      <div className="moderation-lists">
-        <section className="panel desk-list">
-          <h2>
-            公开纸笺 <small>{papers.data?.length ?? '—'}</small>
-          </h2>
-          <Empty count={papers.data?.length} error={papers.error} />
-          {papers.data?.map((p) => (
-            <div className="desk-row" key={p.id}>
-              <div>
-                <strong>
-                  {plain(p.nickname)} · {plain(p.mood)}
-                </strong>
-                <small>{siteDateTime(p.created_at)}</small>
-                <p>{plain(p.content)}</p>
-              </div>
-              <button disabled={busy} className="more" onClick={() => pin(p)}>
-                {p.is_pinned ? <PinOff size={14} /> : <Pin size={14} />}
-                {p.is_pinned ? '取消置顶' : '置顶'}
-              </button>
-              <button disabled={busy} className="more" onClick={() => remove('guestbook', p)}>
-                <Trash2 size={14} />
-                删除
-              </button>
-            </div>
-          ))}
-        </section>
-        <section className="panel desk-list">
-          <h2>
-            文章评论 <small>{comments.data?.length ?? '—'}</small>
-          </h2>
-          <Empty count={comments.data?.length} error={comments.error} />
-          {comments.data?.map((c) => (
-            <div className="desk-row" key={c.id}>
-              <div>
-                <strong>
-                  {plain(c.nickname)} · 《{c.title}》
-                </strong>
-                <small>{siteDateTime(c.created_at)}</small>
-                <p>{plain(c.content)}</p>
-              </div>
-              <button disabled={busy} className="more" onClick={() => remove('comments', c)}>
-                <Trash2 size={14} />
-                删除
-              </button>
-            </div>
-          ))}
-        </section>
-      </div>
-      <section className="panel desk-list media-desk">
-        <div className="section-head">
-          <h2>
-            私有图床 <small>{photos.total ?? '—'} 张</small>
-          </h2>
-          <label className="file-label">
-            <ImagePlus size={16} />
-            上传图片
-            <input
-              type="file"
-              disabled={busy}
-              accept="image/png,image/jpeg,image/webp,image/gif"
-              onChange={(e) => {
-                const file = e.target.files?.[0]
-                if (file)
-                  void perform(
-                    async () => uploadSummary([await upload(file, token)]),
-                    '图片已入库',
-                    photos.reload,
-                  )
-                e.target.value = ''
-              }}
-            />
-          </label>
-        </div>
-        <p className="sync-info">只有站长能管理图床。拿到图片链接的访客可以查看原图，请勿上传私密资料。</p>
-        <input
-          type="search"
-          className="media-search"
-          aria-label="搜索图床"
-          placeholder="按文件名或 URL 搜索图片"
-          value={photos.search}
-          disabled={busy}
-          onChange={(e) => photos.setSearch(e.target.value)}
-        />
-        {photos.error && (
-          <p role="alert">
-            {photos.error}{' '}
-            <button type="button" className="more" disabled={busy} onClick={() => void photos.next()}>重试</button>
-          </p>
-        )}
-        {!photos.loading && !photos.error && !photos.data?.length && (
-          <p className="blank-row">{photos.search.trim() ? '没有匹配的图片。' : '还没有记录。'}</p>
-        )}
-        <div className="media-shelf">
-          {photos.data?.map((photo) => {
-            const md = '![配图](' + photo.url + ')'
-            return (
-              <article key={photo.id}>
-                <a href={photo.url} target="_blank" rel="noopener" referrerPolicy={imageReferrerPolicy(photo.url)}>
-                  <img src={photo.url} alt={photo.filename} loading="lazy" decoding="async" referrerPolicy={imageReferrerPolicy(photo.url)} />
-                </a>
-                <strong title={photo.filename}>{photo.filename}</strong>
-                <small>
-                  {photo.mime_type.split('/')[1].toUpperCase()} · {(photo.size_bytes / 1024).toFixed(1)} KB ·{' '}
-                  {siteDate(photo.created_at)}
-                </small>
-                <code>{md}</code>
-                <div className="section-head">
-                  <button
-                    className="more"
-                    onClick={(e) =>
-                      void copyText(
-                        md,
-                        'Markdown',
-                        e.currentTarget.closest('article')!.querySelector('code')!,
-                      )
-                    }
-                  >
-                    <Copy size={14} />
-                    复制 Markdown
-                  </button>
-                  <button className="more" disabled={busy} onClick={() => void removePhoto(photo)}>
-                    <Trash2 size={14} />
-                    删除
-                  </button>
+      {mode !== 'media' && (
+        <div className="moderation-lists">
+          <section className="panel desk-list">
+            <h2>
+              公开纸笺 <small>{papers.data?.length ?? '—'}</small>
+            </h2>
+            <Empty count={papers.data?.length} error={papers.error} />
+            {papers.data?.map((p) => (
+              <div className="desk-row" key={p.id}>
+                <div>
+                  <strong>
+                    {plain(p.nickname)} · {plain(p.mood)}
+                  </strong>
+                  <small>{siteDateTime(p.created_at)}</small>
+                  <p>{plain(p.content)}</p>
                 </div>
-              </article>
-            )
-          })}
+                <button disabled={busy} className="more" onClick={() => pin(p)}>
+                  {p.is_pinned ? <PinOff size={14} /> : <Pin size={14} />}
+                  {p.is_pinned ? '取消置顶' : '置顶'}
+                </button>
+                <button disabled={busy} className="more" onClick={() => remove('guestbook', p)}>
+                  <Trash2 size={14} />
+                  删除
+                </button>
+              </div>
+            ))}
+          </section>
+          <section className="panel desk-list">
+            <h2>
+              文章评论 <small>{comments.data?.length ?? '—'}</small>
+            </h2>
+            <Empty count={comments.data?.length} error={comments.error} />
+            {comments.data?.map((c) => (
+              <div className="desk-row" key={c.id}>
+                <div>
+                  <strong>
+                    {plain(c.nickname)} · 《{c.title}》
+                  </strong>
+                  <small>{siteDateTime(c.created_at)}</small>
+                  <p>{plain(c.content)}</p>
+                </div>
+                <button disabled={busy} className="more" onClick={() => remove('comments', c)}>
+                  <Trash2 size={14} />
+                  删除
+                </button>
+              </div>
+            ))}
+          </section>
         </div>
-        <div className="media-pagination">
-          {photos.loading ? <span role="status">正在读取图片…</span> :
-            photos.more && !photos.error && (
-              <button className="btn outline" type="button" disabled={busy} onClick={() => void photos.next()}>
-                加载更多
+      )}
+      {mode !== 'discussion' && (
+        <section className="panel desk-list media-desk">
+          <div className="section-head">
+            <h2>
+              图床与附件 <small>{photos.total ?? '—'} 项</small>
+            </h2>
+            <label className="file-label">
+              <ImagePlus size={16} />
+              上传图片
+              <input
+                type="file"
+                disabled={busy}
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  if (file)
+                    void perform(
+                      async () => uploadSummary([await upload(file, token)]),
+                      '图片已入库',
+                      photos.reload,
+                    )
+                  e.target.value = ''
+                }}
+              />
+            </label>
+          </div>
+          <p className="sync-info">只有站长能管理文件。拿到链接的访客可以查看文件，请勿上传私密资料。</p>
+          <input
+            type="search"
+            className="media-search"
+            aria-label="搜索图床"
+            placeholder="按文件名或 URL 搜索图片、PDF、音视频"
+            value={photos.search}
+            disabled={busy}
+            onChange={(e) => photos.setSearch(e.target.value)}
+          />
+          {photos.error && (
+            <p role="alert">
+              {photos.error}{' '}
+              <button type="button" className="more" disabled={busy} onClick={() => void photos.next()}>
+                重试
               </button>
+            </p>
+          )}
+          {!photos.loading && !photos.error && !photos.data?.length && (
+            <p className="blank-row">{photos.search.trim() ? '没有匹配的文件。' : '还没有记录。'}</p>
+          )}
+          <div className="media-shelf">
+            {photos.data?.map((photo) => {
+              const image = photo.mime_type.startsWith('image/')
+              const type = photo.mime_type.split('/')[1]?.toUpperCase() || '文件'
+              const md = image ? '![配图](' + photo.url + ')' : photo.url
+              return (
+                <article key={photo.id}>
+                  <a
+                    href={photo.url}
+                    target="_blank"
+                    rel="noopener"
+                    referrerPolicy={imageReferrerPolicy(photo.url)}
+                  >
+                    {image ? (
+                      <img
+                        src={photo.url}
+                        alt={photo.filename}
+                        loading="lazy"
+                        decoding="async"
+                        referrerPolicy={imageReferrerPolicy(photo.url)}
+                      />
+                    ) : (
+                      <span className="media-kind">
+                        {type}
+                        <small>打开附件 ↗</small>
+                      </span>
+                    )}
+                  </a>
+                  <strong title={photo.filename}>{photo.filename}</strong>
+                  <small>
+                    {type} · {(photo.size_bytes / 1024).toFixed(1)} KB · {siteDate(photo.created_at)}
+                  </small>
+                  <code>{md}</code>
+                  <div className="section-head">
+                    <button
+                      className="more"
+                      onClick={(e) =>
+                        void copyText(
+                          md,
+                          image ? 'Markdown' : '文件地址',
+                          e.currentTarget.closest('article')!.querySelector('code')!,
+                        )
+                      }
+                    >
+                      <Copy size={14} />
+                      {image ? '复制 Markdown' : '复制链接'}
+                    </button>
+                    <button className="more" disabled={busy} onClick={() => void removePhoto(photo)}>
+                      <Trash2 size={14} />
+                      删除
+                    </button>
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+          <div className="media-pagination">
+            {photos.loading ? (
+              <span role="status">正在读取文件…</span>
+            ) : (
+              photos.more &&
+              !photos.error && (
+                <button
+                  className="btn outline"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void photos.next()}
+                >
+                  加载更多
+                </button>
+              )
             )}
-          {!!photos.data?.length && <small>已显示 {photos.data.length} / {photos.total} 张</small>}
-        </div>
-      </section>
+            {!!photos.data?.length && (
+              <small>
+                已显示 {photos.data.length} / {photos.total} 项
+              </small>
+            )}
+          </div>
+        </section>
+      )}
       {conflict && (
-        <Dialog title="图片仍在使用" variant="media-conflict" close={() => setConflict(null)}>
+        <Dialog title="文件仍在使用" variant="media-conflict" close={() => setConflict(null)}>
           <div className="media-warning">
             <strong>{conflict.photo.filename}</strong>
-            <p>这张图片仍被 {conflict.refs.posts.length} 篇文章和 {conflict.refs.notes.length} 条微动态引用。强制删除后，以下内容将无法加载该图片。</p>
+            <p>该文件仍被引用。强制删除后，以下位置将无法加载文件。</p>
+            <p>
+              文章与动态 · {conflict.refs.posts.length} 篇文章和 {conflict.refs.notes.length} 条微动态
+            </p>
             <ul>
+              {!!conflict.refs.settings?.length && (
+                <li>
+                  <strong>站点配置 · {conflict.refs.settings.join('、')}</strong>
+                </li>
+              )}
               {conflict.refs.posts.map((post) => (
-                <li key={post.slug}>《{post.title}》 · {statusLabels[post.status]}</li>
+                <li key={post.slug}>
+                  《{post.title}》 · {statusLabels[post.status]}
+                </li>
               ))}
               {!!conflict.refs.notes.length && <li>微动态编号 · {conflict.refs.notes.join('、')}</li>}
             </ul>
             <div className="actions">
-              <button type="button" className="btn outline" data-initial onClick={() => setConflict(null)}>取消</button>
-              <button type="button" className="btn outline" disabled={busy} onClick={() => void removePhoto(conflict.photo, true)}>
+              <button type="button" className="btn outline" data-initial onClick={() => setConflict(null)}>
+                取消
+              </button>
+              <button
+                type="button"
+                className="btn outline"
+                disabled={busy}
+                onClick={() => void removePhoto(conflict.photo, true)}
+              >
                 确认强制删除
               </button>
             </div>

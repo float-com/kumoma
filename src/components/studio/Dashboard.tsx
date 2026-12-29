@@ -331,6 +331,10 @@ function Backup({ token }: Pick<Props, 'token'>) {
             <dt>posts/*.md</dt>
             <dd>在线文章、私密稿及草稿</dd>
           </div>
+          <div>
+            <dt>site/*.json</dt>
+            <dd>已保存的站点配置</dd>
+          </div>
         </dl>
       </div>
       <p className="dashboard-hint">备份含私密稿、草稿和留言数据，请妥善保管。静态源码与图床原文件需单独备份。</p>

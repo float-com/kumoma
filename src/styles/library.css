@@ -50,6 +50,38 @@
   padding: 12px;
   overflow: hidden;
 }
+.gallery .panel,
+.live-work,
+.live-work .detail-head > div,
+.live-work .screens figure {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.live-work .detail-head h3 {
+  margin-top: 16px;
+  font-size: 16px;
+  color: var(--step);
+}
+.live-work .screens {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+}
+.live-work #video {
+  scroll-margin-top: 84px;
+}
+.live-work .detail-body p {
+  white-space: pre-line;
+}
+.live-work .code-label,
+.work-tile .mono {
+  white-space: normal;
+}
+.gallery .chip,
+.live-work .chip {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .cover {
   display: block;
   aspect-ratio: 1.8;

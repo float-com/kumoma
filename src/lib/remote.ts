@@ -46,7 +46,7 @@ export function useRemote<T>(path: string, token?: string, poll = 0, silent = fa
     return () => {
       latest.current?.abort()
       clearInterval(timer)
-      document.removeEventListener('visibilitychange', refresh)
+      if (poll) document.removeEventListener('visibilitychange', refresh)
     }
   }, [path, reload, poll])
   // 路径刚变更时 effect 尚未发起新请求，避免短暂展示上一个资源的错误或空结果。

@@ -2,7 +2,6 @@
 import { ArrowUpRight, BookOpen, FileUser, MessageSquareHeart } from 'lucide-react'
 import { site } from '../config/site'
 import BaseLayout from '../layouts/BaseLayout.astro'
-import { resume } from '../config/resume'
 import HonorBadges from '../components/bento/HonorBadges.astro'
 import BadgeCabinet from '../components/bento/BadgeCabinet.astro'
 import RpgRadarCard from '../components/bento/RpgRadarCard.astro'
@@ -109,11 +108,7 @@ const stackRowB = [
     </section>
     <section class="panel col-span-full">
       <CodeLabel code="CV.02 // HONORS" />
-      <div class="flex flex-wrap items-center gap-x-5 gap-y-2 mt-3 mb-5">
-        <h2>竞赛与荣誉{resume.sample && <small>示例资料</small>}</h2>
-        <a class="more" href="/resume/#honors">查看完整简历<ArrowUpRight size={16} /></a>
-      </div>
-      <HonorBadges compact />
+      <HonorBadges />
     </section>
     <section class="panel col-span-full">
       <CodeLabel code="LINK // FRIENDS" />

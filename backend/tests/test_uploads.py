@@ -1,0 +1,314 @@
+"""附件与 COS 直传契约，所有文件和 SQLite 数据只写临时目录。"""
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from dataclasses import replace
+from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import MagicMock, patch
+
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+from PIL import Image
+from PIL.PngImagePlugin import PngInfo
+
+from app.auth import token
+from app.config import Settings
+from app.db import connect
+from app.media import FILE_LIMIT, VIDEO_LIMIT, CosMediaStorage, checked_key
+
+# main 有供 Uvicorn 使用的模块级实例。单独执行本测试也不读取开发机站点配置。
+with patch("app.config.dotenv_values", return_value={}):
+    from app.main import MAX_BODY, create_app
+
+
+FILES = "/api/studio/upload/file"
+MEDIA = "/api/studio/media"
+PRESIGN = MEDIA + "/presign"
+COMPLETE = MEDIA + "/complete"
+MP4 = b"\0\0\0\x18ftypisom"
+VIDEO = {"filename": "演示.mp4", "content_type": "video/mp4", "size_bytes": len(MP4)}
+
+
+def picture(fmt, **options):
+    output = BytesIO()
+    Image.new("RGB", (2400, 24), "orange").save(output, fmt, **options)
+    return output.getvalue()
+
+
+class UploadTests(unittest.TestCase):
+    def setUp(self):
+        root = Path(self.enterContext(TemporaryDirectory()))
+        self.settings = Settings(password="unused", secret="a" * 40, uploads=root / "uploads", db=root / "test.db")
+        self.app = create_app(self.settings)
+        self.client = self.enterContext(TestClient(self.app))
+        self.admin = {"Authorization": "Bearer " + token(self.settings.secret)["access_token"]}
+
+    def use_cos(self):
+        self.cos = MagicMock()
+        self.cos.get_presigned_url.return_value = "https://object.example.invalid/test?signed"
+        self.cos.head_object.return_value = {"Content-Length": str(len(MP4)), "Content-Type": "video/mp4"}
+        cfg = replace(self.settings, media_storage="cos", cos_bucket="sample-123", cos_region="ap-shanghai",
+                      cos_secret_id="mock", cos_secret_key="mock", cos_prefix="demo/video",
+                      cos_cdn_base="https://cdn.example.invalid")
+        self.store = self.app.state.media_storage = CosMediaStorage(cfg, client=self.cos)
+
+    def raw(self, name, mime, data, kind):
+        return self.client.post(FILES, headers={**self.admin, "Content-Type": mime}, content=data,
+                                params={"kind": kind, "filename": name})
+
+    def presign(self, **changes):
+        return self.client.post(PRESIGN, json={**VIDEO, **changes}, headers=self.admin)
+
+    def complete(self, key, **changes):
+        body = {"key": key, "filename": VIDEO["filename"], "content_type": VIDEO["content_type"], **changes}
+        return self.client.post(COMPLETE, json=body, headers=self.admin)
+
+    def media(self):
+        return self.client.get(MEDIA, headers=self.admin).json()
+
+    def test_authentication_before_parsing_and_local_mode(self):
+        for url in (FILES, PRESIGN, COMPLETE):
+            self.assertEqual(self.client.post(url, content=b"!").status_code, 401)
+        self.assertEqual(self.presign(size_bytes=VIDEO_LIMIT).json(), {"mode": "local", "max_bytes": FILE_LIMIT})
+        self.assertEqual(self.complete("fake").status_code, 400)
+
+    def test_file_formats_serve_canonical_mime_and_delete(self):
+        for kind, name, mime, content, canonical in [
+            ("pdf", "简历 PDF.PDF", "application/pdf", b"%PDF-1.7", "application/pdf"),
+            ("audio", "file.mp3", "audio/mpeg", b"ID3", "audio/mpeg"),
+            ("audio", "file.mp3", "audio/mp3", b"\xff\xfb", "audio/mpeg"),
+            ("audio", "file.mp3", "audio/mpeg", b"\xff\xf3", "audio/mpeg"),
+            ("audio", "file.mp3", "audio/mpeg", b"\xff\xf2", "audio/mpeg"),
+            ("audio", "file.m4a", "audio/x-m4a", b"\0\0\0\x18ftypM4A ", "audio/mp4"),
+            ("audio", "file.wav", "audio/x-wav", b"RIFF\0\0\0\0WAVE", "audio/wav"),
+            ("audio", "file.ogg", "audio/ogg", b"OggS", "audio/ogg"),
+            ("video", "file.mp4", "video/mp4", MP4, "video/mp4"),
+            ("video", "file.webm", "video/webm", b"\x1a\x45\xdf\xa3", "video/webm"),
+        ]:
+            with self.subTest(filename=name):
+                response = self.raw(name, mime, content, kind)
+                self.assertEqual(response.status_code, 201, response.text)
+                item = response.json()
+                self.assertEqual((item["filename"], item["mime_type"], item["size_bytes"]),
+                                 (name, canonical, len(content)))
+                self.assertRegex(item["url"], r"^/uploads/\d{6}/[0-9a-f]{32}\.[a-z0-9]+$")
+                file = self.client.get(item["url"])
+                self.assertEqual((file.headers["content-type"], file.content), (canonical, content))
+                self.assertEqual(file.headers["x-content-type-options"], "nosniff")
+                self.assertEqual(self.client.delete(f"{MEDIA}/{item['id']}", headers=self.admin).status_code, 204)
+                self.assertEqual(self.client.get(item["url"]).status_code, 404)
+        self.assertEqual(self.media(), [])
+
+    def test_multipart_and_ten_mib_raw_boundary(self):
+        self.assertEqual(MAX_BODY, 10 * 1024**2)
+        result = self.client.post(FILES, files={"file": ("cv.pdf", b"%PDF-1.4", "application/pdf")},
+                                  data={"kind": "pdf"}, headers=self.admin)
+        self.assertEqual(result.status_code, 201, result.text)
+        payload = MP4.ljust(MAX_BODY, b"0")
+        self.assertEqual(self.raw("v.mp4", "video/mp4", payload, "video").status_code, 201)
+        self.assertEqual(self.raw("v.mp4", "video/mp4", payload + b"0", "video").status_code, 413)
+        wrapped = self.client.post(FILES, files={"file": ("v.mp4", payload, "video/mp4")}, headers=self.admin)
+        self.assertEqual(wrapped.status_code, 413)
+        self.assertEqual(len(self.media()), 2)
+
+    def test_downloadable_image_preserves_pixels_metadata_and_exact_bytes(self):
+        exif = Image.Exif()
+        exif[270] = "synthetic-description"
+        second = Image.new("RGB", (2400, 24), "blue")
+        for name, mime, payload, suffix in [
+            ("高清原件.PNG", "image/png", picture("PNG"), ".png"),
+            ("camera.jpeg", "image/jpeg", picture("JPEG", exif=exif), ".jpg"),
+            ("web.webp", "image/webp", picture("WEBP", lossless=True), ".webp"),
+            ("move.gif", "image/gif", picture("GIF", save_all=True, append_images=[second]), ".gif"),
+        ]:
+            with self.subTest(name=name):
+                response = self.raw(name, mime, payload, "image")
+                self.assertEqual(response.status_code, 201, response.text)
+                item = response.json()
+                self.assertEqual((item["filename"], item["mime_type"], item["size_bytes"]), (name, mime, len(payload)))
+                self.assertTrue(item["url"].endswith(suffix))
+                served = self.client.get(item["url"])
+                self.assertEqual((served.headers["content-type"], served.content), (mime, payload))
+                self.assertNotIn("saved_percent", item)
+        self.assertEqual(len(self.media()), 4)
+
+    def test_original_image_ten_mib_and_preview_eight_mib_remain_separate(self):
+        # 生成带合法辅助块、刚好 10 MiB 的 PNG，不依赖文件末尾的无效填充。
+        info = PngInfo()
+        info.add(b"paDd", bytes(FILE_LIMIT - len(picture("PNG")) - 12))
+        payload = picture("PNG", pnginfo=info)
+        self.assertEqual(len(payload), FILE_LIMIT)
+        original = self.raw("photo.png", "image/png", payload, "image")
+        self.assertEqual(original.status_code, 201, original.text)
+        self.assertEqual(self.client.get(original.json()["url"]).content, payload)
+        self.assertEqual(self.raw("photo.png", "image/png", payload + b"x", "image").status_code, 413)
+        limited = self.client.post("/api/studio/upload", headers=self.admin,
+                                   files={"file": ("photo.png", payload[:8 * 1024**2 + 1], "image/png")})
+        self.assertEqual(limited.status_code, 413)
+        self.assertEqual(len(self.media()), 1)
+
+    def test_original_image_requires_explicit_kind_and_full_image_validation(self):
+        png = picture("PNG")
+        invalid = [
+            ("x.svg", "image/svg+xml", b"<svg/>"), ("x.png", "image/png", b"<svg/>"),
+            ("x.png", "image/jpeg", png), ("x.png", "image/png", png[:40]),
+            ("x.webp", "image/webp", b"RIFF\0\0\0\0WEBP"), ("x.gif", "image/gif", b"GIF89a"),
+            ("x.jpg", "image/jpeg", b"\xff\xd8\xff"), ("x.pdf", "application/pdf", b"%PDF-"),
+            ("../x.png", "image/png", png), ("x.png.svg", "image/png", png),
+        ]
+        for name, mime, payload in invalid:
+            with self.subTest(name=name):
+                self.assertIn(self.raw(name, mime, payload, "image").status_code, (415, 422))
+        no_kind = self.client.post(FILES, headers=self.admin, files={"file": ("x.png", png, "image/png")})
+        self.assertEqual(no_kind.status_code, 415)
+        huge = BytesIO()
+        Image.new("1", (8001, 4000)).save(huge, "PNG")
+        self.assertEqual(self.raw("x.png", "image/png", huge.getvalue(), "image").status_code, 413)
+        self.assertFalse(any(self.settings.uploads.iterdir()))
+        self.assertEqual(self.media(), [])
+
+    def test_cos_download_original_disposition_does_not_change_preview(self):
+        self.use_cos()
+        data = picture("JPEG")
+        form = {"file": ("原图.jpeg", data, "image/jpeg")}
+        uploaded = self.client.post(FILES, data={"kind": "image"}, headers=self.admin, files=form)
+        self.assertEqual(uploaded.status_code, 201, uploaded.text)
+        args = self.cos.put_object.call_args.kwargs
+        self.assertEqual(args["ContentDisposition"], 'attachment; filename="image.jpg"')
+        self.assertEqual((args["ContentType"], args["Body"]), ("image/jpeg", data))
+        preview = self.client.post("/api/studio/upload", headers=self.admin, files=form)
+        self.assertEqual(preview.status_code, 201, preview.text)
+        self.assertNotIn("ContentDisposition", self.cos.put_object.call_args.kwargs)
+        self.assertIn("saved_percent", preview.json())
+
+    def test_rejects_spoofed_headers_types_paths_and_svg(self):
+        for name, mime, payload, kind in [
+            ("bad.svg", "image/svg+xml", b"<svg/>", "pdf"),
+            ("bad.svg", "application/pdf", b"%PDF-1.7", "pdf"),
+            ("bad.pdf", "application/pdf", b"<svg/>", "pdf"),
+            ("bad.pdf", "text/html", b"%PDF-1.7", "pdf"),
+            ("bad.mp3", "audio/mpeg", b"OggS", "audio"),
+            ("bad.wav", "audio/wav", b"RIFF\0\0\0\0WEBP", "audio"),
+            ("bad.m4a", "audio/mp4", b"ftyp", "audio"),
+            ("bad.mp4", "video/mp4", b"\0\0\0\0nope", "video"),
+            ("bad.webm", "video/webm", MP4, "video"),
+            ("bad.mp4", "video/mp4", MP4, "audio"),
+            ("../cv.pdf", "application/pdf", b"%PDF-1.7", "pdf"),
+            ("dir\\cv.pdf", "application/pdf", b"%PDF-1.7", "pdf"),
+        ]:
+            with self.subTest(filename=name):
+                self.assertIn(self.raw(name, mime, payload, kind).status_code, (415, 422))
+        for suffix in ("dead.svg", "../else.pdf", "a" * 32 + ".svg", "a" * 32 + ".mp4?x"):
+            with self.assertRaises(HTTPException):
+                checked_key("/uploads/202601/" + suffix, "/uploads/")
+        self.assertFalse(any(self.settings.uploads.iterdir()))
+        self.assertEqual(self.media(), [])
+
+    def test_cos_attachments_and_video_must_use_presigned_put(self):
+        self.use_cos()
+        self.assertEqual(self.raw("v.mp4", "video/mp4", MP4, "video").status_code, 400)
+        self.cos.put_object.assert_not_called()
+        item = self.raw("cv.pdf", "application/pdf", b"%PDF-1.7", "pdf").json()
+        args = self.cos.put_object.call_args.kwargs
+        self.assertEqual(args["ContentDisposition"], 'attachment; filename="resume.pdf"')
+        self.assertEqual(item["url"], self.store.settings.cos_cdn_base + "/" + args["Key"])
+        self.assertEqual(self.raw("sample.ogg", "audio/ogg", b"OggS", "audio").status_code, 201)
+        audio = self.cos.put_object.call_args.kwargs
+        self.assertEqual(audio["ContentDisposition"], 'attachment; filename="audio.ogg"')
+        self.assertEqual(audio["ContentType"], "audio/ogg")
+        self.assertFalse(any(self.settings.uploads.iterdir()))
+
+    def test_cos_presign_strict_inputs_and_headers(self):
+        self.use_cos()
+        for bad in ({"size_bytes": 0}, {"size_bytes": VIDEO_LIMIT + 1}, {"size_bytes": True},
+                    {"size_bytes": "12"}, {"filename": "bad.svg"}, {"filename": "../evil.mp4"},
+                    {"content_type": "video/webm"}, {"content_type": "image/svg+xml"}, {"extra": "bad"}):
+            self.assertIn(self.presign(**bad).status_code, (415, 422))
+        self.cos.get_presigned_url.assert_not_called()
+        result = self.presign(filename="v.webm", content_type="video/webm", size_bytes=VIDEO_LIMIT).json()
+        self.assertEqual(result["mode"], "cos")
+        self.assertRegex(result["key"], r"^demo/video/\d{6}/[a-f0-9]{32}\.webm$")
+        self.assertEqual(result["public_url"], self.store.settings.cos_cdn_base + "/" + result["key"])
+        self.assertEqual(result["expires_in"], 300)
+        self.assertEqual(result["upload_url"], self.cos.get_presigned_url.return_value)
+        self.cos.get_presigned_url.assert_called_once_with(
+            Bucket="sample-123", Key=result["key"], Method="PUT", Expired=300, SignHost=True,
+            Headers={"Content-Type": "video/webm", "Content-Length": str(VIDEO_LIMIT)})
+        self.assertEqual(self.media(), [])
+
+    def test_cos_completion_concurrent_idempotence_and_no_resurrection_after_delete(self):
+        self.use_cos()
+        signed = self.presign().json()
+        key = signed["key"]
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first, second = pool.map(self.complete, [key, key])
+        self.assertEqual((first.status_code, second.status_code), (200, 200))
+        self.assertEqual(first.json(), second.json())
+        self.assertEqual(first.json()["url"], signed["public_url"])
+        self.assertEqual(first.json()["size_bytes"], len(MP4))
+        self.assertEqual(self.media(), [first.json()])
+        self.cos.head_object.assert_called_once_with(Bucket="sample-123", Key=key)
+        self.cos.put_object.assert_not_called()
+        self.client.delete(f"{MEDIA}/{first.json()['id']}", headers=self.admin)
+        self.assertEqual(self.complete(key).status_code, 409)
+        self.assertEqual(self.media(), [])
+
+    def test_cos_ticket_binding_capacity_and_expiry(self):
+        self.use_cos()
+        with patch("app.media.monotonic", return_value=100) as clock, patch("app.media.VIDEO_CAPACITY", 1):
+            key = self.presign().json()["key"]
+            self.assertEqual(self.presign().status_code, 429)
+            self.assertEqual(self.complete(key, filename="other.mp4").status_code, 400)
+            self.assertEqual(self.complete(key, content_type="video/webm").status_code, 400)
+            for fake in ("../" + key, key.replace("demo/", ""), key + "%2F", key + ".mp4"):
+                self.assertEqual(self.complete(fake).status_code, 400)
+            clock.return_value = 400
+            self.assertEqual(self.complete(key).status_code, 400)
+            self.assertEqual(self.presign().status_code, 200)
+        self.cos.head_object.assert_not_called()
+        self.cos.delete_object.assert_not_called()
+
+    def test_cos_invalid_metadata_discarded_and_ticket_revoked(self):
+        self.use_cos()
+        for size, mime, code in [(0, "video/mp4", 400), (VIDEO_LIMIT + 1, "video/mp4", 400),
+                                 (len(MP4) + 1, "video/mp4", 400), ("nan", "video/mp4", 400),
+                                 (len(MP4), "image/svg+xml", 415)]:
+            key = self.presign().json()["key"]
+            self.cos.head_object.return_value = {"content-length": size, "content-type": mime}
+            self.assertEqual(self.complete(key).status_code, code)
+            self.cos.delete_object.assert_called_with(Bucket="sample-123", Key=key)
+            self.assertEqual(self.complete(key).status_code, 400)
+        self.assertEqual(self.cos.delete_object.call_count, 5)
+        self.assertEqual(self.media(), [])
+
+    def test_cos_connection_failures_can_retry_without_leaking_errors(self):
+        self.use_cos()
+        self.cos.get_presigned_url.side_effect = RuntimeError("confidential")
+        failed = self.presign()
+        self.assertEqual(failed.status_code, 502)
+        self.assertNotIn("confidential", failed.text)
+        self.cos.get_presigned_url.side_effect = None
+        key = self.presign().json()["key"]
+        self.cos.head_object.side_effect = RuntimeError("confidential")
+        failed = self.complete(key)
+        self.assertEqual(failed.status_code, 502)
+        self.assertNotIn("confidential", failed.text)
+        self.cos.delete_object.assert_not_called()
+        self.cos.head_object.side_effect = None
+        self.assertEqual(self.complete(key).status_code, 200)
+
+    def test_failed_media_insert_cleans_local_and_cos_objects(self):
+        with closing(connect(self.settings.db)) as db:
+            db.execute("""CREATE TRIGGER reject_media BEFORE INSERT ON media_assets
+                          BEGIN SELECT RAISE(ABORT, 'rejected'); END""")
+        self.assertEqual(self.raw("cv.pdf", "application/pdf", b"%PDF-1.7", "pdf").status_code, 503)
+        self.assertFalse(any(f.is_file() for f in self.settings.uploads.rglob("*")))
+        self.use_cos()
+        self.assertEqual(self.raw("sample.ogg", "audio/ogg", b"OggS", "audio").status_code, 503)
+        self.cos.delete_object.assert_called_once_with(Bucket="sample-123", Key=self.cos.put_object.call_args.kwargs["Key"])
+        key = self.presign().json()["key"]
+        self.assertEqual(self.complete(key).status_code, 503)
+        self.cos.delete_object.assert_called_with(Bucket="sample-123", Key=key)
+        self.assertEqual(self.media(), [])

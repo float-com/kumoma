@@ -1,0 +1,163 @@
+.honor-badges {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr));
+  gap: 10px;
+}
+.honor-badges li {
+  --metal: var(--accent-gold);
+  --ink: var(--tea);
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 10px;
+  padding: 16px;
+  border-block: 1px solid color-mix(in srgb, var(--metal) 52%, var(--border-line));
+  background:
+    .honor-badges
+      repeating-linear-gradient(
+        125deg,
+        .honor-badges transparent 0 6px,
+        .honor-badges color-mix(in srgb, var(--metal) 6%, transparent) 6px 7px
+      ),
+    .honor-badges
+      linear-gradient(
+        140deg,
+        .honor-badges color-mix(in srgb, var(--metal) 21%, var(--bg-surface)),
+        color-mix(in srgb, var(--metal) 5%, var(--bg-surface))
+      );
+  box-shadow: inset 3px 0 var(--metal);
+}
+.honor-badges li[data-tone='sage'] {
+  --metal: var(--accent-sage);
+  --ink: color-mix(in srgb, var(--metal) 80%, var(--text-primary));
+}
+.honor-badges .emblem {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  aspect-ratio: 1;
+  flex: none;
+  background: color-mix(in srgb, var(--metal) 20%, var(--bg-surface));
+  color: var(--ink);
+  border: 1px solid var(--metal);
+  box-shadow: inset 0 0 0 3px var(--bg-surface);
+  border-radius: 50%;
+}
+.honor-badges li div {
+  display: grid;
+  gap: 3px;
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.honor-badges small {
+  color: var(--ink);
+  font: 650 12px/1.5 var(--mono);
+  position: absolute;
+  top: 15px;
+  right: 13px;
+}
+.honor-badges strong {
+  font-size: 16px;
+}
+@media screen {
+  .honor-badges.compact {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+    gap: 12px;
+  }
+  .honor-badges.compact li {
+    flex-direction: row;
+    align-items: center;
+    padding: 10px 14px;
+  }
+  .honor-badges.compact strong {
+    font-size: 14px;
+  }
+  .honor-badges.compact li div {
+    gap: 1px;
+    padding-right: 36px;
+  }
+  .honor-badges.compact .emblem {
+    width: 36px;
+  }
+}
+@media screen and (max-width: 590px) {
+  .honor-badges {
+    grid-template-columns: 1fr;
+  }
+  .honor-badges li {
+    flex-direction: row;
+    align-items: center;
+    padding: 12px 14px;
+    gap: 16px;
+  }
+  .honor-badges li div {
+    padding-right: 36px;
+  }
+  .honor-badges small {
+    top: 12px;
+  }
+}
+@media print {
+  .honor-badges {
+    display: block;
+  }
+  .honor-badges li {
+    display: block;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+    clip-path: none;
+    background: none;
+  }
+  .honor-badges li + li {
+    margin-top: 1.5mm;
+  }
+  .honor-badges li div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 3mm;
+    font: inherit;
+  }
+  .honor-badges .emblem,
+  .honor-badges li::after {
+    display: none;
+  }
+  .honor-badges small {
+    position: static;
+    font-size: 9pt;
+    color: inherit;
+  }
+  .honor-badges strong {
+    font-size: inherit;
+  }
+}
+
+.honor-badges .certificate {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  color: var(--ink);
+  border: 1px solid var(--metal);
+  background: var(--bg-surface);
+  border-radius: 50%;
+}
+.honor-badges .certificate:hover {
+  box-shadow: 0 1px 10px var(--metal);
+}
+.honor-badges li:has(.certificate) div {
+  padding-right: 36px;
+}
+@media print {
+  .honor-badges .certificate {
+    display: none;
+  }
+  .honor-badges li:has(.certificate) div {
+    padding-right: 0;
+  }
+}

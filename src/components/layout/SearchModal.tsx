@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowUpRight, Search } from 'lucide-react'
 import { useRemote } from '../../lib/remote'
+import type { WorksData, AssetsData } from '../../lib/showcase'
 import { readUrl } from '../../lib/articles'
 import type { PostSummary } from '../../lib/api'
 import { unlock } from '../../lib/feedback'
@@ -47,7 +48,35 @@ export default function SearchModal() {
     href: readUrl(p.slug),
   }))
   const online = new Set(published.map((p) => `/blog/${p.slug}/`))
-  const local = index ?? navigationEntries
+  // 仅打开搜索框时拉取。保留静态索引兜底，避免隐藏的示例被重新列出。
+  // 纯文章索引无需发起作品和素材请求。先确认当前站点提供相应栏目。
+  const works = useRemote<WorksData>(
+    open && index?.some((e) => e.type === '作品' || e.href === '/works/') ? '/api/works' : '',
+  ).data
+  const assets = useRemote<AssetsData>(
+    open && index?.some((e) => e.type === '素材' || e.href === '/assets/') ? '/api/assets' : '',
+  ).data
+  const shadows = new Set([
+    ...(works?.hidden_static_slugs || []).map((s) => '/works/' + s + '/'),
+    ...(works?.items || []).map((p) => '/works/' + p.slug + '/'),
+    ...(assets?.hidden_static_ids || []).map((s) => '/assets/#' + s),
+    ...(assets?.items || []).map((a) => '/assets/#' + a.id),
+  ])
+  const local = [
+    ...(works?.items || []).map((p) => ({
+      title: p.name,
+      href: '/works/view/?slug=' + encodeURIComponent(p.slug),
+      type: '作品',
+      keywords: [p.subtitle, p.summary, p.kind_label, ...p.tags].join(' '),
+    })),
+    ...(assets?.items || []).map((a) => ({
+      title: a.name,
+      href: '/assets/#' + encodeURIComponent(a.id),
+      type: '素材',
+      keywords: a.category,
+    })),
+    ...(index ?? navigationEntries).filter((x) => !shadows.has(x.href)),
+  ]
   const filtered = [
     ...local.filter((e) => e.type === '作品'),
     ...live,

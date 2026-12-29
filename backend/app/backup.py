@@ -1,7 +1,8 @@
-"""仅从同一份 SQLite 快照生成数据库与 Markdown，不遍历站点文件目录。"""
+"""仅从同一份 SQLite 快照生成数据库、文章与站点配置，不遍历站点文件目录。"""
 from collections.abc import Iterator
 from contextlib import closing
 from hashlib import sha256
+import json
 from pathlib import Path
 import re
 import sqlite3
@@ -13,6 +14,7 @@ import yaml
 
 from .db import as_post
 from .models import Slug
+from .site_settings import SITE_LABELS
 
 
 def backup_dir() -> Iterator[Path]:
@@ -68,6 +70,12 @@ def create_backup(conn: sqlite3.Connection, folder: Path) -> Path:
         snapshot.execute("PRAGMA journal_mode=DELETE")
         with ZipFile(archive, "w", compression=ZIP_DEFLATED, compresslevel=5) as output:
             output.write(database, "kumoma.db")
+            # 排除内部时钟及未来添加的非公开设置。复位后的简历只保留版本，不导出空内容。
+            for key in SITE_LABELS:
+                row = snapshot.execute("SELECT value_json FROM site_settings WHERE key=?", (key,)).fetchone()
+                if row and row["value_json"] != "null":
+                    data = json.loads(row["value_json"])
+                    output.writestr(f"site/{key}.json", json.dumps(data, ensure_ascii=False, indent=2) + "\n")
             used: set[str] = set()
             rows = snapshot.execute("SELECT * FROM posts WHERE content_md IS NOT NULL ORDER BY slug")
             for row in rows:

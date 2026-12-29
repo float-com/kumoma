@@ -151,6 +151,27 @@
   color: var(--tea);
   background: var(--bg-surface);
 }
+.desk-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  border-bottom: 1px solid var(--rule);
+  margin: -6px 0 20px;
+}
+.desk-subtabs button {
+  font-size: 14px;
+  padding: 9px clamp(6px, 2vw, 23px);
+  min-height: 43px;
+  color: var(--step);
+  font-weight: 600;
+}
+.desk-subtabs button[aria-pressed='true'] {
+  color: var(--tea);
+  box-shadow: inset 0 -2px var(--accent-gold);
+}
+.desk-subtabs button:hover {
+  background: var(--tint);
+}
 .moderation-lists,
 .note-desk,
 .note-fields {
@@ -307,12 +328,22 @@
   background: var(--bg-subtle);
   border-radius: 4px;
 }
+.media-kind {
+  display: grid;
+  place-content: center;
+  text-align: center;
+  font: 700 25px var(--mono);
+  color: var(--tea);
+  height: 160px;
+  background: var(--bg-subtle);
+  border-radius: 4px;
+}
 .media-shelf code {
   margin: 6px 0 12px;
   display: block;
   font: 11px/1.5 var(--mono);
 }
-@media (max-width: 1020px) {
+@media (max-width: 1140px) {
   .desk-tabs {
     order: 3;
     width: 100%;
@@ -570,14 +601,20 @@
 @media (max-width: 570px) {
   .desk-tabs {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 3px;
   }
   .desk-tabs button {
+    grid-column: span 2;
     font-size: 13px;
+    padding-inline: 3px;
   }
-  .desk-tabs button svg {
-    display: block;
+  .desk-tabs button:nth-child(n+4) {
+    grid-column: span 3;
+  }
+  .desk-subtabs button {
+    font-size: 13px;
+    flex: 1;
   }
   .visits-grid {
     grid-template-columns: minmax(0, 1fr);

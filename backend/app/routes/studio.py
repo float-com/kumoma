@@ -12,7 +12,10 @@ from ..db import (
 )
 from ..media import save_upload
 from ..metrics import stats, today
-from ..models import Note, Pin, Post, PostUpdate, SiteNowUpdate, Slug
+from ..models import (
+    AssetsUpdate, Note, Pin, Post, PostUpdate, ResumeReset, ResumeUpdate, SiteNowUpdate, SiteUpdate, Slug, WorksUpdate,
+)
+from ..site_settings import SITE_LABELS, media_settings
 
 router = APIRouter(prefix="/api/studio", dependencies=[Depends(require_admin)], tags=["写作台"])
 
@@ -213,11 +216,13 @@ def remove_media(id: int, request: Request, conn: DB, expected_url: str | None =
             SELECT slug,title,status FROM posts WHERE cover=:url OR instr(content_md,:url)>0 ORDER BY id
         """, {"url": url})]
         notes = [row["id"] for row in conn.execute("SELECT id FROM notes WHERE image=? ORDER BY id", (url,))]
-        if posts or notes:
+        settings = media_settings(conn, url)
+        if posts or notes or settings:
             raise HTTPException(409, detail={
                 "code": "MEDIA_IN_USE",
-                "message": "该图片仍被文章或微动态引用，删除后将导致图片无法加载。",
-                "posts": posts, "notes": notes,
+                "message": ("该文件仍被站点内容引用，删除后将导致文件无法加载。" if settings else
+                            "该图片仍被文章或微动态引用，删除后将导致图片无法加载。"),
+                "posts": posts, "notes": notes, "settings": settings,
             })
     # 本地和 COS 均按不可复用的 URL 幂等删除。存储等待期间不持有 SQLite 写锁。
     try:
@@ -244,22 +249,45 @@ def dashboard(request: Request, conn: DB):
     return stats(conn, request.app.state.static_posts, request.app.state.work_titles)
 
 
-@router.put("/site-now")
-def set_now(body: SiteNowUpdate, conn: DB):
-    fields = body.model_dump_json(exclude={"expected_updated_at"})
+def save_setting(conn: sqlite3.Connection, key: str, body: SiteNowUpdate | SiteUpdate):
+    reset = isinstance(body, ResumeReset)
+    fields = "null" if reset else body.model_dump_json(exclude={"expected_updated_at"})
     with conn:
         conn.execute("BEGIN IMMEDIATE")
-        row = conn.execute("SELECT updated_at FROM site_settings WHERE key='now'").fetchone()
+        row = conn.execute("SELECT updated_at FROM site_settings WHERE key=?", (key,)).fetchone()
         previous = row["updated_at"] if row else None
         # 显式 null 只允许首次写入。旧客户端省略字段时兼容无条件更新。
         if "expected_updated_at" in body.model_fields_set and body.expected_updated_at != previous:
-            raise HTTPException(409, "补给站近况已在其他页面更新，请先复制未保存的内容，再刷新核对。")
+            raise HTTPException(409, f"{SITE_LABELS[key]}已在其他页面更新，请先复制未保存的内容，再刷新核对。")
         revision = next_revision(timestamp(), previous)
         conn.execute("""
-            INSERT INTO site_settings(key,value_json,updated_at) VALUES('now',?,?)
+            INSERT INTO site_settings(key,value_json,updated_at) VALUES(?,?,?)
             ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json, updated_at=excluded.updated_at
-        """, (fields, revision))
-    return {**body.model_dump(exclude={"expected_updated_at"}), "updated_at": revision}
+        """, (key, fields, revision))
+    payload = {} if reset else body.model_dump(mode="json", exclude={"expected_updated_at"})
+    if key != "now":
+        payload["configured"] = not reset
+    return {**payload, "updated_at": revision}
+
+
+@router.put("/site-now")
+def set_now(body: SiteNowUpdate, conn: DB):
+    return save_setting(conn, "now", body)
+
+
+@router.put("/resume")
+def set_resume(body: ResumeUpdate | ResumeReset, conn: DB):
+    return save_setting(conn, "resume", body)
+
+
+@router.put("/works")
+def set_works(body: WorksUpdate, conn: DB):
+    return save_setting(conn, "works", body)
+
+
+@router.put("/assets")
+def set_assets(body: AssetsUpdate, conn: DB):
+    return save_setting(conn, "assets", body)
 
 
 @router.get("/backup.zip")

@@ -1,7 +1,7 @@
 // 委托指针高光、卡片滚动轻浮入场、顶部晨光路由进度线、克制金环与唯美点击浮字反馈。
 const enabled = matchMedia('(hover: hover) and (pointer: fine)')
 const revealSelector =
-  '.bento > .panel:not(.hero), .gallery > .panel, .detail > .panel, .resume-section, .about-grid .panel, .timeline li'
+  '.bento > .panel:not(.hero), .bento > astro-island > .panel, .gallery > .panel, .detail > .panel, .resume-section, .about-grid .panel, .timeline li'
 const tapSelector = '.btn, .topbar nav a, .more, .desk-tabs button, .mode-tabs button'
 const quietClickSelector =
   'form, input, textarea, select, label, button, a, [role="button"], summary, [contenteditable], .cm-editor, .dialogue, .article, .prose, pre, code, dialog, canvas, .audio-capsule, .ginkgo-stage'

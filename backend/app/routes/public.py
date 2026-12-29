@@ -7,6 +7,7 @@ from ..feed import feed_xml
 from ..metrics import memory_mb, record_view
 from ..models import Comment, PageView, Paper, SiteNow, Slug
 from ..security import limit
+from ..site_settings import online_work, read_setting
 from ..webhook import schedule
 
 router = APIRouter(prefix="/api", tags=["公开"])
@@ -40,6 +41,29 @@ def site_now(conn: DB):
     if row is None:
         return {}
     return {**SiteNow.model_validate_json(row["value_json"]).model_dump(), "updated_at": row["updated_at"]}
+
+
+@router.get("/resume")
+def resume(conn: DB):
+    return read_setting(conn, "resume")
+
+
+@router.get("/works")
+def works(conn: DB):
+    return read_setting(conn, "works")
+
+
+@router.get("/works/{slug}")
+def work_detail(slug: Slug, conn: DB):
+    item = online_work(conn, slug)
+    if item is None:
+        raise HTTPException(404, "作品不存在或已下架")
+    return item
+
+
+@router.get("/assets")
+def assets(conn: DB):
+    return read_setting(conn, "assets")
 
 
 @router.get("/posts")

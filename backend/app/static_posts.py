@@ -22,6 +22,8 @@ def work_titles(settings: Settings) -> dict[str, str]:
     dist = settings.manifest.parent if settings.manifest else ROOT.parent / "dist"
     titles = {}
     for page in (dist / "works").glob("*/index.html"):
+        if page.parent.name == "view":
+            continue
         try:
             slug = _slug.validate_python(page.parent.name)
             with page.open(encoding="utf-8") as file:

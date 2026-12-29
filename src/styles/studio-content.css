@@ -1,0 +1,337 @@
+/* 此样式随按需加载的配置面板到达。 */
+.settings-desk {
+  --desk-space: clamp(16px, 2vw, 28px);
+  --card-gap: clamp(12px, 1.5vw, 18px);
+  --action-height: 36px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--card-gap);
+  scroll-margin-top: 100px;
+  align-items: start;
+  min-width: 0;
+}
+.settings-desk :is(fieldset, article, label, details, summary, small, strong, div, a) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.settings-top.panel,
+.settings-card.panel {
+  padding: var(--desk-space);
+}
+.settings-top.panel {
+  padding-block: 14px;
+  position: sticky;
+  top: 80px;
+  z-index: 4;
+  background: var(--bg-surface);
+  box-shadow: 0 3px 13px color-mix(in srgb, var(--shade) 20%, transparent);
+}
+.settings-top,
+.desk-split,
+.settings-actions,
+.desk-row-tools,
+.desk-attachment,
+.desk-defaults article,
+.desk-collection article,
+.settings-card summary,
+.settings-message {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+.settings-top,
+.desk-split,
+.settings-message {
+  justify-content: space-between;
+}
+.settings-actions {
+  gap: 8px 16px;
+}
+.settings-desk .btn {
+  min-height: 39px;
+  font-size: 14px;
+  padding-inline: 15px;
+}
+.settings-desk .more {
+  min-height: var(--action-height);
+}
+.settings-desk .more[aria-pressed='true'] {
+  color: var(--tea);
+}
+.settings-desk .more[aria-pressed='true'] svg {
+  fill: var(--accent-gold);
+}
+.settings-desk button:disabled {
+  cursor: default;
+  opacity: 0.52;
+}
+.settings-desk h2 {
+  font: 800 22px/1.45 var(--serif);
+}
+.settings-desk h3 {
+  font: 700 17px/1.5 var(--serif);
+  margin: 0;
+  color: var(--text-primary);
+}
+.settings-top p,
+.desk-hint,
+.settings-card small,
+.desk-attachment small {
+  display: block;
+  font-size: 13px;
+  line-height: 1.65;
+  font-weight: 400;
+  color: var(--step);
+}
+.settings-message {
+  background: var(--bg-surface);
+  color: var(--tea);
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--accent-gold);
+  border-radius: 6px;
+  padding: 10px var(--desk-space);
+  font-size: 14px;
+}
+.settings-message[role='alert'] {
+  position: sticky;
+  top: 166px;
+  z-index: 3;
+  border-left-color: var(--accent-amber);
+}
+.settings-body,
+.desk-fields,
+.desk-rows,
+.desk-collection,
+.desk-defaults {
+  display: grid;
+  gap: var(--card-gap);
+  grid-template-columns: minmax(0, 1fr);
+}
+.settings-body {
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+.settings-card > * + *,
+.desk-record > * + * {
+  margin-top: var(--card-gap);
+}
+.settings-card summary {
+  cursor: pointer;
+  list-style: none;
+  gap: 10px;
+  user-select: none;
+}
+.settings-card summary::-webkit-details-marker {
+  display: none;
+}
+.settings-card summary .mono {
+  color: var(--tea);
+  font-size: 14px;
+  font-weight: 700;
+}
+.settings-card summary small {
+  margin-left: auto;
+}
+.settings-card summary svg {
+  color: var(--tea);
+}
+.settings-card[open] summary svg {
+  transform: rotate(180deg);
+}
+.desk-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+.desk-wide {
+  grid-column: 1 / -1;
+}
+.settings-desk label:not(.desk-upload, .desk-check) {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+.settings-desk label em,
+.settings-desk .settings-issue {
+  color: var(--tea);
+}
+.settings-desk .desk-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+.settings-desk .desk-check input {
+  accent-color: var(--tea);
+}
+.settings-desk :is(input, select, textarea) {
+  scroll-margin-block: 220px 115px;
+  text-overflow: ellipsis;
+}
+.desk-upload {
+  min-height: 76px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-content: center;
+  text-align: center;
+  gap: 6px;
+  border: 1px dashed var(--rule);
+  border-radius: 8px;
+  padding: 12px;
+  position: relative;
+  cursor: pointer;
+  background: var(--bg-canvas);
+}
+.desk-upload:hover,
+.desk-upload:focus-within,
+.desk-upload[data-drag='true'] {
+  background: var(--tint);
+  border-color: var(--tea);
+}
+.desk-upload input[type='file'] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.desk-upload span {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  color: var(--tea);
+  font-weight: 600;
+}
+.desk-upload progress {
+  width: min(300px, 70%);
+  accent-color: var(--tea);
+}
+.desk-picture {
+  display: flex;
+  align-items: center;
+  gap: var(--card-gap);
+  flex-wrap: wrap;
+}
+.desk-picture > img {
+  width: 104px;
+  height: 78px;
+  border-radius: 7px;
+  object-fit: contain;
+  background: var(--bg-subtle);
+}
+.desk-picture label:first-of-type {
+  flex: 1 1 190px;
+}
+.desk-picture .desk-upload {
+  flex: 0 1 190px;
+}
+.desk-row-tools {
+  display: inline-flex;
+  gap: 4px;
+}
+.desk-row-tools button {
+  display: inline-grid;
+  place-items: center;
+  width: var(--action-height);
+  min-height: var(--action-height);
+  color: var(--step);
+  border-radius: 6px;
+}
+.desk-row-tools button:hover:not(:disabled) {
+  background: var(--tint);
+  color: var(--tea);
+}
+.desk-record {
+  padding: clamp(12px, 1.6vw, 20px);
+  border: 1px solid var(--border-line);
+  border-radius: 8px;
+  background: var(--bg-canvas);
+}
+.desk-record .desk-record {
+  background: var(--bg-surface);
+}
+.desk-record strong {
+  font-size: 14px;
+  color: var(--tea);
+}
+.desk-rows > .more {
+  justify-self: start;
+  color: var(--tea);
+}
+.desk-defaults {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 296px), 1fr));
+}
+.desk-defaults article,
+.desk-collection article {
+  border: 1px solid var(--border-line);
+  border-radius: 9px;
+  padding: 12px;
+  background: var(--bg-canvas);
+}
+.desk-collection article > div:first-of-type,
+.desk-defaults article strong {
+  flex: 1 1 90px;
+}
+.desk-collection article > img,
+.desk-defaults article img {
+  border-radius: 6px;
+  width: 84px;
+  height: 60px;
+  object-fit: cover;
+  background: var(--bg-subtle);
+}
+.desk-defaults article img {
+  width: 48px;
+  height: 48px;
+}
+.desk-defaults article[data-hidden='true'] :is(strong, img) {
+  opacity: 0.55;
+}
+.desk-defaults .more {
+  margin-left: auto;
+}
+@media (max-width: 760px) {
+  .settings-card > .desk-split > .btn {
+    margin-inline-end: 26px;
+  }
+  .settings-top.panel {
+    position: static;
+  }
+  .settings-message[role='alert'] {
+    top: 76px;
+  }
+  .desk-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .desk-collection .settings-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .desk-picture .desk-upload {
+    flex: 1 1 100%;
+  }
+  .desk-picture img {
+    max-width: 80px;
+  }
+  .settings-card summary h3 {
+    font-size: 15px;
+  }
+  .settings-card summary {
+    gap: 6px;
+  }
+  .settings-desk .settings-actions {
+    gap: 6px 10px;
+  }
+  .settings-desk :is(input, select, textarea) {
+    scroll-margin-block: 90px;
+  }
+  .settings-desk .desk-row-tools {
+    gap: 0;
+  }
+}

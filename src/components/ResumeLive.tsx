@@ -1,0 +1,277 @@
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  ChevronDown,
+  CodeXml,
+  Copy,
+  Download,
+  FileUser,
+  GitBranch,
+  GraduationCap,
+  Mail,
+  MapPin,
+  Play,
+  Printer,
+} from 'lucide-react'
+
+import { useRemote } from '../lib/remote'
+import { resume, skillLevels } from '../config/resume'
+import { demoProps } from '../config/projects'
+import { resumePdf } from '../lib/resume'
+import {
+  defaultResume,
+  mergeWorks,
+  resumeTools,
+  workTitle,
+  type Snapshot,
+  type ResumeData,
+  type WorksData,
+} from '../lib/showcase'
+import { copyText, unlock } from '../lib/feedback'
+import { imageReferrerPolicy } from '../lib/mediaPolicy'
+import PlayableConsoleModal from './works/PlayableConsoleModal'
+import { Honors } from './bento/Honors'
+
+const sections = [
+  ['education', '教育背景'],
+  ['honors', '竞赛与荣誉'],
+  ['skills', '核心技能'],
+  ['projects', '代表项目'],
+  ['timeline', '开发足迹'],
+]
+
+const example = defaultResume()
+export default function ResumeLive() {
+  const { data } = useRemote<Snapshot<ResumeData>>('/api/resume')
+  const { data: works } = useRemote<WorksData>('/api/works')
+  const live = data?.configured ? data : undefined
+  const {
+    name,
+    headline,
+    intro,
+    meta,
+    education,
+    skill_groups: skillGroups,
+    experiences,
+    timeline,
+    awards,
+  } = live ?? example
+  const actions = resumeTools(live ? live.pdf_url : resumePdf(resume.pdfUrl))
+  const pdf = actions.download
+  const list = mergeWorks(works)
+  return (
+    <div className="resume-wrap">
+      <div className="resume-toolbar">
+        <a className="more" href="/about/">
+          <ArrowLeft size={16} />
+          关于我
+        </a>
+        <div className="actions">
+          {pdf && (
+            <a
+              className="btn primary cut"
+              href={pdf}
+              download
+              data-download-resume=""
+              referrerPolicy={imageReferrerPolicy(pdf)}
+            >
+              <Download size={16} />
+              下载 PDF 简历
+            </a>
+          )}
+          <button type="button" className="btn cut" data-print-resume="" onClick={() => window.print()}>
+            <Printer size={16} />
+            {actions.print}
+          </button>
+        </div>
+        {actions.hint && <small className="resume-print-hint">{actions.hint}</small>}
+      </div>
+      <article className="resume-sheet" aria-labelledby="resume-name">
+        <header className="resume-identity">
+          <div>
+            <div className="resume-label">
+              <FileUser size={15} /> 在线简历 <span aria-hidden="true">// KUMOMA</span>
+              {!live && resume.sample && <small>示例资料</small>}
+            </div>
+            <div className="resume-name">
+              <h1 id="resume-name">{name}</h1>
+              <img src="/images/placeholders/seal.svg" alt="" width="35" height="35" />
+            </div>
+            <p className="resume-role">{headline}</p>
+            <p className="resume-intro">{intro}</p>
+          </div>
+          <address>
+            <span>
+              <MapPin size={16} />
+              {meta.location}
+            </span>
+            <span>
+              <GraduationCap size={16} />
+              {meta.status}
+            </span>
+            {meta.github && (
+              <a href={meta.github} target="_blank" rel="noopener noreferrer">
+                <GitBranch size={16} />
+                {meta.github.replace(/^https?:\/\//, '')}
+                <ArrowUpRight size={14} />
+              </a>
+            )}
+            {meta.email && (
+              <span className="resume-contact">
+                <a href={'mailto:' + meta.email} data-email="">
+                  <Mail size={16} />
+                  {meta.email}
+                </a>
+                <button
+                  className="icon-button"
+                  type="button"
+                  aria-label="复制邮箱"
+                  title="复制邮箱"
+                  data-copy-resume=""
+                  onClick={async (e) => {
+                    const link = e.currentTarget.previousElementSibling
+                    if (link && (await copyText(meta.email, '邮箱', link))) unlock('signal')
+                  }}
+                >
+                  <Copy size={15} />
+                </button>
+              </span>
+            )}
+          </address>
+        </header>
+        <nav className="resume-index" aria-label="简历目录">
+          {sections.map(([id, title], index) => (
+            <a key={id} href={'#' + id}>
+              <span>0{index + 1}</span>
+              {title}
+            </a>
+          ))}
+        </nav>
+        <div className="resume-content">
+          <div className="resume-academics">
+            <section id="education">
+              <h2>
+                <span>01</span>教育背景
+              </h2>
+              {education.map(({ school, period, degree, focus }, i) => (
+                <div key={i} className="resume-school">
+                  <span className="resume-period">{period}</span>
+                  <h3>{school}</h3>
+                  <b>{degree}</b>
+                  <p>{focus}</p>
+                </div>
+              ))}
+            </section>
+            <section id="honors">
+              <h2>
+                <span>02</span>竞赛与荣誉
+              </h2>
+              <Honors awards={awards} sample={!live && resume.sample} />
+            </section>
+          </div>
+          <section id="skills">
+            <h2>
+              <span>03</span>核心技能
+            </h2>
+            <div className="resume-skills">
+              {skillGroups.map(({ title, skills }, i) => (
+                <div key={i}>
+                  <h3>{title}</h3>
+                  <ul>
+                    {skills.map((skill, j) => (
+                      <li key={j}>
+                        <span>{skill.name}</span>
+                        <span className="skill-meter" aria-hidden="true">
+                          {skillLevels.map((_, i) => (
+                            <i key={i} className={i <= skillLevels.indexOf(skill.level) ? 'filled' : ''} />
+                          ))}
+                        </span>
+                        <small>{skill.level}</small>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </section>
+          <section id="projects">
+            <h2>
+              <span>04</span>代表项目
+            </h2>
+            {experiences.map((item, i) => {
+              const project = list.find((p) => p.slug === item.project_slug)
+              const demo = item.demo_url || project?.url,
+                source = item.source_url || project?.source_url,
+                detail = project?.href
+              return (
+                <div key={i} className="resume-project">
+                  <div className="resume-project-head">
+                    <h3>{project?.kind === 'game' ? workTitle(project) : item.title}</h3>
+                    <div className="resume-links">
+                      {project?.playable && !item.demo_url ? (
+                        <PlayableConsoleModal game={demoProps(project.playable)} />
+                      ) : (
+                        demo && (
+                          <a className="btn cut" href={demo} target="_blank" rel="noopener noreferrer">
+                            <Play size={13} fill="currentColor" />
+                            在线体验
+                          </a>
+                        )
+                      )}
+                      {detail && (
+                        <a href={detail}>
+                          <ArrowUpRight size={15} />
+                          看详情
+                        </a>
+                      )}
+                      {source && (
+                        <a href={source} target="_blank" rel="noopener noreferrer">
+                          <CodeXml size={15} />
+                          源码
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                  <div className="resume-stack">
+                    <span className="resume-period">{item.period}</span>
+                    <b>{item.role}</b>
+                    <span>{item.stack.join(' / ')}</span>
+                  </div>
+                  <p>{item.summary}</p>
+                  {item.highlights.length > 0 && (
+                    <details>
+                      <summary>
+                        实现细节
+                        <ChevronDown size={14} />
+                      </summary>
+                      <ul>
+                        {item.highlights.map((line, j) => (
+                          <li key={j}>{line}</li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                </div>
+              )
+            })}
+          </section>
+          <section id="timeline">
+            <h2>
+              <span>05</span>开发足迹
+            </h2>
+            <ol className="resume-timeline">
+              {timeline.map(({ year, event }, i) => (
+                <li key={i}>
+                  <>
+                    <time>{year}</time>
+                    <p>{event}</p>
+                  </>
+                </li>
+              ))}
+            </ol>
+          </section>
+        </div>
+      </article>
+    </div>
+  )
+}

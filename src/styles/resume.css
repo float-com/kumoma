@@ -29,6 +29,16 @@
 .resume-toolbar {
   margin-bottom: 18px;
 }
+.resume-print-hint {
+  flex-basis: 100%;
+  text-align: right;
+  color: var(--step);
+  font-size: 13px;
+  line-height: 1.7;
+}
+.resume-sheet .resume-school + .resume-school {
+  margin-top: 1.1em;
+}
 .resume-toolbar .btn {
   min-height: 40px;
   font-size: 13px;
@@ -458,6 +468,9 @@
   }
 }
 @media screen and (max-width: 590px) {
+  .resume-print-hint {
+    text-align: left;
+  }
   .resume-sheet {
     --inset: 20px;
     --space: 27px;

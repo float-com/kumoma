@@ -130,13 +130,14 @@ export async function api<T>(
     if (!path.startsWith('/api/studio/') && path !== '/api/auth/me') throw new Error('工坊验证范围无效')
     headers.set('Authorization', 'Bearer ' + token)
   }
-  if (body && !(body instanceof FormData)) headers.set('Content-Type', 'application/json')
+  if (body instanceof Blob) headers.set('Content-Type', body.type)
+  else if (body && !(body instanceof FormData)) headers.set('Content-Type', 'application/json')
   const timer = setTimeout(abort, timeout)
   try {
     const response = await fetch(path, {
       headers,
       method,
-      body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined,
+      body: body instanceof FormData || body instanceof Blob ? body : body ? JSON.stringify(body) : undefined,
       cache: 'no-store',
       redirect: 'error',
       signal: controller.signal,
@@ -179,13 +180,13 @@ export async function api<T>(
   }
 }
 
-export async function upload(file: File, token: string) {
+export async function upload(file: File, token: string, signal?: AbortSignal) {
   if (file.size > 8 * 1024 * 1024) throw new ApiError('单张图片不能超过 8 MB。', 413)
-  if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type))
+  if (/\.svgz?$/i.test(file.name) || !['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type))
     throw new ApiError('请选择 PNG、JPEG、WebP 或 GIF 图片。', 415)
   const body = new FormData()
   body.append('file', file)
-  return api<UploadResult>('/api/studio/upload', { token, method: 'POST', body, timeout: 60000 })
+  return api<UploadResult>('/api/studio/upload', { token, method: 'POST', body, signal, timeout: 60000 })
 }
 
 export function uploadSummary(images: UploadResult[]) {

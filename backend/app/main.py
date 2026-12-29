@@ -14,8 +14,8 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from .auth import verify_bearer
 from .config import Settings
 from .db import initialize
-from .media import FORMATS, CosMediaStorage, LocalMediaStorage
-from .routes import auth, public, studio
+from .media import MEDIA_TYPES, CosMediaStorage, LocalMediaStorage
+from .routes import auth, public, studio, uploads
 from .security import RateLimiter
 from .static_posts import work_titles
 
@@ -120,10 +120,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             allow_headers=["Authorization", "Content-Type"],
             expose_headers=["X-Total-Count"],
         )
-    for module in (public, auth, studio):
+    for module in (public, auth, studio, uploads):
         api.include_router(module.router)
-    # 部分 Windows 主机尚未注册 WebP，保证响应与实际入库格式一致。
-    for ext, (mime, _, _) in FORMATS.items():
+    # 部分 Windows 主机的媒体关联不完整，统一使用后端允许的 MIME 类型。
+    for ext, mime in MEDIA_TYPES.items():
         mimetypes.add_type(mime, ext)
     api.mount("/uploads", StaticFiles(directory=settings.uploads, check_dir=False), name="uploads")
     return api

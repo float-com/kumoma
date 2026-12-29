@@ -66,10 +66,17 @@
   z-index: 2;
   background:
     linear-gradient(0deg, var(--bg-surface), transparent 8%),
-    linear-gradient(90deg, var(--bg-surface), color-mix(in srgb, var(--bg-surface) 88%, transparent) 32%, transparent 50%);
+    linear-gradient(
+      90deg,
+      var(--bg-surface),
+      color-mix(in srgb, var(--bg-surface) 88%, transparent) 32%,
+      transparent 50%
+    );
 }
 [data-theme='dark'] .stage::after {
-  box-shadow: inset -1px 1px 0 #ecb35e47, inset -12px 0 22px -20px #ecb35e66;
+  box-shadow:
+    inset -1px 1px 0 #ecb35e47,
+    inset -12px 0 22px -20px #ecb35e66;
 }
 [data-particles='off'] .scene {
   transition: none;
@@ -695,6 +702,8 @@
   letter-spacing: 0.09em;
 }
 .game-info {
+  min-width: 0;
+  overflow-wrap: anywhere;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -730,6 +739,19 @@
   grid-column: span 4;
   display: flex;
   flex-direction: column;
+  overflow-wrap: anywhere;
+}
+.game-info .chip,
+.third .chip {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.secondary-summary {
+  color: var(--step);
+  font-size: 14px;
+  line-height: 1.8;
+  margin-top: 12px;
 }
 .third .stack-tags {
   gap: 5px;

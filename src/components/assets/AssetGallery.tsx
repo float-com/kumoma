@@ -1,14 +1,26 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useMemo } from 'react'
 import { ZoomIn } from 'lucide-react'
-import { assets, categories, type Asset } from '../../config/assets'
+import { assets as defaults } from '../../config/assets'
+import { mergeAssets, type AssetsData } from '../../lib/showcase'
+import { useRemote } from '../../lib/remote'
+import { imageReferrerPolicy } from '../../lib/mediaPolicy'
 import AssetLightbox from './AssetLightbox'
 
 export default function AssetGallery() {
-  const [filter, setFilter] = useState('全部')
-  const [selected, select] = useState<Asset>()
+  const { data } = useRemote<AssetsData>('/api/assets')
+  const assets = useMemo(() => mergeAssets(data, defaults), [data])
+  const categories = [...new Set(assets.map((a) => a.category))]
+  const [choice, setFilter] = useState('')
+  const filter = categories.includes(choice) ? choice : ''
+  const [id, select] = useState<string>()
+  const selected = assets.find((a) => a.id === id)
   useEffect(() => {
     function sync() {
-      select(assets.find((a) => a.id === location.hash.slice(1)))
+      try {
+        select(decodeURIComponent(location.hash.slice(1)))
+      } catch {
+        select(undefined)
+      }
     }
     sync()
     addEventListener('hashchange', sync)
@@ -17,19 +29,24 @@ export default function AssetGallery() {
   return (
     <>
       <div className="filters" role="group" aria-label="素材分类">
-        {['全部', ...categories].map((c) => (
+        {['', ...categories].map((c) => (
           <button key={c} className="cut" aria-pressed={filter === c} onClick={() => setFilter(c)}>
-            {c}
+            {c || '全部'}
           </button>
         ))}
       </div>
       <div className="gallery">
         {assets
-          .filter((a) => filter === '全部' || filter === a.category)
+          .filter((a) => !filter || filter === a.category)
           .map((a) => (
-            <button className="panel asset-tile" data-tilt="" key={a.id} onClick={() => select(a)}>
+            <button className="panel asset-tile" data-tilt="" key={a.id} onClick={() => select(a.id)}>
               <span className="cover">
-                <img src={a.image} alt={a.name} />
+                <img
+                  loading="lazy"
+                  referrerPolicy={imageReferrerPolicy(a.image)}
+                  src={a.image}
+                  alt={a.name}
+                />
               </span>
               <span className="section-head">
                 <strong>{a.name}</strong>
@@ -44,6 +61,7 @@ export default function AssetGallery() {
             </button>
           ))}
       </div>
+      {!assets.length && <p>素材正在整理中。</p>}
       {selected && (
         <AssetLightbox
           asset={selected}

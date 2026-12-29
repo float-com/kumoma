@@ -4,7 +4,7 @@ import { api, errorText, type Media } from '../../lib/api'
 const pageSize = 24
 type Page = { items: Media[]; total: number; offset: number }
 
-export function useMediaPages(token: string) {
+export function useMediaPages(token: string, enabled = true) {
   const [search, setSearch] = useState('')
   const query = search.trim()
   const [page, setPage] = useState<Page>()
@@ -13,7 +13,7 @@ export function useMediaPages(token: string) {
   const pending = useRef<AbortController | null>(null)
 
   const load = useCallback(async (previous?: Page) => {
-    if (previous && pending.current) return
+    if (!enabled || (previous && pending.current)) return
     pending.current?.abort()
     const controller = new AbortController()
     pending.current = controller
@@ -47,7 +47,7 @@ export function useMediaPages(token: string) {
         setLoading(false)
       }
     }
-  }, [query, token])
+  }, [query, token, enabled])
 
   useEffect(() => {
     setPage(undefined)

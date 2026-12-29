@@ -27,20 +27,22 @@ const editorAudit: Plugin = {
     this.emitFile({ type: 'asset', fileName: 'studio/editor-assets.json', source: JSON.stringify(entries) })
   },
   writeBundle(_options, bundle) {
-    const graph: Record<string, { imports: string[]; dynamic: string[]; editor: string[]; math: boolean }> = {}
+    const graph: Record<string, { imports: string[]; dynamic: string[]; editor: string[]; math: boolean; manager: boolean }> = {}
     for (const item of Object.values(bundle)) {
       if (item.type !== 'chunk') continue
       const editor = new Set<string>()
       let math = false
+      let manager = false
       for (const [id, mod] of Object.entries(item.modules)) {
         if (!mod.renderedLength) continue
         const path = id.replaceAll('\\', '/')
         if (path.includes('/node_modules/katex/') || path.endsWith('/src/lib/math.ts')) math = true
+        if (/\/studio\/(SettingsDesk|ResumeDesk|CatalogDesk)\.tsx$/.test(path)) manager = true
         const pkg = path.match(/\/node_modules\/(@(?:codemirror|lezer)\/[^/]+)/)?.[1]
         if (pkg) editor.add(pkg)
         if (path.endsWith('/studio/MarkdownEditor.tsx')) editor.add('MarkdownEditor')
       }
-      graph[item.fileName] = { imports: item.imports, dynamic: item.dynamicImports, editor: [...editor], math }
+      graph[item.fileName] = { imports: item.imports, dynamic: item.dynamicImports, editor: [...editor], math, manager }
     }
     mkdirSync('.astro', { recursive: true })
     writeFileSync('.astro/studio-chunks.json', JSON.stringify(graph))
@@ -52,7 +54,7 @@ export default defineConfig({
   output: 'static',
   integrations: [
     react(),
-    sitemap({ filter: (page) => !['/studio/', '/blog/read/'].includes(new URL(page).pathname) }),
+    sitemap({ filter: (page) => !['/studio/', '/blog/read/', '/works/view/'].includes(new URL(page).pathname) }),
   ],
   vite: {
     server: {

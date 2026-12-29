@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { ArrowUpRight, CalendarDays, Clock3, RotateCw } from 'lucide-react'
 import { presets, type PublishedPost } from '../../lib/api'
 import { site } from '../../config/site'
-import { projects, kinds, projectTitle } from '../../config/projects'
+import { mergeWorks, workCategory, workTitle, type WorksData } from '../../lib/showcase'
 import { useRemote, useStudioPreview } from '../../lib/remote'
 import { imageReferrerPolicy } from '../../lib/mediaPolicy'
 import { recordView } from '../../lib/metrics'
@@ -59,6 +59,7 @@ export default function OnlineReader({ posts }: { posts: Listing[] }) {
   const visible = data?.status === 'published' && data.slug === slug ? data : undefined
   const post = preview.data && preview.data.slug === slug ? preview.data : visible
   const restricted = post?.status === 'private' || post?.status === 'draft'
+  const works = useRemote<WorksData>(post?.related_projects?.length ? '/api/works' : '')
   const local = posts.find((p) => p.slug === slug)
   useEffect(() => {
     if (status !== 404 || !slug || restricted) {
@@ -120,7 +121,7 @@ export default function OnlineReader({ posts }: { posts: Listing[] }) {
     )
   const count = words(post.content_md)
   const published = publicationDate(post)
-  const related = projects.filter((p) => post.related_projects.includes(p.slug))
+  const related = mergeWorks(works.data).filter((p) => post.related_projects.includes(p.slug))
   return (
     <div className="article-grid">
       <article className="article panel" data-preset={post.style_preset}>
@@ -180,7 +181,7 @@ export default function OnlineReader({ posts }: { posts: Listing[] }) {
             <h2>关联作品</h2>
             <div>
               {related.map((p) => (
-                <a className="project-link" key={p.slug} href={'/works/' + p.slug + '/'}>
+                <a className="project-link" key={p.slug} href={p.href}>
                   <img
                     src={p.cover}
                     alt=""
@@ -190,8 +191,8 @@ export default function OnlineReader({ posts }: { posts: Listing[] }) {
                     referrerPolicy={imageReferrerPolicy(p.cover)}
                   />
                   <div>
-                    <small className="mono">{kinds[p.kind]}</small>
-                    <strong>{projectTitle(p)}</strong>
+                    <small className="mono">{workCategory(p)}</small>
+                    <strong>{workTitle(p)}</strong>
                   </div>
                   <ArrowUpRight size={17} />
                 </a>
