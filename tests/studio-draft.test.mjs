@@ -812,6 +812,59 @@ test('先打开新稿再收到远端列表，只为未编辑的新稿补查孤�
   }
 })
 
+test('私密稿编辑只写本机快照，恢复和主动保存保留状态、次专栏、来源键', async (t) => {
+  const current = {
+    ...start, status: 'private', columns: ['随笔', '数学'],
+    source_platform: 'csdn', source_id: 'test-001',
+  }
+  const first = setup(t, current)
+  await first.model().edit(current.slug)
+  first.model().update({ content_md: '本地改动' })
+  first.model()
+  await first.tick(1500)
+  await first.model().save('draft', 'auto')
+  assert.equal(first.writes().length, 0)
+  window.dispatchEvent(new Event('pagehide'))
+  const again = setup(t, current, first.records, first.session)
+  await again.model().edit(current.slug)
+  again.model().restore(again.model().snapshot)
+  const draft = again.model().draft
+  assert.equal(draft.content_md, '本地改动')
+  assert.equal(draft.status, 'private')
+  again.responses.push([200, { ...current, ...draft }])
+  await again.model().save(draft.status)
+  const [request] = again.writes()
+  assert.equal(request.method, 'PUT')
+  assert.equal(request.body.status, 'private')
+  assert.deepEqual(request.body.columns, current.columns)
+  assert.equal(request.body.source_id, current.source_id)
+  assert.equal(request.body.source_platform, current.source_platform)
+  assert.equal(again.records.size, 0)
+})
+
+test('已发布改私密先确认，静态归档禁止该操作', async (t) => {
+  for (const has_source of [false, true]) {
+    const { model, writes, responses } = setup(t, { ...start, status: 'published', has_source })
+    await model().edit(start.slug)
+    await setImmediate()
+    let question
+    globalThis.confirm = (message) => { question = message; return false }
+    await model().save('private')
+    assert.equal(writes().length, 0)
+    if (has_source) {
+      assert.equal(question, undefined)
+      assert.match(model().message, /静态归档/)
+    } else {
+      assert.match(question, /切换后将立即从公开列表、搜索与订阅中隐藏/)
+      globalThis.confirm = () => true
+      responses.push([200, { ...start, status: 'private' }])
+      await model().save('private')
+      assert.equal(writes()[0].body.status, 'private')
+      assert.equal(model().draft.status, 'private')
+    }
+  }
+})
+
 test('同一文章列表换令牌重拉时，静态归档标记与草稿限制不闪断', async (t) => {
   const { model, props, writes } = setup(t, { ...start, status: 'published', has_source: true })
   await model().edit(start.slug)

@@ -3,6 +3,8 @@ import DOMPurify from 'dompurify'
 import { outlineTokens } from './scrollSync'
 import { enhanceCode } from './codeBlocks'
 import { headingAnchors } from './headingAnchors'
+import { mathLexer, type Formula } from './mathTokens'
+import { imageAlignment, imageReferrerPolicy } from './mediaPolicy'
 
 export type Heading = { id: string; text: string; sub: boolean }
 
@@ -27,7 +29,9 @@ export function renderMarkdown(
   // 任务项以只读字符保留勾选状态，表单控件不进入清洗白名单。
   const renderer = new marked.Renderer()
   renderer.checkbox = ({ checked }) => (checked ? '☑︎ ' : '☐ ')
-  const { tokens, positions } = outlineTokens(source)
+  const mathMarker = 'km-math-' + Math.random().toString(36).slice(2) + '-'
+  const math = mathLexer(mathMarker)
+  const { tokens, positions } = outlineTokens(source, math.lex)
   const heading = renderer.heading.bind(renderer)
   // 临时类名只在本次清洗中传递行号，外部 HTML 的 data-* 仍不放行。
   const marker = 'km-outline-' + Math.random().toString(36).slice(2) + '-'
@@ -81,7 +85,19 @@ export function renderMarkdown(
     return []
   }
   // 输入的类名不能影响页面控件。只读取围栏语言，图标和复制按钮均在清洗后创建。
+  const formulas = new Map<HTMLElement, Formula>()
   for (const el of fragment.querySelectorAll('[class]')) {
+    if (el.tagName === 'KBD' && el.className.startsWith(mathMarker) && !el.closest('pre,code')) {
+      const formula = math.formulas[Number(el.className.slice(mathMarker.length))]
+      if (formula) {
+        const node = document.createElement('span')
+        node.textContent = formula.raw
+        node.className = formula.display ? 'md-formula display-math' : 'md-formula'
+        el.replaceWith(node)
+        formulas.set(node, formula)
+        continue
+      }
+    }
     if (el instanceof HTMLElement && el.className.startsWith(marker) && /^H[1-6]$/.test(el.tagName))
       el.dataset.sourceLine = el.className.slice(marker.length)
     const language = el.className.match(/^language-([\w+-]{1,32})$/i)?.[1]
@@ -115,7 +131,10 @@ export function renderMarkdown(
     }
     img.alt = img.alt || '文章配图'
     img.loading = 'lazy'
-    img.referrerPolicy = 'no-referrer'
+    const src = img.getAttribute('src') || ''
+    img.referrerPolicy = imageReferrerPolicy(src)
+    const align = imageAlignment(src)
+    if (align) img.classList.add(align)
     if (zoom && !img.closest('a')) {
       const button = document.createElement('button')
       button.type = 'button'
@@ -154,6 +173,12 @@ export function renderMarkdown(
         /* 不支持的语言保留纯文本 */
       })
   root.replaceChildren(fragment)
+  if (formulas.size && !signal.aborted)
+    void import('./math')
+      .then(({ typeset }) => typeset(formulas, signal))
+      .catch(() => {
+        /* 弱网下保留已插入的公式源码 */
+      })
   enhanceCode(root, signal)
   return headings
 }

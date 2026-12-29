@@ -30,6 +30,7 @@ class Settings:
     cos_secret_key: str = field(default="", repr=False)
     cos_cdn_base: str = ""
     cos_prefix: str = "blog"
+    metrics_enabled: bool = True
 
     def __post_init__(self):
         if self.media_storage not in {"local", "cos"}:

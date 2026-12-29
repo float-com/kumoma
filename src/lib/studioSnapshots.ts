@@ -4,6 +4,7 @@ export const blankArticle: Article = {
   title: '',
   slug: '',
   category: '随笔',
+  columns: [],
   summary: '',
   tags: [],
   style_preset: 'paper',
@@ -15,6 +16,27 @@ export const blankArticle: Article = {
   status: 'draft',
   migrated_from: null,
   original_url: null,
+  source_platform: null,
+  source_id: null,
+}
+export const statusLabels = {
+  draft: '草稿',
+  published: '已发布',
+  private: '仅自己可见',
+} satisfies Record<Article['status'], string>
+
+// 兼容只有主分类的旧记录。空专栏配合“未分类”表示无专栏归档。
+export function articleColumns(columns: string[] | undefined, category: string) {
+  const items = [...new Set(columns?.map((item) => item.trim()).filter(Boolean))]
+  if (items.length) return items
+  const fallback = category.trim()
+  return fallback && fallback !== '未分类' ? [fallback] : []
+}
+
+export function columnsError(columns: string[]) {
+  return columns.length > 8 || columns.some((item) => Array.from(item).length > 32)
+    ? '最多填写 8 个专栏，每个专栏不超过 32 字。'
+    : ''
 }
 export type Snapshot = {
   version: 1
@@ -142,7 +164,9 @@ function valid(value: Snapshot, now: number) {
     [d.title, d.slug, d.summary, d.category, d.content_md].every((s) => typeof s === 'string') &&
     [d.cover, d.series, d.original_url, d.migrated_from].every((s) => s === null || typeof s === 'string') &&
     (d.series_order === null || Number.isInteger(d.series_order)) &&
-    ['draft', 'published'].includes(d.status) &&
+    ['draft', 'published', 'private'].includes(d.status) &&
+    (d.columns === undefined || strings(d.columns)) &&
+    [d.source_platform, d.source_id].every((s) => s == null || typeof s === 'string') &&
     ['paper', 'night', 'hud', 'journal'].includes(d.style_preset) &&
     strings(d.tags) &&
     strings(d.related_projects)

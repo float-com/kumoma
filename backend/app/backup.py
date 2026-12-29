@@ -24,12 +24,14 @@ def backup_dir() -> Iterator[Path]:
 def markdown(post: dict) -> str:
     front = {
         "slug": post["slug"], "title": post["title"], "summary": post["summary"],
-        "pubDate": post["created_at"], "updatedDate": post["updated_at"],
-        "category": post["category"], "tags": post["tags"], "cover": post["cover"],
+        "pubDate": post["published_at"] or post["created_at"],
+        "createdAt": post["created_at"], "updatedDate": post["updated_at"],
+        "category": post["category"], "columns": post["columns"], "tags": post["tags"], "cover": post["cover"],
         "stylePreset": post["style_preset"], "series": post["series"],
         "seriesOrder": post["series_order"], "relatedProjects": post["related_projects"],
         "migratedFrom": post["migrated_from"], "originalUrl": post["original_url"],
-        "status": post["status"], "draft": post["status"] == "draft", "likes": post["likes"],
+        "sourcePlatform": post["source_platform"], "sourceId": post["source_id"],
+        "status": post["status"], "draft": post["status"] != "published", "likes": post["likes"],
     }
     header = yaml.safe_dump(
         {k: v for k, v in front.items() if v is not None}, allow_unicode=True, sort_keys=False,

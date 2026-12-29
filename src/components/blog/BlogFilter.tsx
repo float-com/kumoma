@@ -1,14 +1,48 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { navigate } from 'astro:transitions/client'
 import { ChevronDown, Search, Shuffle } from 'lucide-react'
-import { useRemote } from '../../lib/remote'
-import { mergePosts, filterPosts } from '../../lib/articles'
-import type { PostSummary } from '../../lib/api'
+import { useRemote, useStudioPreview } from '../../lib/remote'
+import { columnsOf, readUrl, mergePosts, filterPosts } from '../../lib/articles'
+import { siteDate } from '../../lib/siteDate'
+import type { EditorEntry, PostSummary } from '../../lib/api'
 import PostList, { type Post } from './PostList'
+
+const batch = 30
 
 export default function BlogFilter({ posts: staticPosts }: { posts: Post[] }) {
   const { data, error, reload } = useRemote<PostSummary[]>('/api/posts')
-  const posts = mergePosts(staticPosts, data)
+  const studio = useStudioPreview<EditorEntry[]>('/api/studio/posts')
+  const privateEntries = studio.data?.filter((entry) => entry.status === 'private') ?? []
+  const [privateOnly, setPrivateOnly] = useState(false)
+  const viewingPrivate = privateOnly && privateEntries.length > 0
+  const posts: Post[] = viewingPrivate
+    ? privateEntries.map((p) => ({
+        title: p.title,
+        slug: p.slug,
+        href: readUrl(p.slug) + '&preview=studio',
+        date: siteDate(p.updated_at),
+        timestamp: Date.parse(p.updated_at),
+        preset: p.style_preset,
+        category: p.category || p.columns?.[0] || '未分类',
+        columns: columnsOf(p),
+        tags: p.tags || [],
+        summary: p.summary || '',
+        relatedProjects: [],
+        series: undefined,
+        seriesOrder: undefined,
+        minutes: 0,
+        words: 0,
+      }))
+    : mergePosts(staticPosts, data)
+  const [shown, setShown] = useState(batch)
+  const [expanded, setExpanded] = useState(false)
+  useEffect(() => {
+    if (typeof location === 'undefined') return
+    const params = new URLSearchParams(location.search)
+    setCategory(params.get('category') || '')
+    setTag(params.get('tag') || '')
+  }, [])
+  const columns = [...new Set(posts.flatMap(columnsOf))]
   const [category, setCategory] = useState('')
   const [tag, setTag] = useState('')
   const [showTags, setShowTags] = useState(false)
@@ -18,12 +52,53 @@ export default function BlogFilter({ posts: staticPosts }: { posts: Post[] }) {
   return (
     <>
       <div className="blog-tools">
-        <div className="filters" role="group" aria-label="文章分类">
-          {['', ...new Set(posts.map((p) => p.category).filter(Boolean))].map((c) => (
-            <button key={c} className="cut" aria-pressed={category === c} onClick={() => setCategory(c)}>
+        <div
+          className="filters"
+          role="group"
+          aria-label="文章分类"
+          data-collapsed={columns.length > 5 && !expanded}
+        >
+          {privateEntries.length > 0 && (
+            <button
+              type="button"
+              className="cut"
+              aria-pressed={viewingPrivate}
+              onClick={() => {
+                setPrivateOnly(!viewingPrivate)
+                setCategory('')
+                setTag('')
+                setQuery('')
+                setShown(batch)
+                setExpanded(false)
+              }}
+            >
+              🔒 仅自己可见（{privateEntries.length}）
+            </button>
+          )}
+          {['', ...columns].map((c, i) => (
+            <button
+              key={c}
+              className="cut"
+              aria-pressed={category === c}
+              data-extra={i > 2}
+              onClick={() => {
+                setCategory(c)
+                setShown(batch)
+              }}
+            >
               {c === '全部' ? '分类「全部」' : c || '全部'}
             </button>
           ))}
+          {columns.length > 5 && (
+            <button
+              type="button"
+              className="column-toggle"
+              aria-expanded={expanded}
+              onClick={() => setExpanded(!expanded)}
+            >
+              {expanded ? '收起专栏' : '展开全部专栏'}
+            </button>
+          )}
         </div>
         <label className="search-box">
           <Search size={18} />
@@ -31,7 +106,10 @@ export default function BlogFilter({ posts: staticPosts }: { posts: Post[] }) {
             type="search"
             aria-label="搜索文章"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value)
+              setShown(batch)
+            }}
             placeholder="搜索文章…"
           />
         </label>
@@ -75,7 +153,10 @@ export default function BlogFilter({ posts: staticPosts }: { posts: Post[] }) {
               key={t}
               className="chip foil"
               aria-pressed={tag === t}
-              onClick={() => setTag(t === tag ? '' : t)}
+              onClick={() => {
+                setTag(t === tag ? '' : t)
+                setShown(batch)
+              }}
             >
               # {t}
             </button>
@@ -91,7 +172,17 @@ export default function BlogFilter({ posts: staticPosts }: { posts: Post[] }) {
         </p>
       )}
       <section className="panel blog-results">
-        <PostList posts={results} />
+        <PostList posts={results.slice(0, shown)} />
+        {results.length > shown && (
+          <div className="blog-more">
+            <button className="btn outline" type="button" onClick={() => setShown(shown + batch)}>
+              加载更多（剩余 {results.length - shown} 篇）
+            </button>
+            <button className="more" type="button" onClick={() => setShown(results.length)}>
+              展开全部
+            </button>
+          </div>
+        )}
         {!results.length && (
           <div className="empty">
             没有匹配的文章。
@@ -101,6 +192,7 @@ export default function BlogFilter({ posts: staticPosts }: { posts: Post[] }) {
                 setCategory('')
                 setQuery('')
                 setShowTags(false)
+                setShown(batch)
               }}
             >
               清空筛选

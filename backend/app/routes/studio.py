@@ -1,7 +1,7 @@
 from pathlib import Path
 import sqlite3
 
-from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 
 from ..auth import require_admin
@@ -26,10 +26,11 @@ def online(conn: sqlite3.Connection, slug: str):
 @router.get("/posts")
 def list_posts(conn: DB, request: Request):
     rows = conn.execute("""
-        SELECT id,slug,title,style_preset,status,created_at,updated_at FROM posts
+        SELECT id,slug,title,summary,category,columns_json,tags_json,style_preset,status,
+               source_platform,source_id,created_at,published_at,updated_at FROM posts
         WHERE content_md IS NOT NULL ORDER BY updated_at DESC, id DESC
     """)
-    return [{**dict(row), "has_source": row["slug"] in request.app.state.static_posts} for row in rows]
+    return [{**as_post(row), "has_source": row["slug"] in request.app.state.static_posts} for row in rows]
 
 
 @router.get("/posts/{slug}")
@@ -55,7 +56,9 @@ def create_post(body: Post, conn: DB):
             else:
                 insert_post(conn, data)
             return as_post(online(conn, body.slug))
-    except sqlite3.IntegrityError:
+    except sqlite3.IntegrityError as error:
+        if "posts.source_platform" in str(error):
+            raise HTTPException(409, "该来源文章已导入，请打开已有文章进行编辑") from None
         raise HTTPException(409, "该 Slug 已被静态或在线文章使用") from None
 
 
@@ -77,8 +80,12 @@ def edit_post(slug: Slug, body: PostUpdate, request: Request, conn: DB):
             conn.execute("BEGIN IMMEDIATE")
             existing = online(conn, slug)
             check_version(existing, body.expected_updated_at)
-            if slug in request.app.state.static_posts and (slug != body.slug or body.status == "draft"):
-                raise HTTPException(409, "静态源文件仍在发布，请先移除静态源并重建，再改名或转为草稿")
+            if slug in request.app.state.static_posts and (slug != body.slug or body.status != "published"):
+                raise HTTPException(409, "静态源文件仍在发布，请先移除静态源并重建，再改名、转为草稿或设为私密")
+            # 旧客户端没有来源标识字段，编辑正文时不能丢失迁移身份。
+            for key in ("source_platform", "source_id"):
+                if key not in body.model_fields_set:
+                    data[key] = existing[key]
             now = timestamp()
             first = existing["published_at"]
             if first is None and body.status == "published":
@@ -87,7 +94,9 @@ def edit_post(slug: Slug, body: PostUpdate, request: Request, conn: DB):
                         updated_at=next_revision(now, existing["updated_at"]))
             update_post(conn, slug, data)
             return as_post(online(conn, body.slug))
-    except sqlite3.IntegrityError:
+    except sqlite3.IntegrityError as error:
+        if "posts.source_platform" in str(error):
+            raise HTTPException(409, "该来源文章已导入，请打开已有文章进行编辑") from None
         raise HTTPException(409, "该 Slug 已被其他文章使用") from None
 
 
@@ -102,6 +111,7 @@ def delete_post(slug: Slug, request: Request, conn: DB, expected_updated_at: str
             # 移除导入的在线副本，保留原静态页面的评论和赞。
             conn.execute("""
                 UPDATE posts SET content_md=NULL, word_count=0, title=:title, summary='', category='', tags_json='[]',
+                    columns_json='[]', source_platform=NULL, source_id=NULL,
                     style_preset='paper', cover=NULL, series=NULL, series_order=NULL, related_projects_json='[]',
                     status='published', migrated_from=NULL, original_url=NULL, created_at=:date,
                     published_at=:date, updated_at=:revision
@@ -178,16 +188,37 @@ def upload(file: UploadFile, request: Request, conn: DB):
 
 
 @router.get("/media")
-def media(conn: DB):
-    return [dict(row) for row in conn.execute("SELECT * FROM media_assets ORDER BY id DESC")]
+def media(conn: DB, response: Response, limit: int | None = Query(None, ge=1, le=200),
+          offset: int = Query(0, ge=0, le=2**63 - 1), q: str = ""):
+    where = " WHERE instr(lower(filename),lower(:q))>0 OR instr(lower(url),lower(:q))>0" if q.strip() else ""
+    params = {"q": q.strip(), "limit": limit if limit is not None else -1, "offset": offset}
+    # 总量与当前页来自同一读快照。未指定 limit 的旧客户端仍得到完整数组。
+    with conn:
+        conn.execute("BEGIN")
+        total = conn.execute("SELECT COUNT(*) FROM media_assets" + where, params).fetchone()[0]
+        response.headers["X-Total-Count"] = str(total)
+        rows = conn.execute("SELECT * FROM media_assets" + where +
+                            " ORDER BY id DESC LIMIT :limit OFFSET :offset", params)
+        return [dict(row) for row in rows]
 
 
 @router.delete("/media/{id}", status_code=204)
-def remove_media(id: int, request: Request, conn: DB, expected_url: str | None = None):
+def remove_media(id: int, request: Request, conn: DB, expected_url: str | None = None, force: bool = False):
     row = require_identity(conn.execute("SELECT url FROM media_assets WHERE id=?", (id,)).fetchone(), expected_url)
     url = row["url"]
     if expected_url is not None and url != expected_url:
         raise HTTPException(409, "图片列表已过期，请刷新后重新确认。")
+    if not force:
+        posts = [dict(row) for row in conn.execute("""
+            SELECT slug,title,status FROM posts WHERE cover=:url OR instr(content_md,:url)>0 ORDER BY id
+        """, {"url": url})]
+        notes = [row["id"] for row in conn.execute("SELECT id FROM notes WHERE image=? ORDER BY id", (url,))]
+        if posts or notes:
+            raise HTTPException(409, detail={
+                "code": "MEDIA_IN_USE",
+                "message": "该图片仍被文章或微动态引用，删除后将导致图片无法加载。",
+                "posts": posts, "notes": notes,
+            })
     # 本地和 COS 均按不可复用的 URL 幂等删除。存储等待期间不持有 SQLite 写锁。
     try:
         request.app.state.media_storage.delete(url)

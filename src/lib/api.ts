@@ -21,7 +21,10 @@ export interface Article {
   cover: string | null
   migrated_from: string | null
   original_url: string | null
-  status: 'draft' | 'published'
+  status: 'draft' | 'published' | 'private'
+  columns?: string[]
+  source_platform?: string | null
+  source_id?: string | null
 }
 export interface PublishedPost extends Article {
   id: number
@@ -34,8 +37,8 @@ export interface PublishedPost extends Article {
 export type PostSummary = Omit<PublishedPost, 'is_static' | 'content_md'> & { word_count: number }
 export type EditorEntry = Pick<
   PublishedPost,
-  'slug' | 'title' | 'status' | 'updated_at' | 'id' | 'style_preset'
-> & { has_source: boolean }
+  'slug' | 'title' | 'status' | 'updated_at' | 'id' | 'style_preset' | 'columns' | 'published_at'
+> & Partial<Pick<Article, 'category' | 'source_platform' | 'source_id' | 'tags' | 'summary'>> & { has_source: boolean }
 export type OnlineNote = {
   id: number
   tag: string
@@ -110,11 +113,13 @@ type Options = {
   signal?: AbortSignal
   timeout?: number
   zip?: boolean
+  silent?: boolean
+  responseHeaders?: (headers: Headers) => void
 }
 
 export async function api<T>(
   path: string,
-  { method = 'GET', body, token, signal, timeout = 8000, zip = false }: Options = {},
+  { method = 'GET', body, token, signal, timeout = 8000, zip = false, silent, responseHeaders }: Options = {},
 ): Promise<T> {
   const controller = new AbortController()
   const abort = () => controller.abort()
@@ -136,6 +141,7 @@ export async function api<T>(
       redirect: 'error',
       signal: controller.signal,
     })
+    if (response.ok) responseHeaders?.(response.headers)
     if (response.status === 204) return undefined as T
     if (zip && response.ok && response.headers.get('content-type')?.startsWith('application/zip')) {
       const filename = response.headers.get('content-disposition')?.match(/kumoma-backup-\d{8}\.zip/)?.[0]
@@ -151,7 +157,7 @@ export async function api<T>(
       }
     }
     if (!response.ok || data === null || zip) {
-      if (response.status === 401 && token && !signal?.aborted)
+      if (response.status === 401 && token && !silent && !signal?.aborted)
         document.dispatchEvent(new CustomEvent('kumoma:auth-expired', { detail: { token } }))
       const detail = data?.detail
       const structured = detail && typeof detail === 'object' ? detail : undefined

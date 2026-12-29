@@ -31,7 +31,7 @@ def rss(request: Request, conn: DB):
 
 @router.post("/metrics/view")
 def count_view(body: PageView, request: Request, conn: DB):
-    return {"counted": record_view(request, conn, body)}
+    return {"counted": request.app.state.settings.metrics_enabled and record_view(request, conn, body)}
 
 
 @router.get("/site-now")
@@ -47,16 +47,19 @@ def posts(conn: DB, category: str = Query("", max_length=32), tag: str = Query("
           q: str = Query("", max_length=150)):
     # 部分索引只含有正文的已发布文章。普通列表无需载入正文，显式 q 仍支持全文检索。
     query = """
-        SELECT id,slug,title,summary,category,tags_json,style_preset,cover,series,
-               series_order,related_projects_json,status,migrated_from,original_url,
+        SELECT id,slug,title,summary,category,columns_json,tags_json,style_preset,cover,series,
+               series_order,related_projects_json,status,migrated_from,original_url,source_platform,source_id,
                likes,created_at,published_at,updated_at,word_count
         FROM posts INDEXED BY published_online WHERE status='published' AND content_md IS NOT NULL
-          AND (:category='' OR category=:category)
+          AND (:category='' OR category=:category OR EXISTS (
+              SELECT 1 FROM json_each(columns_json) WHERE value=:category
+          ))
           AND (:tag='' OR EXISTS (SELECT 1 FROM json_each(tags_json) WHERE value=:tag))
     """
     if q.strip():
         query += """
-          AND instr(lower(title||' '||summary||' '||category||' '||tags_json||' '||content_md),lower(:q))>0
+          AND instr(lower(title||' '||summary||' '||category||' '||columns_json||' '||
+                          tags_json||' '||content_md),lower(:q))>0
         """
     rows = conn.execute(query + " ORDER BY COALESCE(published_at,created_at) DESC, id DESC",
                         {"category": category.strip(), "tag": tag.strip(), "q": q.strip()})

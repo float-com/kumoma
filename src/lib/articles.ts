@@ -38,10 +38,21 @@ export function filterPosts(posts: Listing[], category: string, tag: string, que
   const term = query.trim().toLowerCase()
   return posts.filter(
     (p) =>
-      (!category || category === p.category) &&
+      (!category || category === p.category || p.columns?.includes(category)) &&
       (!tag || p.tags.includes(tag)) &&
-      [p.title, p.summary, p.category, p.series, ...p.tags].join(' ').toLowerCase().includes(term),
+      [p.title, p.summary, p.category, ...(p.columns ?? []), p.series, ...p.tags]
+        .join(' ')
+        .toLowerCase()
+        .includes(term),
   )
+}
+
+export function columnsOf(p: { category?: string; columns?: string[] }) {
+  return p.columns?.length ? p.columns : p.category ? [p.category] : []
+}
+
+export function categoryUrl(name: string) {
+  return '/blog/?category=' + encodeURIComponent(name)
 }
 
 // 旧接口仅有创建时间。新稿从第一次公开开始排序，修改或撤回重发不顶帖。
@@ -53,11 +64,13 @@ export function publicationDate(post: Pick<PostSummary, 'published_at' | 'create
 export function mergePosts(local: Listing[], online: PostSummary[] = []): Listing[] {
   const seen = new Map(local.map((post) => [post.slug, post]))
   for (const p of online) {
+    if (p.status && p.status !== 'published') continue
     const published = publicationDate(p)
     seen.set(p.slug, {
       slug: p.slug,
       title: p.title,
       category: p.category,
+      columns: columnsOf(p),
       summary: p.summary,
       tags: p.tags,
       date: siteDate(published),

@@ -237,6 +237,31 @@ Pop-Location
 
 ## 📝 写静态文章与迁移 CSDN
 
+### 本地归档预演
+
+已整理的归档使用独立的 Python 命令。旧的静态导入命令仍供普通单篇或静态目录使用。**请勿把含私密文章的归档放到仓库、站点静态目录、日常图床或云端。**
+
+1. 准备含 `manifest.json`、`文章/<ID>/metadata.json`、原始文件和图像的只读归档，以及按专栏整理的目录。仅将已审核的公开稿加入仓库外的允许名单。
+2. 允许名单使用 JSON。字段 `manifest_sha256` 填可信清单的完整 SHA-256，`counts` 按归档填写 `public`、`private`、`read_need_vip` 和 `restricted_images`（受限图按内容去重，未出现的权限类型省略）。`samples` 是文章数字 ID 到人工核准的整理稿完整 SHA-256 的对象，最多八项。用 PowerShell 的 `Get-FileHash -Algorithm SHA256` 核实后填入小写摘要。不要把未核对的现有文件直接当作可信基准。
+3. 以下变量分别指向仓库外的原始目录、整理目录和允许名单文件。预演工作目录必须位于系统临时目录下。先确认核对结果，再运行第二条命令。
+
+```powershell
+$cli = 'backend\scripts\migrate_csdn_archive.py'
+$inputs = @('--archive', $archive, '--organized', $organized, '--allowlist', $allowlist)
+backend\.venv\Scripts\python.exe -B $cli @inputs --dry-run
+backend\.venv\Scripts\python.exe -B $cli @inputs --stage-a-preview --workspace "$env:TEMP\kumoma-preview" --serve 8765
+```
+
+预演只在临时目录生成独立库、图片和私有台账。`--serve` 仅在回环地址提供台账内的图片，按 Ctrl+C 退出。默认两个并发任务，复跑同一清单时核对已有文件、补齐缺图并保留人工编辑。预演内容只供本机使用，禁止将其替换到正式库。表结构升级会在普通服务下次启动时执行，连接任何已有正式库前请先按上节验证备份。
+
+### 写作台与图片权限
+
+在线文章支持草稿、仅自己可见和已发布三种状态。首个专栏同步为主分类，最多八个专栏。在同一标签页登录后，可从博客筛选栏查看私密稿。**文章可见性不控制图片 URL 的访问权限。** 上传到公开图床的文件可能被直接读取，后台备份也包含非公开稿，请单独保管。动态 RSS 只输出最近 50 篇公开文章。
+
+构建前可配置 `PUBLIC_MEDIA_CDN_ORIGIN` 为自家图片域名的 HTTPS 源。未配置时取 `PUBLIC_HERO_MEDIA_BASE` 的源。自家跨域图片只发送来源站点，其他外链不发送来源。两个变量都会用于浏览器，禁止填写密钥。
+
+### 原有静态导入
+
 静态博客集合与校验规则统一定义在 [src/content.config.ts](src/content.config.ts)，仅读取 `src/content/blog/` 第一层 `*.md`（Slug 1–96 字符，保留 `read` 给在线阅读器）。正文支持代码高亮、折叠复制与按需加载的 Mermaid 架构图。
 
 将 CSDN 导出的单篇 `.md` 或整个目录一键迁移（内置 `--dry-run` 预检、去水印参数优先拉取原图、本地化落盘至 `public/images/blog/<slug>/`、YAML 1.1 歧义标量自动加引号、防同源覆盖与下载失败保护）：

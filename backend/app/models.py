@@ -47,17 +47,30 @@ class Post(Form):
     summary: str = Field(default="", max_length=500)
     content_md: Annotated[str, StringConstraints(strip_whitespace=False, max_length=500_000)] = ""
     category: Tag = "随笔"
+    columns: list[Tag] = Field(default_factory=list, max_length=8)
     tags: list[Tag] = Field(default_factory=list, max_length=18)
     style_preset: Preset = "paper"
     cover: str | None = Field(default=None, max_length=2048)
     series: str | None = Field(default=None, max_length=80)
     series_order: int | None = Field(default=None, ge=1, le=100000)
     related_projects: list[Slug] = Field(default_factory=list, max_length=40)
-    status: Literal["draft", "published"] = "draft"
+    status: Literal["draft", "published", "private"] = "draft"
     migrated_from: str | None = Field(default=None, max_length=80)
     original_url: str | None = Field(default=None, max_length=2048)
+    source_platform: str | None = Field(default=None, max_length=32)
+    source_id: Annotated[str, StringConstraints(
+        strip_whitespace=False, max_length=80, pattern=r"^[a-zA-Z0-9._-]+$",
+    )] | None = None
 
     _links = field_validator("cover", "original_url")(safe_url)
+
+    @model_validator(mode="before")
+    @classmethod
+    def primary_column(cls, data):
+        # 客户端只要给出专栏，过时或留空的旧分类字段就不参与校验。
+        if isinstance(data, dict) and isinstance(data.get("columns"), list) and data["columns"]:
+            return {**data, "category": data["columns"][0]}
+        return data
 
     @field_validator("series_order", mode="before")
     @classmethod
@@ -66,15 +79,17 @@ class Post(Form):
             raise ValueError("系列篇序应为 1 到 100000 的整数")
         return value
 
-    @field_validator("tags", "related_projects")
+    @field_validator("columns", "tags", "related_projects")
     @classmethod
     def deduplicate(cls, items: list[str]) -> list[str]:
         return list(dict.fromkeys(items))
 
     @model_validator(mode="after")
-    def check_content(self):
+    def normalize_post(self):
         if self.status == "published" and not self.content_md.strip():
             raise ValueError("发布前请填写正文")
+        if not self.columns and self.category != "未分类":
+            self.columns = [self.category]
         return self
 
 

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } fro
 import { ArrowUpRight, ChevronLeft, CloudAlert, Crosshair, Save, Send } from 'lucide-react'
 import { ApiError, errorText, upload, uploadSummary, type UploadResult, type Preset } from '../../lib/api'
 import { words, readUrl } from '../../lib/articles'
+import { imageReferrerPolicy } from '../../lib/mediaPolicy'
 import { notify } from '../../lib/feedback'
 import {
   linkScroll,
@@ -217,8 +218,9 @@ export default function EditorWorkspace({
   const pending = !!busy
   const locked = !editor || readOnly
   const titled = draft.title.trim()
-  const draftAction = published ? '转为草稿' : '保存草稿'
-  const state = published ? '已发布' : original ? '已存草稿' : '新草稿'
+  const privatePost = draft.status === 'private'
+  const draftAction = published ? '转为草稿' : privatePost ? '保存私密稿' : '保存草稿'
+  const state = published ? '已发布' : privatePost ? '仅自己可见' : original ? '已存草稿' : '新草稿'
   const timestamp = savedAt ? ' · ' + clockTime(savedAt) : ''
   function withEditor(action: (target: EditorHandle) => void) {
     if (!editor || readOnly) return
@@ -252,7 +254,7 @@ export default function EditorWorkspace({
             <span>1–150 字</span>
           </small>
         </label>
-        <span className="writer-state" data-published={published}>
+          <span className="writer-state" data-published={published} data-private={privatePost}>
           {state}
         </span>
         {published && (
@@ -439,7 +441,7 @@ export default function EditorWorkspace({
           >
             {titled && <h1>{draft.title}</h1>}
             {draft.cover && /^\/(?!\/)|^https?:\/\//.test(draft.cover) && (
-              <img className="article-cover" alt="封面预览" src={draft.cover} referrerPolicy="no-referrer" />
+              <img className="article-cover" alt="封面预览" src={draft.cover} referrerPolicy={imageReferrerPolicy(draft.cover)} />
             )}
             {!titled && !text && !draft.cover && <p className="empty-preview">实时预览</p>}
             <MarkdownView text={text} preset={preset} />
@@ -506,14 +508,14 @@ export default function EditorWorkspace({
             type="button"
             title={archived ? '静态归档不能转为草稿' : draftAction}
             disabled={archived || pending || missing}
-            onClick={() => void save('draft')}
+            onClick={() => void save(privatePost ? 'private' : 'draft')}
           >
             <Save size={16} />
             {draftAction}
           </button>
           <button className="btn primary cut" type="button" disabled={pending || missing} onClick={publish}>
             <Send size={16} />
-            {published ? '更新发布' : '发布文章'}
+            {published ? '更新发布' : privatePost ? '发布设置' : '发布文章'}
           </button>
         </div>
       </footer>

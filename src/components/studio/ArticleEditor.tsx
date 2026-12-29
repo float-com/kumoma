@@ -25,7 +25,6 @@ export default function ArticleEditor(props: EditorProps & { setDialogDirty: (di
     leave,
     save,
     draft,
-    published,
     conflict,
     comparing,
     setComparing,
@@ -54,11 +53,11 @@ export default function ArticleEditor(props: EditorProps & { setDialogDirty: (di
       if (e.isComposing || (!e.ctrlKey && !e.metaKey) || e.key.toLowerCase() !== 's') return
       e.preventDefault()
       if (!navigating && !e.repeat && !document.querySelector('dialog[open]'))
-        void save(published ? 'published' : 'draft')
+        void save(draft.status)
     }
     window.addEventListener('keydown', shortcut, true)
     return () => window.removeEventListener('keydown', shortcut, true)
-  }, [writing, published, save, navigating])
+  }, [writing, draft.status, save, navigating])
   useEffect(() => {
     if (comparing || model.missing) setPublishing(false)
   }, [comparing, model.missing])
@@ -110,7 +109,7 @@ export default function ArticleEditor(props: EditorProps & { setDialogDirty: (di
         <VersionDialog
           key={conflict.server.updated_at}
           server={conflict.server}
-          local={{ ...draft, tags: parseTags(model.tags) }}
+            local={{ ...draft, tags: parseTags(model.tags), status: conflict.intent }}
           intent={conflict.intent}
           version={model.version}
           message={conflict.message}
@@ -119,7 +118,7 @@ export default function ArticleEditor(props: EditorProps & { setDialogDirty: (di
           close={() => setComparing(false)}
           pull={model.pull}
           settings={publish}
-          switchIntent={() => void save(conflict.intent === 'draft' ? 'published' : 'draft')}
+            switchIntent={(intent) => void save(intent)}
           archived={model.archived}
           overwrite={() => void save(conflict.intent, 'overwrite')}
         />

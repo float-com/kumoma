@@ -108,6 +108,18 @@ for (const file of documents) {
 // 从最终 HTML 的入口（含 Astro islands、预加载和内联模块）追踪静态及动态依赖。
 const graph = JSON.parse(await readFile('.astro/studio-chunks.json', 'utf8'))
 const editorFiles = Object.keys(graph).filter((file) => graph[file].editor.length)
+const mathFiles = Object.keys(graph).filter((file) => graph[file].math)
+if (!mathFiles.length) throw Error('未找到 KaTeX 动态入口')
+const mathCSS = []
+for (const file of files.filter((name) => name.endsWith('.css'))) {
+  if (/\.katex\s*\{/.test(await readFile(resolve(root, file), 'utf8'))) mathCSS.push(file.split(sep).join('/'))
+}
+if (!mathCSS.length) throw Error('未找到 KaTeX 样式')
+function checkMath(html, label) {
+  const initial = linkedChunks(graph, html, false)
+  if (mathFiles.some((f) => initial.has(f)) || mathCSS.some((f) => html.includes('/' + f))
+    || /KaTeX_[\w-]+\.\w+\.woff/i.test(html)) throw Error('入口提前加载 KaTeX ' + label)
+}
 if (
   !editorFiles.some((file) => graph[file].editor.includes('MarkdownEditor')) ||
   !editorFiles.some((file) => graph[file].editor.includes('@codemirror/view'))
@@ -120,6 +132,19 @@ function dependencies(html) {
 }
 const studioHTML = await readFile(resolve(root, 'studio/index.html'), 'utf8')
 const studioFiles = dependencies(studioHTML)
+checkMath(studioHTML, 'studio')
+for (const file of editorFiles) checkMath('/' + file, file)
+let mathRaw = 0, mathGzip = 0
+for (const file of [...mathFiles, ...mathCSS]) {
+  const bytes = await readFile(resolve(root, file))
+  const gzip = gzipSync(bytes).length
+  console.log('KaTeX ' + file + ' 原始 ' + bytes.length + ' B，gzip ' + gzip + ' B')
+  if (mathFiles.includes(file)) {
+    if (!studioFiles.has(file)) throw Error('编辑器预览缺少公式模块')
+    mathRaw += bytes.length
+    mathGzip += gzip
+  }
+}
 const eager = linkedChunks(graph, studioHTML, false)
 const retryEntries = JSON.parse(await readFile(resolve(root, 'studio/editor-assets.json'), 'utf8'))
 for (const name of ['ArticleEditor', 'MarkdownEditor']) {
@@ -149,6 +174,9 @@ for (const file of documents.filter(
 )) {
   const html = await readFile(resolve(root, file), 'utf8')
   const linked = dependencies(html)
+  checkMath(html, file)
+  if (file === ['blog', 'read', 'index.html'].join(sep) && !mathFiles.every((f) => linked.has(f)))
+    throw Error('在线阅读器缺少公式模块')
   if (editorFiles.some((f) => linked.has(f)) || /@codemirror\/|@lezer\//.test(html))
     throw Error('公开页面引入编辑器 ' + file)
   if (!file.startsWith('demos' + sep) && !linked.size) throw Error('未识别页面入口 ' + file)
@@ -158,6 +186,7 @@ console.log(
   `CodeMirror 6 合计原始 ${rawTotal} B，gzip ${gzipTotal} B。${publicCount} 个公开 HTML 入口引入 0 B。`,
 )
 checkEditorBudget(gzipTotal)
+console.log('KaTeX JS 合计原始 ' + mathRaw + ' B，gzip ' + mathGzip + ' B。' + publicCount + ' 个公开 HTML 入口初始引入 0 B。')
 
 const search = JSON.parse(await readFile(resolve(root, 'search-index.json'), 'utf8'))
 if (!Array.isArray(search)) throw Error('search-index.json 必须是搜索条目数组')

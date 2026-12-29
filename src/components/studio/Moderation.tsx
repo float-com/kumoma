@@ -8,12 +8,30 @@ import {
   plain,
   upload,
   uploadSummary,
+  type Article,
   type GuestPaper,
   type Media,
   type Reply,
 } from '../../lib/api'
 import { useRemote } from '../../lib/remote'
+import { imageReferrerPolicy } from '../../lib/mediaPolicy'
 import { copyText, notify } from '../../lib/feedback'
+import { statusLabels } from '../../lib/studioSnapshots'
+import Dialog from '../layout/Dialog'
+import { useMediaPages } from './useMediaPages'
+
+type References = {
+  code: 'MEDIA_IN_USE'
+  posts: Pick<Article, 'title' | 'slug' | 'status'>[]
+  notes: number[]
+}
+
+function mediaReferences(error: unknown) {
+  if (!(error instanceof ApiError) || error.status !== 409) return
+  const detail = error.data as References | undefined
+  if (detail?.code !== 'MEDIA_IN_USE' || !Array.isArray(detail.posts) || !Array.isArray(detail.notes)) return
+  return detail
+}
 
 function Empty({ error, count }: { error: string; count: number | undefined }) {
   if (error) return <p role="alert">{error}</p>
@@ -24,7 +42,8 @@ function Empty({ error, count }: { error: string; count: number | undefined }) {
 export default function Moderation({ token }: { token: string }) {
   const papers = useRemote<GuestPaper[]>('/api/guestbook')
   const comments = useRemote<Reply[]>('/api/studio/comments', token)
-  const photos = useRemote<Media[]>('/api/studio/media', token)
+  const photos = useMediaPages(token)
+  const [conflict, setConflict] = useState<{ photo: Media; refs: References } | null>(null)
   const [busy, setBusy] = useState(false)
   const locked = useRef(false)
   const [error, setError] = useState('')
@@ -33,7 +52,12 @@ export default function Moderation({ token }: { token: string }) {
     void comments.reload()
     void photos.reload()
   }
-  async function perform(task: () => Promise<unknown>, done: string, refresh: () => Promise<void>) {
+  async function perform(
+    task: () => Promise<unknown>,
+    done: string,
+    refresh: () => Promise<void>,
+    photo?: Media,
+  ) {
     if (locked.current) return
     locked.current = true
     setBusy(true)
@@ -43,6 +67,11 @@ export default function Moderation({ token }: { token: string }) {
       notify(done, 'note', typeof detail === 'string' ? detail : undefined)
       await refresh()
     } catch (e) {
+      const refs = photo && mediaReferences(e)
+      if (photo && refs) {
+        setConflict({ photo, refs })
+        return
+      }
       setError(errorText(e))
       notify(errorText(e), 'warning')
       if (e instanceof ApiError && e.status === 409) await refresh()
@@ -51,17 +80,10 @@ export default function Moderation({ token }: { token: string }) {
       setBusy(false)
     }
   }
-  function remove(kind: 'guestbook' | 'comments' | 'media', row: GuestPaper | Reply | Media) {
-    if (locked.current) return
-    const warning =
-      kind === 'media'
-        ? '删除这张图片后，引用它的文章和动态将无法加载图片。确认删除？'
-        : '确定永久删除这条留言？'
-    if (!confirm(warning)) return
-    const refresh = { guestbook: papers.reload, comments: comments.reload, media: photos.reload }
-    const identity = new URLSearchParams(
-      kind === 'media' && 'url' in row ? { expected_url: row.url } : { expected_created_at: row.created_at },
-    )
+  function remove(kind: 'guestbook' | 'comments', row: GuestPaper | Reply) {
+    if (locked.current || !confirm('确定永久删除这条留言？')) return
+    const refresh = { guestbook: papers.reload, comments: comments.reload }
+    const identity = new URLSearchParams({ expected_created_at: row.created_at })
     void perform(
       () =>
         api('/api/studio/' + kind + '/' + row.id + '?' + identity, {
@@ -71,6 +93,25 @@ export default function Moderation({ token }: { token: string }) {
         }),
       '已删除',
       refresh[kind],
+    )
+  }
+  function removePhoto(photo: Media, force = false) {
+    if (locked.current) return
+    if (force) {
+      if (photo !== conflict?.photo) return
+      setConflict(null)
+    } else if (!confirm('确认永久删除图片“' + photo.filename + '”？')) return
+    const identity = new URLSearchParams({ expected_url: photo.url })
+    if (force) identity.set('force', 'true')
+    void perform(
+      () => api('/api/studio/media/' + photo.id + '?' + identity, {
+        token,
+        method: 'DELETE',
+        timeout: 15000,
+      }),
+      '已删除',
+      photos.reload,
+      force ? undefined : photo,
     )
   }
   function pin(p: GuestPaper) {
@@ -147,7 +188,7 @@ export default function Moderation({ token }: { token: string }) {
       <section className="panel desk-list media-desk">
         <div className="section-head">
           <h2>
-            私有图床 <small>{photos.data?.length ?? '—'} 张</small>
+            私有图床 <small>{photos.total ?? '—'} 张</small>
           </h2>
           <label className="file-label">
             <ImagePlus size={16} />
@@ -170,15 +211,33 @@ export default function Moderation({ token }: { token: string }) {
           </label>
         </div>
         <p className="sync-info">只有站长能管理图床。拿到图片链接的访客可以查看原图，请勿上传私密资料。</p>
-        <Empty count={photos.data?.length} error={photos.error} />
+        <input
+          type="search"
+          className="media-search"
+          aria-label="搜索图床"
+          placeholder="按文件名或 URL 搜索图片"
+          value={photos.search}
+          disabled={busy}
+          onChange={(e) => photos.setSearch(e.target.value)}
+        />
+        {photos.error && (
+          <p role="alert">
+            {photos.error}{' '}
+            <button type="button" className="more" disabled={busy} onClick={() => void photos.next()}>重试</button>
+          </p>
+        )}
+        {!photos.loading && !photos.error && !photos.data?.length && (
+          <p className="blank-row">{photos.search.trim() ? '没有匹配的图片。' : '还没有记录。'}</p>
+        )}
         <div className="media-shelf">
           {photos.data?.map((photo) => {
             const md = '![配图](' + photo.url + ')'
             return (
               <article key={photo.id}>
-                <a href={photo.url} target="_blank" rel="noopener">
-                  <img src={photo.url} alt={photo.filename} loading="lazy" />
+                <a href={photo.url} target="_blank" rel="noopener" referrerPolicy={imageReferrerPolicy(photo.url)}>
+                  <img src={photo.url} alt={photo.filename} loading="lazy" decoding="async" referrerPolicy={imageReferrerPolicy(photo.url)} />
                 </a>
+                <strong title={photo.filename}>{photo.filename}</strong>
                 <small>
                   {photo.mime_type.split('/')[1].toUpperCase()} · {(photo.size_bytes / 1024).toFixed(1)} KB ·{' '}
                   {siteDate(photo.created_at)}
@@ -198,7 +257,7 @@ export default function Moderation({ token }: { token: string }) {
                     <Copy size={14} />
                     复制 Markdown
                   </button>
-                  <button className="more" disabled={busy} onClick={() => remove('media', photo)}>
+                  <button className="more" disabled={busy} onClick={() => void removePhoto(photo)}>
                     <Trash2 size={14} />
                     删除
                   </button>
@@ -207,7 +266,36 @@ export default function Moderation({ token }: { token: string }) {
             )
           })}
         </div>
+        <div className="media-pagination">
+          {photos.loading ? <span role="status">正在读取图片…</span> :
+            photos.more && !photos.error && (
+              <button className="btn outline" type="button" disabled={busy} onClick={() => void photos.next()}>
+                加载更多
+              </button>
+            )}
+          {!!photos.data?.length && <small>已显示 {photos.data.length} / {photos.total} 张</small>}
+        </div>
       </section>
+      {conflict && (
+        <Dialog title="图片仍在使用" variant="media-conflict" close={() => setConflict(null)}>
+          <div className="media-warning">
+            <strong>{conflict.photo.filename}</strong>
+            <p>这张图片仍被 {conflict.refs.posts.length} 篇文章和 {conflict.refs.notes.length} 条微动态引用。强制删除后，以下内容将无法加载该图片。</p>
+            <ul>
+              {conflict.refs.posts.map((post) => (
+                <li key={post.slug}>《{post.title}》 · {statusLabels[post.status]}</li>
+              ))}
+              {!!conflict.refs.notes.length && <li>微动态编号 · {conflict.refs.notes.join('、')}</li>}
+            </ul>
+            <div className="actions">
+              <button type="button" className="btn outline" data-initial onClick={() => setConflict(null)}>取消</button>
+              <button type="button" className="btn outline" disabled={busy} onClick={() => void removePhoto(conflict.photo, true)}>
+                确认强制删除
+              </button>
+            </div>
+          </div>
+        </Dialog>
+      )}
     </div>
   )
 }

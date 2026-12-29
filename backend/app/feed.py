@@ -30,15 +30,18 @@ def site_origin(request: Request) -> str:
 
 def feed_xml(request: Request, conn: sqlite3.Connection) -> bytes:
     origin = site_origin(request)
-    posts = request.app.state.static_posts.copy()
+    # 静态稿也有对应的占位行。先按数据库的公开状态和时间截取，再补齐静态摘要。
+    posts = []
     for row in conn.execute("""
-        SELECT id,slug,title,summary,category,tags_json,COALESCE(published_at,created_at) AS date,
+        SELECT id,slug,title,summary,category,columns_json,tags_json,COALESCE(published_at,created_at) AS date,
                content_md IS NOT NULL AS online FROM posts WHERE status='published'
+        ORDER BY COALESCE(published_at,created_at) DESC, id DESC LIMIT 50
     """):
-        if row["online"] or row["slug"] not in posts:
-            posts[row["slug"]] = {**dict(row), "tags": json.loads(row["tags_json"])}
-        else:
-            posts[row["slug"]] = {**posts[row["slug"]], "id": row["id"]}
+        if row["online"]:
+            posts.append({**dict(row), "tags": json.loads(row["tags_json"]),
+                          "columns": json.loads(row["columns_json"])})
+        elif source := request.app.state.static_posts.get(row["slug"]):
+            posts.append(source)
 
     root = ET.Element("rss", version="2.0")
     channel = ET.SubElement(root, "channel")
@@ -51,7 +54,7 @@ def feed_xml(request: Request, conn: sqlite3.Connection) -> bytes:
     add(channel, "link", origin + "/")
     add(channel, "description", "来自云隙（KUMOMA）的Python、Java、C++ 与独立游戏开发手记。")
     add(channel, "language", "zh-CN")
-    for post in sorted(posts.values(), key=lambda p: (iso_date(p["date"]), p.get("id", 0)), reverse=True):
+    for post in posts:
         item = ET.SubElement(channel, "item")
         slug = quote(post["slug"], safe="")
         link = origin + (f"/blog/read/?slug={slug}" if post.get("online") else f"/blog/{slug}/")
@@ -61,7 +64,8 @@ def feed_xml(request: Request, conn: sqlite3.Connection) -> bytes:
         add(item, "description", post.get("summary") or post["title"])
         published = datetime.fromisoformat(iso_date(post["date"])).astimezone(UTC)
         add(item, "pubDate", format_datetime(published, usegmt=True))
-        for category in dict.fromkeys([post.get("category"), *(post.get("tags") or [])]):
+        columns = post.get("columns") or [post.get("category")]
+        for category in dict.fromkeys([*columns, *(post.get("tags") or [])]):
             if category:
                 add(item, "category", category)
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)

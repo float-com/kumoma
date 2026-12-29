@@ -72,12 +72,28 @@ export function mountDiagrams(blocks: HTMLPreElement[], signal: AbortSignal) {
     label.textContent = 'MERMAID'
     const view = document.createElement('div')
     view.className = 'mermaid'
+    const size = document.createElement('button')
+    size.type = 'button'
+    size.hidden = true
+    let originalWidth = 0
+    let natural = false
+    const resizeDiagram = () => {
+      size.hidden = view.hidden || originalWidth <= width
+      view.querySelector('svg')?.setAttribute('width', natural && !size.hidden ? String(originalWidth) : '100%')
+      size.textContent = natural ? '适应宽度' : '原尺寸'
+      size.setAttribute('aria-pressed', String(natural))
+    }
+    size.addEventListener('click', () => {
+      natural = !natural
+      resizeDiagram()
+    })
     const toggle = document.createElement('button')
     toggle.type = 'button'
     toggle.hidden = true
     toggle.addEventListener('click', () => {
       view.hidden = !view.hidden
       pre.hidden = !view.hidden
+      resizeDiagram()
       toggle.textContent = view.hidden ? '显示图表' : '查看源码'
     })
     const copy = document.createElement('button')
@@ -86,7 +102,7 @@ export function mountDiagrams(blocks: HTMLPreElement[], signal: AbortSignal) {
     copy.addEventListener('click', () => {
       void copyText(text, '代码', source)
     })
-    tools.append(label, toggle, copy)
+    tools.append(label, toggle, size, copy)
     pre.before(figure)
     figure.append(tools, view, pre)
     let revision = 0
@@ -116,6 +132,7 @@ export function mountDiagrams(blocks: HTMLPreElement[], signal: AbortSignal) {
           drawing.querySelector('title')?.textContent || `文章图表 ${i + 1}`,
         )
         drawing.setAttribute('role', 'img')
+        originalWidth = Number(drawing.getAttribute('viewBox')?.split(/[ ,]+/)[2]) || 0
         view.replaceChildren(drawing)
         if (toggle.hidden) {
           toggle.hidden = false
@@ -124,12 +141,14 @@ export function mountDiagrams(blocks: HTMLPreElement[], signal: AbortSignal) {
           view.hidden = false
         }
         label.textContent = 'MERMAID'
+        resizeDiagram()
       } catch {
         if (signal.aborted || revision !== version) return
         label.textContent = '图表未能渲染，显示源码'
         pre.hidden = false
         view.hidden = true
         toggle.hidden = true
+        size.hidden = true
       }
     }
     const resize = new ResizeObserver(() => void draw())

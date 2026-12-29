@@ -43,7 +43,7 @@ export default function SearchModal() {
   const live = published.map((p) => ({
     title: p.title,
     type: '博客',
-    keywords: [p.summary, p.category, p.series, ...p.tags].join(' '),
+    keywords: [p.summary, p.category, ...(p.columns ?? []), p.series, ...p.tags].join(' '),
     href: readUrl(p.slug),
   }))
   const online = new Set(published.map((p) => `/blog/${p.slug}/`))

@@ -61,14 +61,19 @@ class _FrontLoader(yaml.SafeLoader):
         # 仅改变文本字段的解析。draft、seriesOrder 等仍使用 SafeLoader 的类型规则。
         result = super().construct_mapping(node, deep=True)
         for key, value in node.value:
-            if key.value in ("title", "slug", "category", "summary", "series", "migratedFrom"):
+            if key.value in ("title", "slug", "category", "summary", "series", "migratedFrom",
+                             "sourcePlatform", "sourceId"):
                 if isinstance(value, yaml.ScalarNode) and result[key.value] is not None:
                     result[key.value] = value.value
-            elif key.value in ("tags", "relatedProjects") and isinstance(value, yaml.SequenceNode):
+            elif key.value in ("columns", "tags", "relatedProjects") and isinstance(value, yaml.SequenceNode):
                 result[key.value] = [self.construct_scalar(item) for item in value.value]
-            elif key.value == "tags" and isinstance(value, yaml.ScalarNode) and result["tags"] is not None:
-                result["tags"] = [value.value] if value.value else []
+            elif key.value in ("columns", "tags") and isinstance(value, yaml.ScalarNode) and result[key.value] is not None:
+                result[key.value] = [value.value] if value.value else []
         return result
+
+
+def _is_public(meta: dict) -> bool:
+    return not meta.get("draft") and meta.get("status", "published") == "published"
 
 
 def scan_documents(source: Path, problems: list[str]):
@@ -105,7 +110,7 @@ def scan_documents(source: Path, problems: list[str]):
         except ValueError as error:
             problems.append(str(error))
             continue
-        if not meta.get("draft"):
+        if _is_public(meta):
             yield file, slug, meta, raw[match.end():]
 
 
@@ -126,7 +131,7 @@ def registry(settings: Settings) -> list[dict] | None:
             {
                 "slug": slug, "title": meta["title"], "date": meta["pubDate"],
                 "summary": meta.get("summary", ""), "category": meta.get("category", ""),
-                "tags": meta.get("tags") or [],
+                "tags": meta.get("tags") or [], "columns": meta.get("columns") or [],
             }
             for slug, meta, _ in documents(settings.sources)
         ]
@@ -136,6 +141,7 @@ def registry(settings: Settings) -> list[dict] | None:
         return None
     if not isinstance(entries, list):
         raise ValueError("static-posts.json 必须是文章数组")
+    entries = [item for item in entries if not isinstance(item, dict) or _is_public(item)]
     seen: set[str] = set()
     for i, item in enumerate(entries):
         source = f"static-posts.json[{i}]"
@@ -150,16 +156,18 @@ def registry(settings: Settings) -> list[dict] | None:
 def imported_post(slug: str, meta: dict, markdown: str) -> dict:
     post = Post(
         slug=slug, title=meta["title"], summary=meta["summary"], content_md=markdown,
-        category=meta["category"], tags=meta.get("tags") or [], cover=meta.get("cover"),
+        category=meta["category"], columns=meta.get("columns") or [],
+        tags=meta.get("tags") or [], cover=meta.get("cover"),
         style_preset=meta.get("stylePreset") or "paper", series=meta.get("series"),
         series_order=meta.get("seriesOrder"), related_projects=meta.get("relatedProjects") or [],
         status="published", migrated_from=meta.get("migratedFrom", "Markdown"),
-        original_url=meta.get("originalUrl"),
+        original_url=meta.get("originalUrl"), source_platform=meta.get("sourcePlatform"),
+        source_id=meta.get("sourceId"),
     )
     original = iso_date(meta["pubDate"])
     return {
         **post_values(post),
-        "created_at": original,
+        "created_at": iso_date(meta["createdAt"]) if "createdAt" in meta else original,
         "published_at": original,
         "updated_at": timestamp(),
     }

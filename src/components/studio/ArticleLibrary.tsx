@@ -1,16 +1,22 @@
 import { siteDate, siteDateTime } from '../../lib/siteDate.ts'
 import { useState } from 'react'
 import { ArrowUpRight, BookOpen, FileText, FileUp, PencilLine, Plus, Search, Trash2 } from 'lucide-react'
-import { presets, type Article } from '../../lib/api'
+import { presets, type Article, type EditorEntry } from '../../lib/api'
 import { readUrl } from '../../lib/articles'
+import { statusLabels } from '../../lib/studioSnapshots'
 import type { ArticleModel } from './useArticleDraft'
 
 type Filter = 'all' | Article['status']
 const filters: [Filter, string][] = [
   ['all', '全部'],
   ['published', '已发布'],
+  ['private', '仅自己可见'],
   ['draft', '草稿'],
 ]
+
+function libraryColumns(entry: EditorEntry) {
+  return entry.columns?.length ? entry.columns : [entry.category || '未分类']
+}
 
 export function MarkdownRetry({ model }: { model: ArticleModel }) {
   const { headerError, busy, loadMarkdown, dismissHeaderError } = model
@@ -70,12 +76,15 @@ type Props = { model: ArticleModel; compact?: boolean; open: (slug: string, prev
 export default function ArticleLibrary({ model, open, compact = false }: Props) {
   const { entries, original, busy, loading, message, error, reload, remove } = model
   const [scope, setScope] = useState<Filter>('all')
+  const [column, setColumn] = useState('')
   const [query, setQuery] = useState('')
+  const columns = [...new Set(entries.flatMap(libraryColumns))]
   const term = query.trim().toLowerCase()
   const shown = entries.filter(
     (p) =>
       (scope === 'all' || scope === p.status) &&
-      (p.title.toLowerCase().includes(term) || p.slug.toLowerCase().includes(term)),
+      (!column || libraryColumns(p).includes(column)) &&
+      (!term || [p.title, p.slug, ...libraryColumns(p)].join(' ').toLowerCase().includes(term)),
   )
   return (
     <section
@@ -113,11 +122,17 @@ export default function ArticleLibrary({ model, open, compact = false }: Props) 
             </button>
           ))}
         </div>
+        {(columns.length > 1 || column) && (
+          <select aria-label="筛选专栏" value={column} onChange={(e) => setColumn(e.target.value)}>
+            <option value="">全部专栏</option>
+            {columns.map((item) => <option key={item} value={item}>{item}</option>)}
+          </select>
+        )}
         <label className="library-search">
           <Search size={16} />
           <input
             type="search"
-            placeholder="搜索标题或 Slug"
+            placeholder="搜索标题、专栏或 Slug"
             aria-label="搜索文章"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -147,6 +162,7 @@ export default function ArticleLibrary({ model, open, compact = false }: Props) 
               onClick={() => {
                 setQuery('')
                 setScope('all')
+                setColumn('')
               }}
             >
               清除筛选
@@ -168,7 +184,7 @@ export default function ArticleLibrary({ model, open, compact = false }: Props) 
               >
                 <strong>{p.title}</strong>
                 <span>
-                  <b data-published={published}>{published ? '已发布' : '草稿'}</b>
+                  <b data-published={published} data-private={p.status === 'private'}>{statusLabels[p.status]}</b>
                   <time dateTime={p.updated_at}>{siteDate(p.updated_at)}</time>
                   {!compact && (
                     <>
@@ -178,6 +194,7 @@ export default function ArticleLibrary({ model, open, compact = false }: Props) 
                   )}
                   {p.has_source && <small>静态归档</small>}
                 </span>
+                {!compact && p.columns?.length ? <small className="library-columns">{p.columns.join(' · ')}</small> : null}
               </button>
               {!compact && (
                 <>
@@ -193,13 +210,19 @@ export default function ArticleLibrary({ model, open, compact = false }: Props) 
                     <button
                       type="button"
                       className="more"
-                      title="仅在写作台预览草稿"
+                      title="在写作台预览"
                       onClick={() => open(p.slug, true)}
                       disabled={!!busy}
                     >
                       <BookOpen size={15} />
-                      阅读
+                      工作台预览
                     </button>
+                  )}
+                  {p.status === 'private' && (
+                    // 管理员会话仅保存在当前标签页。
+                    <a className="more" href={readUrl(p.slug) + '&preview=studio'}>
+                      阅读页打开 <ArrowUpRight size={15} />
+                    </a>
                   )}
                 </>
               )}

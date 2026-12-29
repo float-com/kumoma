@@ -145,7 +145,7 @@ export default function EditorSidebar({
                 <ImportMarkdown model={model} dropzone />
                 <MarkdownRetry model={model} />
                 <div className="drawer-note">
-                  <p>选择一篇 CSDN 导出稿或本地 Markdown，导入为新草稿。</p>
+                  <p>导入 CSDN 或本地 Markdown 后默认保存为草稿。私密稿保留“仅自己可见”。</p>
                   <p>
                     优先读取 YAML
                     文件头，缺少标题时使用首个一级标题或文件名。与标题重复的首行会在文件导入时合并。

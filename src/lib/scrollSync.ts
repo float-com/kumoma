@@ -6,8 +6,8 @@ type Side = 'editor' | 'preview'
 export type Anchor = Record<Side, number>
 
 // 大纲和预览都使用 marked 的顶层 token。引用、列表和原始 HTML 内的标题不占用锚点。
-export function outlineTokens(source: string) {
-  const tokens = marked.lexer(source.replace(/\r\n?/g, '\n'), { gfm: true })
+export function outlineTokens(source: string, lex = (text: string) => marked.lexer(text, { gfm: true })) {
+  const tokens = lex(source.replace(/\r\n?/g, '\n'))
   const positions = new Map<Token, OutlineItem>()
   let line = 1
   for (const token of tokens) {

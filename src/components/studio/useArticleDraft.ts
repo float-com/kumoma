@@ -5,11 +5,14 @@ import { validSlug } from '../../lib/articles'
 import { notify } from '../../lib/feedback'
 import { useRemote } from '../../lib/remote'
 import {
+  articleColumns,
   autosavePlan,
   blankArticle,
+  columnsError,
   editablePost,
   parseTags,
   newDraftId,
+  statusLabels,
   type Recovery,
 } from '../../lib/studioSnapshots'
 import { useDraftRecovery } from './useDraftRecovery'
@@ -62,7 +65,7 @@ function serverConflict(error: unknown) {
     return data.server_post
 }
 
-// 已发布文章和新稿都没有后台自动写权限。发布状态取自实际载入的文章，不能依赖异步列表刷新。
+// 只有服务端的草稿允许自动写入。实际载入的文章决定保存策略，不能依赖异步列表刷新。
 export function useArticleDraft({
   token,
   dirty,
@@ -178,14 +181,15 @@ export function useArticleDraft({
     setMessage('')
     setStamp(
       post
-        ? { label: post.status === 'published' ? '已发布' : '已存草稿', at: Date.parse(post.updated_at) }
+        ? { label: post.status === 'draft' ? '已存草稿' : statusLabels[post.status], at: Date.parse(post.updated_at) }
         : { label: imported ? '本地快照待保存' : '尚未保存' },
     )
   }
   function restore(saved: Recovery) {
     if (dirty && !confirm('用快照替换当前尚未保存的更改？')) return
     setHeaderError(null)
-    update({ ...saved.draft, status: record?.status ?? 'draft' }, saved.tags)
+    const status = record?.status ?? (saved.draft.status === 'private' ? 'private' : 'draft')
+    update({ ...saved.draft, status }, saved.tags)
     // 快照基于旧版本时不能把新拉到的时间戳当作自己的版本。
     if (record && saved.baseUpdatedAt) setVersion(saved.baseUpdatedAt)
     setEpoch((prev) => prev + 1)
@@ -235,7 +239,7 @@ export function useArticleDraft({
     // 接口要求标题非空。临时标题仅用于草稿，正文和第一行标题始终独立。
     const title = input.title.trim() || (status === 'draft' ? '未命名草稿 · ' + slug : '')
     if (!title) {
-      setMessage('发布前请先填写文章标题。')
+      setMessage('保存前请先填写文章标题。')
       return
     }
     // 与后端一致，去除首尾空白后按 Unicode 码点计数。保留输入，避免截断粘贴或输入法组字。
@@ -251,8 +255,14 @@ export function useArticleDraft({
       setMessage('发布前请写一点正文。')
       return
     }
-    if (status === 'draft' && archived && !copy) {
-      setMessage('仍有静态归档，不能转为草稿。')
+    if (status !== 'published' && archived && !copy) {
+      setMessage('仍有静态归档，不能转为草稿或仅自己可见。')
+      return
+    }
+    const columns = articleColumns(input.columns, input.category)
+    const columnIssue = columnsError(columns)
+    if (columnIssue) {
+      setMessage(columnIssue)
       return
     }
     if (conflict && mode === 'manual') {
@@ -265,9 +275,11 @@ export function useArticleDraft({
     }
     if (
       !copy &&
-      status === 'draft' &&
+      status !== 'published' &&
       (published || conflict?.server.status === 'published') &&
-      !confirm('转为草稿后，公开页面将不再展示这篇在线文章。继续吗？')
+      !confirm(status === 'private'
+        ? '确认设为仅自己可见？切换后将立即从公开列表、搜索与订阅中隐藏。'
+        : '转为草稿后，公开页面将不再展示这篇在线文章。继续吗？')
     )
       return
     if (!begin(auto ? 'autosave' : 'save')) return
@@ -280,7 +292,10 @@ export function useArticleDraft({
       title,
       slug,
       status,
-      category: input.category.trim() || '随笔',
+      category: columns[0] || '未分类',
+      columns,
+      // 已改名或删除的原文仍可能占有来源标识，另存副本不复用唯一键。
+      ...(copy && { source_platform: null, source_id: null }),
       tags: parseTags(nextTags),
       ...(editing && { expected_updated_at: expected }),
     }
@@ -314,7 +329,9 @@ export function useArticleDraft({
           ? published
             ? '文章已更新'
             : '文章已发布'
-          : '草稿已保存'
+          : status === 'private'
+            ? '已保存 · 仅自己可见'
+            : '草稿已保存'
       setStamp({ label: newer ? '等待自动保存' : label, at: Date.parse(saved.updated_at) })
       // 写作中底栏的实时状态已显示结果和时间，重复的悬浮通知会盖住当前行。
       if (!auto && !active) notify(label, 'note', saved.title)
@@ -474,7 +491,8 @@ export function useArticleDraft({
       onImported()
       if (entries.some((p) => p.slug === imported.slug))
         setMessage('此 Slug 已存在，请修改后保存。原文章保持不变。')
-      notify('已导入本地 Markdown', 'note', '已填入新草稿，确认内容后再保存。')
+      notify('已导入本地 Markdown', 'note',
+        imported.status === 'private' ? '已保留仅自己可见，确认内容后再保存。' : '已填入新草稿，确认内容后再保存。')
     } catch (e) {
       setMessage(e instanceof Error ? e.message : '读取文件失败，请检查 Markdown 内容。')
     } finally {

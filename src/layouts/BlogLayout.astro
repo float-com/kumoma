@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import BaseLayout from './BaseLayout.astro'
 import { postInfo } from '../lib/blog'
+import { categoryUrl } from '../lib/articles'
 import { site } from '../config/site'
 import TocSidebar from '../components/blog/TocSidebar.astro'
 import ReadingProgress from '../components/blog/ReadingProgress.astro'
@@ -62,7 +63,7 @@ const { originalUrl, migratedFrom, cover, updatedDate } = post.data
     <article class="article panel">
       <header class="article-heading">
         <div class="tags">
-          <span class="chip">{category}</span>{tags.map((t) => <span class="mono"># {t}</span>)}
+          <a class="chip" href={categoryUrl(category)}>{category}</a>{tags.map((t) => <span class="mono"># {t}</span>)}
         </div>
         <h1>{title}</h1>
         <div class="meta">

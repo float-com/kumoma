@@ -45,6 +45,7 @@ const blog = defineCollection({
     migratedFrom: z.string().optional(),
     originalUrl: z.string().url().optional(),
     draft: z.boolean().default(false),
+    status: z.enum(['draft', 'private', 'published']).optional(),
     example: z.boolean().default(false),
   }),
 })

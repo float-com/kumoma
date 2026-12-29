@@ -329,11 +329,11 @@ function Backup({ token }: Pick<Props, 'token'>) {
           </div>
           <div>
             <dt>posts/*.md</dt>
-            <dd>在线文章及草稿</dd>
+            <dd>在线文章、私密稿及草稿</dd>
           </div>
         </dl>
       </div>
-      <p className="dashboard-hint">备份含草稿和留言数据，请妥善保管。静态源码与图床原文件需单独备份。</p>
+      <p className="dashboard-hint">备份含私密稿、草稿和留言数据，请妥善保管。静态源码与图床原文件需单独备份。</p>
       {error && <p role="alert">{error}</p>}
       <button type="button" className="btn primary cut" disabled={busy} onClick={download}>
         <Download size={17} />

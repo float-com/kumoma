@@ -18,7 +18,7 @@ export default function PostList({ posts }: { posts: Post[] }) {
           <time>{post.date}</time>
           <span className="duration">
             <Clock3 size={14} />
-            {post.minutes} min
+            {post.minutes ? post.minutes + ' min' : '仅自己'}
           </span>
           <ArrowUpRight size={18} />
         </a>

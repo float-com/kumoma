@@ -2,6 +2,7 @@ import { Lexer, type Tokens } from 'marked'
 import { isMap, parseDocument } from 'yaml'
 import type { Article, Preset } from './api'
 import { validArticleUrl, validSlug } from './articles.ts'
+import { articleColumns, columnsError, parseTags } from './studioSnapshots.ts'
 
 type ImportOptions = { plainBody?: boolean }
 export class MarkdownHeaderError extends Error {}
@@ -13,6 +14,16 @@ function scalar(value: unknown) {
 function list(value: unknown) {
   const items = Array.isArray(value) ? value : scalar(value).split(/[、,，\s]+/)
   return [...new Set(items.map(scalar).filter(Boolean))]
+}
+
+function importColumns(value: unknown, category: string) {
+  if (value != null && typeof value !== 'string' &&
+      (!Array.isArray(value) || !value.every((item) => typeof item === 'string' || typeof item === 'number')))
+    throw new Error('columns 专栏请用逗号、顿号分隔或填写数组。')
+  const columns = articleColumns(typeof value === 'string' ? parseTags(value) : list(value), category)
+  const issue = columnsError(columns)
+  if (issue) throw new Error(issue)
+  return columns
 }
 
 function clipped(text: string, limit: number) {
@@ -111,8 +122,19 @@ export function parseMarkdown(name: string, input: string, { plainBody = false }
   const order = seriesOrder(meta.seriesOrder ?? meta.series_order)
   const original = safeLink(meta.originalUrl ?? meta.original_url, 'original_url 原文链接')
   const tags = list(meta.tags)
-  const category =
-    scalar(meta.category) || scalar(meta.categories) || list(meta.categories ?? meta.category)[0] || '随笔'
+  const fallback =
+    scalar(meta.category) || scalar(meta.categories) || list(meta.categories ?? meta.category)[0] ||
+    (meta.columns == null ? '随笔' : '未分类')
+  const columns = importColumns(meta.columns ?? (Array.isArray(meta.categories) ? meta.categories : null), fallback)
+  const category = columns[0] || '未分类'
+  const platform = optionalText(meta.sourcePlatform ?? meta.source_platform, 'source_platform 来源平台', 32)
+  const identity = meta.sourceId ?? meta.source_id
+  const sourceId = optionalText(
+    typeof identity === 'number' && Number.isSafeInteger(identity) ? String(identity) : identity,
+    'source_id 来源标识',
+  )
+  if (sourceId && !/^[a-zA-Z0-9._-]+$/.test(sourceId))
+    throw new Error('source_id 来源标识仅支持英文字母、数字、点、下划线和短横线。')
   const summary = scalar(meta.summary) || scalar(meta.description) || inferred
   if (Array.from(title).length > 150 || Array.from(category).length > 32 || Array.from(summary).length > 500)
     throw new Error('标题、分类和摘要最多分别支持 150、32 和 500 个字符。')
@@ -122,6 +144,7 @@ export function parseMarkdown(name: string, input: string, { plainBody = false }
     title,
     slug,
     category,
+    columns,
     summary,
     tags,
     content_md: body,
@@ -130,7 +153,9 @@ export function parseMarkdown(name: string, input: string, { plainBody = false }
     series_order: order,
     related_projects: relatedProjects(meta.relatedProjects ?? meta.related_projects),
     cover: safeLink(meta.cover, 'cover 封面'),
-    status: 'draft',
+    status: meta.status === 'private' ? 'private' : 'draft',
+    source_platform: platform,
+    source_id: sourceId,
     migrated_from:
       optionalText(meta.migratedFrom ?? meta.migrated_from, 'migrated_from 迁移来源') ||
       (/^https?:\/\/(?:[\w-]+\.)*csdn\.net\//i.test(original || '') ? 'CSDN' : null),

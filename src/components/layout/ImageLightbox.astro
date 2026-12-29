@@ -32,6 +32,7 @@
         if (!(e.target instanceof Element)) return
         const img = e.target.closest('[data-zoom] .zoom-button')?.querySelector('img')
         if (img instanceof HTMLImageElement) {
+          preview.referrerPolicy = img.referrerPolicy
           preview.src = img.currentSrc || img.src
           preview.alt = img.alt
           dialog.querySelector('p')!.before(preview)

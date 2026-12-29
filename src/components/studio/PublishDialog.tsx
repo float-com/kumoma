@@ -1,10 +1,11 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { ImagePlus, Save, Send, WandSparkles } from 'lucide-react'
+import { ImagePlus, Lock, Save, Send, WandSparkles } from 'lucide-react'
 import { projects, projectTitle } from '../../config/projects'
 import { errorText, upload, uploadSummary, type Article, type Preset } from '../../lib/api'
 import { readUrl, validArticleUrl, validSlug } from '../../lib/articles'
+import { imageReferrerPolicy } from '../../lib/mediaPolicy'
 import { extractSummary, slugifyTitle } from '../../lib/studioMarkdown'
-import { parseTags } from '../../lib/studioSnapshots'
+import { articleColumns, columnsError, parseTags } from '../../lib/studioSnapshots'
 import Dialog from '../layout/Dialog'
 import StylePicker from './StylePicker'
 import type { ArticleModel } from './useArticleDraft'
@@ -27,10 +28,12 @@ export default function PublishDialog({ model, token, close, previewStyle, suspe
     slug: model.draft.slug.trim() || slugifyTitle(model.draft.title),
   }))
   const [tags, setTags] = useState(model.tags)
+  const [columnText, setColumnText] = useState(() => articleColumns(fields.columns, fields.category).join('，'))
   const [coverStatus, setCoverStatus] = useState('')
   // 以预填后的初值为准，只比较设置字段，不序列化长文正文。
-  const initial = useRef({ fields, tags }).current
+  const initial = useRef({ fields, tags, columnText }).current
   const dialogDirty =
+    columnText !== initial.columnText ||
     tags !== initial.tags ||
     (Object.keys(fields) as (keyof Article)[]).some((key) =>
       key === 'related_projects'
@@ -41,6 +44,13 @@ export default function PublishDialog({ model, token, close, previewStyle, suspe
   useLayoutEffect(() => setDialogDirty(dialogDirty), [dialogDirty, setDialogDirty])
   useLayoutEffect(() => () => setDialogDirty(false), [setDialogDirty])
   const badges = parseTags(tags)
+  const columns = columnText === initial.columnText
+    ? articleColumns(fields.columns, fields.category)
+    : parseTags(columnText)
+  function changeColumns(value: string) {
+    setColumnText(value)
+    setMessage('')
+  }
   const patch = (changes: Partial<Article>) => {
     setFields((prev) => ({ ...prev, ...changes }))
     setMessage('')
@@ -64,6 +74,11 @@ export default function PublishDialog({ model, token, close, previewStyle, suspe
   }
   async function submit(status: Article['status']) {
     if (busy) return
+    const issue = columnsError(columns)
+    if (issue) {
+      setMessage(issue)
+      return
+    }
     if (slug && !validSlug(slug)) {
       setMessage('请检查 Slug，只可使用汉字、小写字母、数字、短横线和下划线，首字不能是符号。')
       return
@@ -99,6 +114,8 @@ export default function PublishDialog({ model, token, close, previewStyle, suspe
       await save(status, 'manual', {
         draft: {
           ...fields,
+          columns,
+          category: columns[0] || '未分类',
           cover: cover || null,
           original_url: fields.original_url?.trim() || null,
           migrated_from: fields.migrated_from?.trim() || null,
@@ -141,21 +158,27 @@ export default function PublishDialog({ model, token, close, previewStyle, suspe
             <div className="publish-taxonomy">
               <div>
                 <label>
-                  分类
+                  专栏（最多 8 个）
                   <input
-                    name="category"
-                    value={fields.category}
-                    maxLength={32}
-                    onChange={(e) => patch({ category: e.target.value })}
+                    name="columns"
+                    value={columnText}
+                    placeholder="用逗号或顿号分隔，留空为未分类"
+                    onChange={(e) => changeColumns(e.target.value)}
                   />
+                  <small className="url-preview">首个为主分类 · {columns[0] || '未分类'}</small>
                 </label>
                 <div className="meta-chips">
                   {categories.map((category) => (
                     <button
                       type="button"
                       key={category}
-                      aria-pressed={category === fields.category}
-                      onClick={() => patch({ category })}
+                      aria-pressed={columns.includes(category)}
+                      disabled={!columns.includes(category) && columns.length >= 8}
+                      onClick={() => changeColumns(
+                        (columns.includes(category)
+                          ? columns.filter((item) => item !== category)
+                          : [...columns, category]).join('，'),
+                      )}
                     >
                       {category}
                     </button>
@@ -236,7 +259,7 @@ export default function PublishDialog({ model, token, close, previewStyle, suspe
                   }}
                 />
               </label>
-              {cover && safeCover && <img src={cover} referrerPolicy="no-referrer" alt="封面预览" />}
+              {cover && safeCover && <img src={cover} referrerPolicy={imageReferrerPolicy(cover)} alt="封面预览" />}
             </div>
             {coverStatus && (
               <small role="status" className="cover-status">
@@ -255,10 +278,10 @@ export default function PublishDialog({ model, token, close, previewStyle, suspe
               />
             </div>
             <details className="extra-fields">
-              <summary>进阶信息 · 系列专栏与关联作品</summary>
+              <summary>进阶信息 · 连载系列与关联作品</summary>
               <div>
                 <label>
-                  系列专栏
+                  连载系列
                   <input
                     value={fields.series ?? ''}
                     name="series"
@@ -330,13 +353,28 @@ export default function PublishDialog({ model, token, close, previewStyle, suspe
                   </label>
                 </div>
               )}
+              {(fields.source_platform || fields.source_id) && (
+                <p className="url-preview">来源标识 · {[fields.source_platform, fields.source_id].filter(Boolean).join(' / ')}</p>
+              )}
             </details>
           </fieldset>
         </div>
         <div className="publish-actions">
-          {message ? <p role="alert">{message}</p> : busy && <p role="status">{busy}</p>}
+          {message ? <p role="alert">{message}</p> : busy ? <p role="status">{busy}</p> :
+            archived ? <p>静态归档不能转为草稿或仅自己可见。</p> :
+            published && <p>设为仅自己可见后，文章将立即从公开列表、搜索与订阅中隐藏。</p>}
           <button type="button" className="more" disabled={!!busy} onClick={cancel}>
             取消
+          </button>
+          <button
+            type="button"
+            className="btn outline"
+            title={archived ? '静态归档不能设为仅自己可见' : undefined}
+            disabled={!!busy || archived}
+            onClick={() => void submit('private')}
+          >
+            <Lock size={15} />
+            设为仅自己可见
           </button>
           <button
             type="button"
@@ -346,7 +384,7 @@ export default function PublishDialog({ model, token, close, previewStyle, suspe
             onClick={() => void submit('draft')}
           >
             <Save size={15} />
-            {published ? '转为草稿' : '保存草稿'}
+            {published || fields.status === 'private' ? '转为草稿' : '保存草稿'}
           </button>
           <button
             type="button"

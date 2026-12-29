@@ -161,6 +161,50 @@
 .media-desk {
   margin-top: var(--gap);
 }
+.studio .media-search {
+  width: min(100%, 420px);
+  margin-bottom: 16px;
+}
+.media-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 18px;
+  color: var(--step);
+  font-size: 14px;
+}
+.studio .modal::backdrop {
+  backdrop-filter: none;
+}
+.media-warning {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding: clamp(16px, 3vw, 24px);
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.media-warning ul {
+  padding: 12px 14px;
+  background: var(--bg-subtle);
+  border-radius: 6px;
+  max-height: 35dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.media-warning li + li {
+  margin-top: 8px;
+}
+.media-warning .actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.media-warning .btn:last-child {
+  color: var(--tea);
+  border-color: var(--accent-amber);
+}
 .studio .desk-list h2,
 .note-desk form h2 {
   font: 800 21px/1.5 var(--serif);
@@ -242,10 +286,19 @@
   gap: 16px;
 }
 .media-shelf article {
+  min-width: 0;
   border: 1px solid var(--border-line);
   border-radius: 6px;
   background: var(--bg-canvas);
   padding: 12px;
+}
+.media-shelf strong {
+  display: block;
+  margin-top: 8px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 14px;
 }
 .media-shelf img {
   width: 100%;

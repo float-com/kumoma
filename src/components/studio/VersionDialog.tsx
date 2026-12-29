@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { CloudDownload, Code2, Eye, FileWarning, Upload } from 'lucide-react'
 import { presets, type Article, type PublishedPost } from '../../lib/api'
 import { words } from '../../lib/articles'
-import { changedLines } from '../../lib/studioSnapshots'
+import { changedLines, statusLabels } from '../../lib/studioSnapshots'
 import Dialog from '../layout/Dialog'
 import MarkdownView from '../blog/MarkdownView'
 
@@ -18,7 +18,7 @@ type Props = {
   close: () => void
   pull: () => void
   settings: () => void
-  switchIntent: () => void
+  switchIntent: (status: Article['status']) => void
   archived: boolean
   overwrite: () => void
 }
@@ -31,8 +31,9 @@ function metadata(post: Article) {
   return {
     标题: post.title,
     网址路径: post.slug,
-    发布状态: post.status === 'published' ? '已发布' : '草稿',
+    发布状态: statusLabels[post.status],
     分类: post.category,
+    专栏: post.columns?.join('、'),
     标签: post.tags.join('、'),
     摘要: post.summary,
     系列: post.series,
@@ -41,15 +42,22 @@ function metadata(post: Article) {
     封面: post.cover,
     关联作品: post.related_projects.join('、'),
     迁移来源: post.migrated_from,
+    来源标识: [post.source_platform, post.source_id].filter(Boolean).join(' / '),
     原文链接: post.original_url,
   }
+}
+
+const targets = {
+  draft: ['保存为草稿', '改为草稿', '确认覆盖为草稿'],
+  private: ['设为仅自己可见', '改为仅自己可见', '确认覆盖为仅自己可见'],
+  published: ['发布到站点', '改为发布', '确认覆盖并发布'],
 }
 
 export default function VersionDialog({
   server,
   local,
   version,
-  intent,
+  intent = local.status,
   busy,
   message,
   error,
@@ -125,7 +133,7 @@ export default function VersionDialog({
         {mode !== 'hidden' && (
           <section className="server-reading" aria-label="服务端只读预览" data-preset={server.style_preset}>
             <small>
-              服务端只读 · {server.status === 'published' ? '已发布' : '草稿'} · {stamp(server.updated_at)}
+              服务端只读 · {statusLabels[server.status]} · {stamp(server.updated_at)}
             </small>
             <h3>{server.title}</h3>
             <p>{server.summary || '暂无摘要'}</p>
@@ -146,9 +154,7 @@ export default function VersionDialog({
           </section>
         )}
         {error && <p role="alert">{error}</p>}
-        <small>
-          拉取后将替换本机编辑内容。覆盖会将本机版本{intent === 'draft' ? '保存为草稿' : '发布到站点'}。
-        </small>
+        <small>拉取后将替换本机编辑内容。覆盖会将本机版本{targets[intent][0]}。</small>
         <div className="version-actions">
           <button type="button" className="btn outline" disabled={busy} onClick={pull}>
             <CloudDownload size={16} />
@@ -157,14 +163,14 @@ export default function VersionDialog({
           <button type="button" className="btn outline" disabled={busy} onClick={settings}>
             修改发布设置
           </button>
-          {!archived && (
-            <button type="button" className="btn outline" disabled={busy} onClick={switchIntent}>
-              {intent === 'draft' ? '改为发布' : '改为草稿'}
+          {!archived && (Object.keys(targets) as Article['status'][]).filter((key) => key !== intent).map((key) => (
+            <button type="button" className="btn outline" key={key} disabled={busy} onClick={() => switchIntent(key)}>
+              {targets[key][1]}
             </button>
-          )}
+          ))}
           <button type="button" className="btn primary cut" disabled={busy} onClick={overwrite}>
             <Upload size={16} />
-            {intent === 'draft' ? '确认覆盖为草稿' : '确认覆盖并发布'}
+            {targets[intent][2]}
           </button>
         </div>
       </div>

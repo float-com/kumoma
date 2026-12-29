@@ -3,9 +3,9 @@ import { words as countWords } from './articles'
 import { getCollection, type CollectionEntry } from 'astro:content'
 
 export async function posts() {
-  return (await getCollection('blog', ({ data }) => !data.draft)).sort(
-    (a, b) => b.data.pubDate.getTime() - a.data.pubDate.getTime(),
-  )
+  return (
+    await getCollection('blog', ({ data }) => !data.draft && (!data.status || data.status === 'published'))
+  ).sort((a, b) => b.data.pubDate.getTime() - a.data.pubDate.getTime())
 }
 
 export function postInfo(post: CollectionEntry<'blog'>) {
@@ -20,6 +20,7 @@ export function postInfo(post: CollectionEntry<'blog'>) {
     tags: post.data.tags,
     date: siteDate(post.data.pubDate),
     category: post.data.category,
+    columns: post.data.category ? [post.data.category] : [],
     series: post.data.series,
     href: `/blog/${post.id}/`,
     words,

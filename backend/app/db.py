@@ -20,17 +20,20 @@ def reading_words(markdown: str) -> int:
     return sum(1 for _ in _WORDS.finditer(markdown))
 
 
-SCHEMA = """
+_POSTS_TABLE = """
 CREATE TABLE IF NOT EXISTS posts (
     id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, title TEXT NOT NULL,
     summary TEXT NOT NULL, content_md TEXT, category TEXT NOT NULL, tags_json TEXT NOT NULL,
     style_preset TEXT NOT NULL CHECK(style_preset IN ('paper','night','hud','journal')),
     cover TEXT, series TEXT, series_order INTEGER, related_projects_json TEXT NOT NULL,
-    status TEXT NOT NULL CHECK(status IN ('draft','published')),
+    status TEXT NOT NULL CHECK(status IN ('draft','published','private')),
     migrated_from TEXT, original_url TEXT, likes INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL, updated_at TEXT NOT NULL, published_at TEXT,
-    word_count INTEGER NOT NULL DEFAULT 0
+    word_count INTEGER NOT NULL DEFAULT 0, columns_json TEXT NOT NULL DEFAULT '[]',
+    source_platform TEXT, source_id TEXT
 );
+"""
+_TABLES = _POSTS_TABLE + """
 CREATE TABLE IF NOT EXISTS notes (
     id INTEGER PRIMARY KEY AUTOINCREMENT, tag TEXT NOT NULL, mood TEXT NOT NULL, content TEXT NOT NULL,
     image TEXT, link TEXT, created_at TEXT NOT NULL
@@ -59,10 +62,19 @@ CREATE TABLE IF NOT EXISTS site_settings (
     key TEXT PRIMARY KEY, value_json TEXT NOT NULL, updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS views_by_day ON page_views(day);
-CREATE INDEX IF NOT EXISTS published ON posts(status, created_at DESC);
 CREATE INDEX IF NOT EXISTS conversation ON post_comments(post_slug, id DESC);
 CREATE INDEX IF NOT EXISTS pinned ON guestbook(is_pinned DESC, id DESC);
 """
+_POST_INDEXES = (
+    "CREATE INDEX IF NOT EXISTS published ON posts(status, created_at DESC)",
+    """CREATE INDEX IF NOT EXISTS published_online
+       ON posts(COALESCE(published_at,created_at) DESC, id DESC)
+       WHERE status='published' AND content_md IS NOT NULL""",
+    """CREATE UNIQUE INDEX IF NOT EXISTS posts_source_identity
+       ON posts(source_platform, source_id)
+       WHERE source_platform IS NOT NULL AND source_id IS NOT NULL""",
+)
+SCHEMA = _TABLES + ";\n".join(_POST_INDEXES) + ";"
 
 
 def timestamp() -> str:
@@ -129,8 +141,9 @@ def require(row: sqlite3.Row | None) -> sqlite3.Row:
 
 def as_post(row: sqlite3.Row) -> dict:
     data = dict(row)
-    data["tags"] = json.loads(data.pop("tags_json"))
-    data["related_projects"] = json.loads(data.pop("related_projects_json"))
+    for key in ("columns", "tags", "related_projects"):
+        if key + "_json" in data:
+            data[key] = json.loads(data.pop(key + "_json"))
     if "content_md" in data:
         data.pop("word_count", None)
         data["is_static"] = data["content_md"] is None
@@ -148,7 +161,7 @@ def public_entry(row: sqlite3.Row) -> dict:
 def post_values(item: Post) -> dict:
     data = item.model_dump(exclude={"expected_updated_at"})
     data["word_count"] = reading_words(item.content_md)
-    for key in ("tags", "related_projects"):
+    for key in ("columns", "tags", "related_projects"):
         data[key + "_json"] = json.dumps(data.pop(key), ensure_ascii=False)
     return data
 
@@ -157,10 +170,10 @@ def insert_post(conn: sqlite3.Connection, data: dict, *, imported: bool = False)
     conn.execute("""
         INSERT INTO posts(id,slug,title,summary,content_md,category,tags_json,style_preset,
             cover,series,series_order,related_projects_json,status,migrated_from,
-            original_url,created_at,updated_at,published_at,word_count)
+            original_url,created_at,updated_at,published_at,word_count,columns_json,source_platform,source_id)
         VALUES(:id,:slug,:title,:summary,:content_md,:category,:tags_json,:style_preset,
             :cover,:series,:series_order,:related_projects_json,:status,:migrated_from,
-            :original_url,:created_at,:updated_at,:published_at,:word_count)
+            :original_url,:created_at,:updated_at,:published_at,:word_count,:columns_json,:source_platform,:source_id)
         """, {**data, "id": next_source_id(conn) if imported else None})
 
 
@@ -168,9 +181,10 @@ def update_post(conn: sqlite3.Connection, old: str, data: dict, *, placeholder_o
     condition = " AND content_md IS NULL" if placeholder_only else ""
     return conn.execute("""
         UPDATE posts SET slug=:slug, title=:title, summary=:summary, content_md=:content_md, word_count=:word_count,
-            category=:category, tags_json=:tags_json, style_preset=:style_preset, cover=:cover,
+            category=:category, columns_json=:columns_json, tags_json=:tags_json, style_preset=:style_preset, cover=:cover,
             series=:series, series_order=:series_order, related_projects_json=:related_projects_json,
             status=:status, migrated_from=:migrated_from, original_url=:original_url,
+            source_platform=:source_platform, source_id=:source_id,
             created_at=:created_at, updated_at=:updated_at, published_at=:published_at
         WHERE slug=:old""" + condition, {**data, "old": old}).rowcount
 
@@ -181,6 +195,60 @@ def public_post(conn: sqlite3.Connection, slug: str) -> sqlite3.Row:
     ).fetchone())
 
 
+def _migrate_posts(conn: sqlite3.Connection) -> None:
+    columns = {r["name"] for r in conn.execute("PRAGMA table_info(posts)")}
+    if "word_count" not in columns:
+        conn.execute("ALTER TABLE posts ADD COLUMN word_count INTEGER NOT NULL DEFAULT 0")
+        rows = conn.execute("SELECT id,content_md FROM posts WHERE content_md IS NOT NULL")
+        conn.executemany("UPDATE posts SET word_count=? WHERE id=?",
+                         ((reading_words(row["content_md"]), row["id"]) for row in rows))
+        columns.add("word_count")
+    if "published_at" not in columns:
+        conn.execute("ALTER TABLE posts ADD COLUMN published_at TEXT")
+        conn.execute("UPDATE posts SET published_at=created_at WHERE status='published'")
+        conn.execute("DROP INDEX IF EXISTS published_online")
+        columns.add("published_at")
+
+    definition = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='posts'").fetchone()[0]
+    backfill = {
+        "columns_json": "CASE WHEN category NOT IN ('', '未分类') THEN json_array(category) ELSE '[]' END",
+        "source_platform": "NULL",
+        "source_id": "NULL",
+    }
+    if "'private'" not in definition or not columns.issuperset(backfill):
+        # SQLite 不能原地修改 CHECK。新表名固定，复制列名只取自本程序定义的新表。
+        extra_schema = conn.execute("""
+            SELECT sql FROM sqlite_master WHERE tbl_name='posts' AND type IN ('index','trigger')
+              AND sql IS NOT NULL AND name NOT IN ('published','published_online','posts_source_identity')
+        """).fetchall()
+        conn.execute(_POSTS_TABLE.replace("IF NOT EXISTS posts", "posts_v2"))
+        target = [row["name"] for row in conn.execute("PRAGMA table_info(posts_v2)")]
+        if columns.difference(target):
+            raise ValueError("posts 表含有未识别的字段，已停止迁移以保护数据")
+        select = ", ".join(name if name in columns else backfill[name] for name in target)
+        conn.execute(f"INSERT INTO posts_v2 SELECT {select} FROM posts")
+        conn.execute("DROP TABLE posts")
+        conn.execute("ALTER TABLE posts_v2 RENAME TO posts")
+        for row in extra_schema:
+            conn.execute(row["sql"])
+    for statement in _POST_INDEXES:
+        conn.execute(statement)
+
+
+def _ensure_schema(conn: sqlite3.Connection) -> None:
+    # foreign_keys 只能在事务外切换，避免重建 posts 时级联删除评论。executescript 会先提交，
+    # 所以把 BEGIN 放在脚本内部，表、索引、旧数据和外键验证作为一个事务一起提交或撤销。
+    conn.execute("PRAGMA foreign_keys=OFF")
+    try:
+        with conn:
+            conn.executescript("BEGIN IMMEDIATE;\n" + _TABLES)
+            _migrate_posts(conn)
+            if conn.execute("PRAGMA foreign_key_check").fetchone() is not None:
+                raise sqlite3.IntegrityError("存在无效外键，数据库升级已回滚")
+    finally:
+        conn.execute("PRAGMA foreign_keys=ON")
+
+
 def initialize(settings: Settings) -> dict[str, dict]:
     from .static_posts import registry
 
@@ -188,38 +256,20 @@ def initialize(settings: Settings) -> dict[str, dict]:
     settings.uploads.mkdir(parents=True, exist_ok=True)
     with closing(connect(settings.db)) as conn:
         conn.execute("PRAGMA journal_mode=WAL")
-        conn.executescript(SCHEMA)
-        # 同一事务内检测、加列和回填。失败时连同新增列一起回滚，重启可安全重试。
-        with conn:
-            conn.execute("BEGIN IMMEDIATE")
-            columns = {r["name"] for r in conn.execute("PRAGMA table_info(posts)")}
-            if "word_count" not in columns:
-                conn.execute("ALTER TABLE posts ADD COLUMN word_count INTEGER NOT NULL DEFAULT 0")
-                rows = conn.execute("SELECT id,content_md FROM posts WHERE content_md IS NOT NULL")
-                conn.executemany("UPDATE posts SET word_count=? WHERE id=?",
-                                 ((reading_words(row["content_md"]), row["id"]) for row in rows))
-            if "published_at" not in columns:
-                conn.execute("ALTER TABLE posts ADD COLUMN published_at TEXT")
-                conn.execute("UPDATE posts SET published_at=created_at WHERE status='published'")
-                conn.execute("DROP INDEX IF EXISTS published_online")
-            conn.execute("""
-                CREATE INDEX IF NOT EXISTS published_online
-                ON posts(COALESCE(published_at,created_at) DESC, id DESC)
-                WHERE status='published' AND content_md IS NOT NULL
-            """)
+        _ensure_schema(conn)
         # NULL 仅表示由 Astro 提供正文的静态文章，点赞和评论仍使用同一主键。
         entries = registry(settings)
         if entries is None:
             return {}
         with conn:
             conn.execute("BEGIN IMMEDIATE")
-            drafts = {row["slug"] for row in conn.execute(
-                "SELECT slug FROM posts WHERE status='draft' AND content_md IS NOT NULL"
+            hidden = {row["slug"] for row in conn.execute(
+                "SELECT slug FROM posts WHERE status IN ('draft','private') AND content_md IS NOT NULL"
             )}
-            conflicts = [entry["slug"] for entry in entries if entry["slug"] in drafts]
+            conflicts = [entry["slug"] for entry in entries if entry["slug"] in hidden]
             if conflicts:
-                raise ValueError("静态公开文章与在线草稿的 Slug 冲突：" + "、".join(conflicts)
-                                 + "。请更改静态文章或草稿的 Slug 后重新部署。")
+                raise ValueError("静态公开文章与在线草稿或私密文章的 Slug 冲突：" + "、".join(conflicts)
+                                 + "。请更改静态文章或在线文章的 Slug 后重新部署。")
             conn.execute("UPDATE posts SET status='draft' WHERE content_md IS NULL")
             # 重新同步静态发布日期时保留旧行的修订版本，下一次导入要以它为下限。
             revision = timestamp()
