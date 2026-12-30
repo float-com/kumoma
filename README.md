@@ -11,7 +11,7 @@
 
 <p>
   <a href="https://github.com/float-com/kumoma/releases/tag/v1.0.0"><img src="https://img.shields.io/badge/Release-v1.0.0-b8532a?style=flat-square" alt="Release v1.0.0" /></a>
-  <img src="https://img.shields.io/badge/Astro-5-bc52ee?style=flat-square&logo=astro&logoColor=white" alt="Astro 5" />
+  <img src="https://img.shields.io/badge/Astro-5.18-bc52ee?style=flat-square&logo=astro&logoColor=white" alt="Astro 5.18" />
   <img src="https://img.shields.io/badge/React-19-149eca?style=flat-square&logo=react&logoColor=white" alt="React 19" />
   <img src="https://img.shields.io/badge/Tailwind_CSS-4-06b6d4?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS 4" />
   <img src="https://img.shields.io/badge/FastAPI-Python_3.12-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI" />
@@ -19,11 +19,12 @@
   <img src="https://img.shields.io/badge/CodeMirror_6-公开页_0_B-c87d32?style=flat-square" alt="CodeMirror 6 公开页 0 B" />
   <img src="https://img.shields.io/badge/KaTeX-按需_0_B-8b6d3c?style=flat-square" alt="KaTeX 按需 0 B" />
   <img src="https://img.shields.io/badge/Tests-576_Passing-2e7d32?style=flat-square" alt="576 项自动化测试通过" />
+  <img src="https://img.shields.io/badge/Release_Drills-11_Passing-5d4037?style=flat-square" alt="11 项 Linux 发布演练通过" />
 </p>
 
 <p>
   <a href="#-为什么选择云隙">核心亮点</a> ·
-  <a href="#-实机漫游演示">44 秒演示</a> ·
+  <a href="#-实机漫游演示">35 秒演示</a> ·
   <a href="#-界面实拍画廊">界面画廊</a> ·
   <a href="#-系统架构与工程指标">系统架构</a> ·
   <a href="#-5-分钟本地启动">快速启动</a> ·
@@ -50,32 +51,32 @@
 | 维度 | 核心能力 |
 | --- | --- |
 | **🎨 暖茶零粉美学 × 沉浸交互** | 日间暖茶宣纸 × 暗夜深焙茶双主题；单轨无缝日夜动态大厅；7 表情交互看板少女 **Kumo**；单 Canvas 原子绘制页脚 8 帧漫步云隙 × **小胡桃松鼠 5 组互动剧场**；**云隙银杏手账**（6 枚木版套色纪念笺 + 跨标签「夹入书签」续读）；风铃三色留言墙。 |
-| **📚 和纸专栏书架 × 深度阅读** | 博客配备五色和纸精装**专栏书架**（支持后台自定义封面与置顶）、热度排序 + **多标签 AND 交集筛选**；文章支持 **4 种日夜自适应纸面**（暖茶宣纸 / 典藏书笺 / 机能简报 / 手账便签）、宽屏专注阅读、目录平滑滚动与暖金扫光、按需 KaTeX 公式与 Mermaid 图表。 |
-| **🎛️ 五标签可视 CMS × 实时观测台** | 登录 `/studio/` 即可零代码管理 **文章与专栏书架 · 作品集与演示视频 · 素材画廊 · 在线简历与原版 PDF · 留言图床与备份**；内置每 **15 秒自动同步**的实时站点观测台（30 日交互面积图、KPI 环比、热门进度榜与最新互动速览）。 |
-| **⚡ 2 核 4 GB 极致轻量化** | Astro 5 静态公开层 + React 19 Islands，**20 个公开入口**及未登录写作台对 CodeMirror 6、KaTeX 与 5 大管理面板初始引入均为 **0 B**；静态中文字体减重 ~40%；单 Worker FastAPI + SQLite WAL（8 张业务表），常驻内存仅 **35–60 MB**，单 CTE 统计中位数 `< 1 ms`。 |
-| **🛡️ 工业级数据与并发安全** | ASGI 网关前置 JWT 鉴权（未授权零读体）；修订号乐观锁 + 409 字段差异对照；图床**两阶段 `deleting` 并发锁** + `409 MEDIA_IN_USE` 防误删；点赞双向切换防负数；无状态 HMAC 撤回凭证（免登录本人可删、防越权）；一键导出 SQLite 热备份 ZIP。 |
-| **☁️ 双引擎图床 × 576 项自动化测试** | 本机 WebP 优化与动图隐私校验开箱即用，支持 **腾讯云 COS 私有桶 + CDN**（30 MiB MP4/WebM 预签名直传与 Range 前 12 字节魔数核验）。GitHub Actions CI 覆盖前后端测试与 Linux 发布演练，Windows 发布脚本支持升级前快照和代码回滚。 |
+| **📚 和纸专栏书架 × 深度阅读** | 博客配备五色和纸精装**专栏书架**（移动端首屏 `VOL. 01` 左对齐、后台自定义封面与置顶）、热度排序 + **多标签 AND 交集筛选**；文章支持 **4 种日夜自适应纸面**（暖茶宣纸 / 典藏书笺 / 机能简报 / 手账便签）、顶栏下方 3 px 暖金阅读进度线、宽屏专注阅读、目录平滑滚动与暖金扫光、按需 KaTeX 公式与 Mermaid 图表。 |
+| **🎛️ 五标签可视 CMS × 实时观测台** | 登录 `/studio/` 即可零代码管理 **文章库单行筛选与专栏书架 · 作品集与演示视频 · 素材画廊 · 在线简历与原版 PDF · 留言图床与备份**；内置每 **15 秒自动同步**的实时站点观测台（30 日交互面积图、KPI 环比、热门进度榜与最新互动速览）。 |
+| **⚡ 2 核 4 GB 极致轻量化** | Astro 5.18 静态公开层 + React 19 Islands，**20 个公开入口**及未登录写作台对 CodeMirror 6、KaTeX 与 5 大管理面板初始引入均为 **0 B**；静态中文字体减重 ~40%；单 Worker FastAPI + SQLite WAL（8 张业务表），常驻内存仅 **35–60 MB**，单 CTE 观测台查询中位数 `< 1 ms`。 |
+| **🛡️ 生产级安全与并发防御** | ASGI 网关前置 JWT 鉴权（未授权零读体）；撤回令牌入库前限流门控与 `JWT / VISITOR` 双密钥隔离；修订号乐观锁 + 409 字段差异对照；图床**两阶段 `deleting` 并发锁** + `original_url` 全引用守护（`409 MEDIA_IN_USE` 防误删）；升级前 SQLite 在线热快照（近 5 份轮转）与失败原子回滚。 |
+| **☁️ 双引擎图床 × 576 项自动化测试** | 本机 WebP 优化与动图隐私校验开箱即用，支持 **腾讯云 COS 私有桶 + CDN**（30 MiB MP4/WebM 预签名直传与 Range 前 12 字节魔数核验）。GitHub Actions CI 全覆盖 **576 项**前后端自动化测试与 **11 项** Linux 双身份原子发布演练。 |
 
 ---
 
 ## 🎬 实机漫游演示
 
 <div align="center">
-  <a href="docs/showcase/kumoma-showcase.mp4" title="点击观看或下载 44 秒 720p 带配乐完整实机视频">
+  <a href="docs/showcase/kumoma-showcase.mp4" title="点击观看或下载 35 秒 720p 带配乐完整实机视频">
     <img src="docs/showcase/preview.webp" alt="云隙 KUMOMA 实机漫游动态预览" width="100%" />
   </a>
   <p>
-    <strong>▶ <a href="docs/showcase/kumoma-showcase.mp4">观看 / 下载 44 秒 720p 完整实机视频（MP4 · 3.8 MB · 含站内原创配乐《木漏れ日》）</a></strong>
+    <strong>▶ <a href="docs/showcase/kumoma-showcase.mp4">观看 / 下载 35 秒 720p 完整实机视频（MP4 · 3.9 MB · 含站内原创配乐《木漏れ日》）</a></strong>
   </p>
 </div>
 
 | 片段 | 演示内容 |
 | :---: | --- |
 | `00:00 – 00:08` | 1.8 秒「晨雾微光 × 银杏掠镜」双层云幕开场 → 日夜动态大厅无缝切换 →「问问 Kumo」情境对话 |
-| `00:08 – 00:16` | 首页丝滑下卷（音乐胶囊稳固停靠零横跳）→ 左侧月相轨 → 单画布页脚 8 帧云隙 × 小胡桃松鼠剧场 |
-| `00:16 – 00:25` | 博客**五色和纸专栏书架**与多标签筛选 → 「典藏书笺」在线文章（宽屏切换、目录平滑滚动、KaTeX & Mermaid） |
-| `00:25 – 00:31` | 「秋日拾果记」H5 试玩控制台 → 在线简历（金属荣誉徽章 + 「保存 PDF / 打印简历」双按钮） |
-| `00:31 – 00:44` | **实时站点观测台** → CodeMirror 6 日间「典藏书笺」分栏画布 → 专栏/标签聚合下拉 → **发布成功完成卡片** |
+| `00:08 – 00:13` | 首页丝滑下卷（音乐胶囊稳固停靠零横跳）→ 左侧月相轨 → 单画布页脚 8 帧云隙 × 小胡桃松鼠剧场 |
+| `00:13 – 00:21` | 博客**五色和纸专栏书架**与多标签筛选 → 「典藏书笺」在线文章（宽屏切换、顶部暖金进度线、KaTeX & Mermaid） |
+| `00:21 – 00:26` | 「秋日拾果记」H5 试玩控制台 → 在线简历（金属荣誉徽章 + 「保存 PDF / 打印简历」双按钮） |
+| `00:26 – 00:35` | **实时站点观测台** → 单行筛选文章库 → CodeMirror 6 日间「典藏书笺」分栏画布 → 专栏多选下拉 → **发布成功完成卡片** |
 
 ---
 
@@ -85,7 +86,7 @@
 
 > 单轨无缝循环动态背景按当前主题按需加载、离屏切回高清海报并等首帧上屏再无缝衔接（零黑屏闪烁）；省流、2G 弱网或关闭顶栏 ✨ 后 0 B 视频流量。
 
-| 暗夜焙茶（Dark · 窗边小灯） | 日间宣纸（Light · 沐浴夕照） |
+| 暗夜焙茶（Dark · 窗边小灯） | 日间宣纸（Light · 沐浴晨光） |
 | :---: | :---: |
 | <img src="docs/showcase/home-dark.webp" alt="暗夜焙茶动态大厅首页" width="100%" /> | <img src="docs/showcase/home-light.webp" alt="日间宣纸动态大厅首页" width="100%" /> |
 
@@ -94,7 +95,7 @@
 > 8 帧漫步 Q 版云隙、伴行小松鼠 **小胡桃**（5 组互动小剧场）与双层起伏银杏叶堆统一由单 Canvas 原子绘制，彻底消除 GPU 多层合成闪烁；「关于我」内嵌木版套色 **云隙银杏手账** 与跨标签同步的阅读书签。
 
 <div align="center">
-  <img src="docs/showcase/footer-chibi.webp" alt="单画布页脚八帧漫步看板娘、抱起小胡桃互动剧场与金秋落叶堆" width="100%" />
+  <img src="docs/showcase/footer-chibi.webp" alt="单画布页脚八帧漫步看板娘、小胡桃献胡桃互动剧场与金秋落叶堆" width="100%" />
 </div>
 
 <div align="center">
@@ -103,19 +104,23 @@
 
 ### 3. 和纸精装专栏书架 × 日夜自适应「典藏书笺」阅读器
 
-> 未传封面自动生成五色日式和纸几何/银杏艺术封面，支持后台上传自定义封面与置顶排序；标签按热度排序、首行防溢出下拉并支持多标签 AND 交集；全部 4 种文章纸面均原生适配日夜双主题，支持宽屏专注、目录平滑滚动与「夹入书签」。
+> 未传封面自动生成五色日式和纸几何/银杏艺术封面，支持后台上传自定义封面与置顶排序；标签按热度排序、首行防溢出下拉并支持多标签 AND 交集；全部 4 种文章纸面均原生适配日夜双主题，配备顶部 3 px 暖金阅读进度线、宽屏专注、目录平滑滚动、Mermaid 架构图与按需 KaTeX 数学公式。
 
-| 博客 · 五色和纸精装专栏书架 & 热度多标签 | 阅读 · 日间「典藏书笺」× 宽屏 × 夹入书签 |
+| 博客 · 五色和纸精装专栏书架 & 热度多标签 | 阅读 · 日间「典藏书笺」× 暖金进度线 × Mermaid & KaTeX |
 | :---: | :---: |
-| <img src="docs/showcase/blog-bookshelf.webp" alt="和纸精装专栏书架与多标签筛选" width="100%" /> | <img src="docs/showcase/blog-mermaid.webp" alt="日间典藏书笺与 Mermaid KaTeX 渲染" width="100%" /> |
+| <img src="docs/showcase/blog-bookshelf.webp" alt="和纸精装专栏书架与多标签筛选" width="100%" /> | <img src="docs/showcase/blog-mermaid.webp" alt="日间典藏书笺、顶部阅读进度线与 Mermaid KaTeX 渲染" width="100%" /> |
 
 ### 4. 实时站点观测台 × 五标签可视 CMS × CodeMirror 6 写作台
 
-> 观测台前台可见时每 15 秒自动同步、切后台零轮询；写作台提供真实聚合的专栏/标签搜索多选下拉、暖茶自定义下线确认面板与发布完成回执卡片；20 个公开页与未登录写作台对编辑器、公式与管理面板均保持 **0 B** 初始引入。
+> 观测台前台可见时每 15 秒自动同步、切后台零轮询；文章库工具栏采用单行精准排布与三态筛选；发布弹窗内置真实聚合的专栏/标签可搜索多选下拉、暖茶自定义下线确认面板与发布完成回执卡片；20 个公开页与未登录写作台对编辑器、公式与管理面板均保持 **0 B** 初始引入。
 
-| 实时站点观测台（15s 同步 · 30 日交互趋势） | 五标签可视 CMS（作品集 / 素材 / 专栏 / 简历） |
+<div align="center">
+  <img src="docs/showcase/studio-observatory.webp" alt="云隙实时站点观测台（15 秒自动同步、30 日交互趋势与最新互动速览）" width="100%" />
+</div>
+
+| 文章库 · 单行筛选工具栏与三态管理 | 五标签可视 CMS · 作品集 / 素材 / 简历管理 |
 | :---: | :---: |
-| <img src="docs/showcase/studio-observatory.webp" alt="云隙实时站点观测台" width="100%" /> | <img src="docs/showcase/studio-cms.webp" alt="五标签可视 CMS 作品与素材管理面板" width="100%" /> |
+| <img src="docs/showcase/studio-library.webp" alt="写作台文章库单行筛选工具栏" width="100%" /> | <img src="docs/showcase/studio-cms.webp" alt="五标签可视 CMS 作品与素材管理面板" width="100%" /> |
 | **CodeMirror 6 分栏画布 · 日间典藏书笺** | **发布设置 · 真实专栏/标签可搜索多选下拉** |
 | <img src="docs/showcase/studio-day.webp" alt="CodeMirror 6 分栏画布日间模式" width="100%" /> | <img src="docs/showcase/studio-night.webp" alt="发布设置专栏标签多选下拉" width="100%" /> |
 
@@ -129,10 +134,10 @@
   <img src="docs/showcase/resume-dark.webp" alt="在线简历：金属荣誉徽章与保存 PDF、打印简历双按钮" width="100%" />
 </div>
 
-### 6. 移动端自适应（390px 零横向溢出）
+### 6. 移动端自适应（390px 零横向溢出 · 首屏书架左对齐 · 音乐胶囊零遮挡）
 
 <div align="center">
-  <img src="docs/showcase/mobile-trio.webp" alt="移动端首页、横向滑动专栏书架与双按钮在线简历三联实拍" width="100%" />
+  <img src="docs/showcase/mobile-trio.webp" alt="移动端首页、首屏 VOL.01 横向滑动专栏书架与双按钮在线简历三联实拍" width="100%" />
 </div>
 
 ---
@@ -141,26 +146,56 @@
 
 ```mermaid
 flowchart LR
-  Browser["访客 / 站长浏览器"] --> Proxy["Nginx / Caddy 入口代理<br/>HTTPS · 10 MiB 上限 · /rss.xml 兜底"]
-  Proxy -->|静态页面 & 搜索索引| Dist["Astro 5 静态产物 dist/<br/>20 个公开入口 · 编辑器/公式/CMS 首屏 0 B"]
-  Proxy -->|/api/* & /rss.xml| API["FastAPI 单进程 API<br/>ASGI 鉴权前置 · 单 CTE 观测台 · 两阶段删图锁"]
-  API --> DB[("SQLite WAL · 8 张业务表<br/>修订乐观锁 · 可视站点配置 · 热备份")]
-  API -->|local 模式| Local["本机 /uploads/"]
-  API -->|cos 模式 & 30 MiB 预签名直传| COS["腾讯云 COS 私有桶 + CDN 回源"]
-  Proxy -->|/uploads/*| Local
+  subgraph Edge["边缘入口与安全网关"]
+    direction TB
+    Browser["访客 / 站长浏览器（桌面 · 移动 360px+）"]
+    Proxy["Nginx / Caddy 入口代理（HTTPS · 安全头 · 10 MiB · /rss.xml 兜底）"]
+    Browser --> Proxy
+  end
+
+  subgraph Frontend["前端动静分离（Astro 5.18 + React 19）"]
+    direction TB
+    Static["20 个静态公开入口（dist/ · 编辑器/公式/CMS 0 B）"]
+    StudioUI["/studio/ 五标签可视 CMS（CodeMirror 6 · 15s 观测台）"]
+  end
+
+  subgraph Backend["后端服务层（Python 3.12 · FastAPI 单进程）"]
+    direction TB
+    Gate["ASGI 前置安全网关（JWT 零读体 · 撤回前限流 · 双密钥）"]
+    CoreAPI["核心业务引擎（单 CTE 观测台 · 409 乐观锁 · 两阶段删图锁）"]
+    MediaSvc["双引擎媒体服务（WebP 去 EXIF · 30 MiB 直传 · 忙锁重试）"]
+    Gate --> CoreAPI --> MediaSvc
+  end
+
+  subgraph Storage["持久化存储与原子发布层"]
+    direction TB
+    SQLite[("SQLite WAL · 8 表（外键约束 · 热备份 ZIP）")]
+    Release["release.sh 发布链（升级前 5 份热快照 · 失败回滚）"]
+    LocalFS["本机图床（/uploads/ · 0750 组权限）"]
+    COS["腾讯云 COS 私有桶 + CDN（Range 12B 魔数核验）"]
+    Release -.->|"在线备份 & 校验"| SQLite
+  end
+
+  Proxy -->|"静态页 & 搜索索引"| Static
+  Proxy -->|"/studio/ 按需拆包"| StudioUI
+  Proxy -->|"/api/* & /rss.xml"| Gate
+  Proxy -->|"/uploads/*"| LocalFS
+  CoreAPI --> SQLite
+  MediaSvc -->|"local"| LocalFS
+  MediaSvc -->|"cos 预签名"| COS
 ```
 
-### 工程硬指标（最新 `main` 实测）
+### 工程硬指标（`main · f6143a1` 实测）
 
 | 指标项 | 实测结果 |
 | --- | --- |
-| **前端静态与岛屿** | Astro 5（`output: 'static'`）+ React 19 Islands + Tailwind CSS 4 + Lucide + Framer Motion，共 **20 个公开 HTML 入口** |
+| **前端静态与岛屿** | Astro **5.18.2**（`output: 'static'`）+ React **19** Islands + Tailwind CSS **4** + Lucide + Framer Motion，共 **20 个公开 HTML 入口** |
 | **CodeMirror 6 体积** | 原始 `327,653 B` / gzip **`108,048 B`**（≤ `160,000 B` 硬预算），**20 个公开页与未登录写作台初始引入 0 B** |
 | **KaTeX 与语法高亮** | KaTeX JS 原始 `262,574 B` / gzip **`78,261 B`**，CSS gzip `8,095 B`，**公开页与未登录写作台初始引入 0 B**；原生支持 TS / Java / C++ / C / Go / Python / Rust 等 |
 | **可视 CMS 模块** | 专栏书架、作品集、素材库、在线简历与观测台按需拆包，公开页与未登录写作台初始引入均为 **0 B** |
-| **后端与数据库** | Python 3.12 + FastAPI + 单 Worker Uvicorn + SQLite WAL（**8 张业务表**、外键约束、常驻内存 **35–60 MB**） |
-| **代码量与测试占比** | `4747d94` 基线统计为 **54,947 行**（核心工程 `40,630` 行 + 测试 `14,317` 行，**测试占比 26.1%**） |
-| **自动化测试与巡检** | 前端 `367` + 后端 `209` = **576 项自动化测试全通过**，另有 11 项 Linux 发布演练。产物巡检 **654 个站内地址** 0 缺失 |
+| **后端与数据库** | Python **3.12** + FastAPI + 单 Worker Uvicorn + SQLite WAL（**8 张业务表**、外键约束、常驻内存 **35–60 MB**，单 CTE 统计中位数 `< 1 ms`） |
+| **代码量与测试占比** | `f6143a1` 基线共计 **55,677 行**手工代码（核心工程 `40,461` 行：前端 `35,205` + 后端 `3,875` + 运维脚本 `1,381`；测试 `15,216` 行，**测试占比 27.3%**；追踪 `335` 个文件） |
+| **自动化测试与巡检** | 前端 **`367`** + 后端 **`209`** = **`576` 项自动化测试全通过**，另有 **`11` 项 Linux 双身份发布演练**；产物硬巡检 **`654` 个站内地址** 0 缺失 |
 
 <details>
 <summary><strong>展开查看：仓库目录结构总览</strong></summary>
@@ -173,19 +208,19 @@ kumoma/
 │   ├── components/
 │   │   ├── bento/       # 首页动态大厅、Kumo 对话框、银杏手账、服务节点、补给站
 │   │   ├── blog/        # 和纸专栏书架、多标签热度选择器、在线阅读器、KaTeX/Mermaid、平滑目录与互动
-│   │   ├── studio/      # 五标签可视 CMS、实时观测台、专栏管理、CodeMirror 6 与发布回执
+│   │   ├── studio/      # 五标签可视 CMS、单行文章库、实时观测台、专栏管理、CodeMirror 6 与发布回执
 │   │   ├── works/       # 作品集网格、在线详情、短视频/B 站懒加载与 H5 试玩台
-│   │   └── layout/      # 顶栏平滑下拉、搜索弹窗、零横跳音乐胶囊、云幕开场、月相轨与单画布页脚剧场
+│   │   └── layout/      # 顶栏平滑下拉、暖金阅读进度线、搜索弹窗、零横跳音乐胶囊、云幕开场、月相轨与单画布页脚剧场
 │   ├── pages/           # 20 个 Astro 页面路由
 │   └── styles/          # 暖茶宣纸 / 暗夜焙茶双主题与 4 套自适应纸面样式
 ├── backend/
-│   ├── app/             # FastAPI 路由、SQLite WAL（8 表）、单 CTE 观测台、媒体双引擎、HMAC 撤回与热备份
-│   ├── scripts/         # 本地初始化、静态迁移、CSDN 归档安全预演、密码哈希
-│   └── tests/           # 209 项隔离后端、并发锁与安全回归测试
+│   ├── app/             # FastAPI 路由、ASGI 鉴权网关、SQLite WAL（8 表）、单 CTE 观测台、双引擎媒体与热备份
+│   ├── scripts/         # 本地初始化、静态迁移、CSDN 归档安全预演、scrypt 密码哈希
+│   └── tests/           # 209 项隔离后端、并发锁、撤回门控与安全回归测试
 ├── public/              # 静态图片、A4 矢量示例 resume.pdf、原创配乐 komorebi.m4a、动态大厅视频、H5 Demo
-├── deploy/              # Linux systemd、Nginx/Caddy 模板与 Windows 原子发布脚本
+├── deploy/              # Linux systemd、Nginx/Caddy 安全模板、release.sh 热快照与 Windows 原子发布脚本
 ├── scripts/             # dev:full 联动启动、产物硬校验 verify-dist、CSDN 迁移脚本
-└── tests/               # 367 项前端单测与 Linux 发布演练脚本
+└── tests/               # 367 项前端单测与 11 项 Linux 双身份发布演练脚本
 ```
 
 </details>
@@ -225,7 +260,7 @@ npm run dev:full
 | 本地入口 | 地址 | 说明 |
 | --- | --- | --- |
 | **云隙首页** | [http://localhost:4321/](http://localhost:4321/) | 追加 `?replay=1` 可随时重温 1.8 秒双层云幕开场 |
-| **五标签写作台** | [http://localhost:4321/studio/](http://localhost:4321/studio/) | 文章与专栏书架、作品素材、在线简历、图床与实时观测台 |
+| **五标签写作台** | [http://localhost:4321/studio/](http://localhost:4321/studio/) | 文章库、专栏书架、作品素材、在线简历、图床与实时观测台 |
 | **博客 / 简历 / RSS** | [/blog/](http://localhost:4321/blog/) · [/resume/](http://localhost:4321/resume/) · [/rss/](http://localhost:4321/rss/) | 和纸书架、双按钮 PDF 简历保存与动态合并 RSS |
 | **健康探针 / API 文档** | [/api/health](http://localhost:4321/api/health) · [Swagger Docs](http://127.0.0.1:8000/api/docs) | 实时节点耗时、内存与全量后端接口文档 |
 
@@ -235,7 +270,7 @@ npm run dev:full
 npm run check                                                        # Astro 与 TypeScript 类型检查（0 错误/警告）
 npm run build                                                        # 构建静态产物、独立搜索索引、RSS 与站点地图
 npm run verify                                                       # 产物硬巡检：654 地址、大小写、CodeMirror/KaTeX/CMS 0 B 门禁
-npm test                                                             # 367 项前端自动化测试，Linux 额外调用发布演练
+npm test                                                             # 367 项前端自动化测试，Linux 额外执行 11 项发布演练
 Push-Location backend
 & .\.venv\Scripts\python.exe -B -m unittest discover -s tests -v     # 209 项隔离后端与并发安全测试
 Pop-Location
@@ -253,7 +288,7 @@ Pop-Location
 
 登录 [写作台](http://localhost:4321/studio/) 后，可直接在网页端增删改查并实时生效，无需改代码或重新构建前端：
 
-- **文章管理 → 文章库**：CodeMirror 6 分栏写作（支持 KaTeX、Mermaid、多语言高亮、本地 `.md` 容错导入与断图暖茶占位），支持草稿 / 仅自己可见 / 已发布三态与 4 套日夜自适应纸面（暖茶宣纸 / 典藏书笺 / 机能简报 / 手账便签）；发布设置支持真实专栏与标签可搜索多选下拉、自定义下线确认及发布完成跳转回执。
+- **文章管理 → 文章库**：单行筛选与检索工具栏 + CodeMirror 6 分栏写作（支持 KaTeX、Mermaid、多语言高亮、本地 `.md` 容错导入与断图暖茶占位），支持草稿 / 仅自己可见 / 已发布三态与 4 套日夜自适应纸面（暖茶宣纸 / 典藏书笺 / 机能简报 / 手账便签）；发布设置支持真实专栏与标签可搜索多选下拉、自定义下线确认及发布完成跳转回执。
 - **文章管理 → 专栏书架**：自动汇总静态与在线文章专栏，支持预建专栏、编写导语、选用五色和纸封面或上传自定义封面、置顶与排序（最多 60 项，封面受图床防误删保护）。
 - **作品与素材**：创建作品卡带、上传封面/截图/短视频或关联 B 站 BV 号、指定首页双推荐位、隐藏内置示例、维护素材库及许可方式。
 - **在线简历**：六组折叠表单编辑教育、荣誉、技能、项目与足迹，直接关联在线作品、上传脱敏证书图与原版 PDF 简历。
@@ -285,8 +320,8 @@ Pop-Location
 - 管理令牌仅保存在当前标签页 `sessionStorage`（8 小时有效），管理接口在 ASGI 网关层前置校验 JWT，未授权请求零字节消费、零临时文件落盘。
 - **CodeMirror 6 分栏画布**：支持 `Ctrl+B / I / K / S`、`Tab / Shift+Tab`、17 项工具栏、15 条可插入语法速查、比对 / 仅编辑 / 仅预览 / 全屏专注、顶层标题双向源行同步、拖拽/粘贴批量传图（失败项保序重试）。
 - **容错导入与缺图占位**：本地 `.md` 导入自动容错处理相对封面、超长摘要与标签并弹出温和提醒，正文零丢失；粘贴含本地路径或断链/防盗链图片时在预览与阅读区保留暖茶占位卡（自动脱敏本机路径并严格拦截危险协议），富文本粘贴保留图文顺序。
-- **防误发、并发锁与引用守护**：发布弹窗普通回车与输入法回车绝不误触公开，发送中锁定取消；降级为私密或草稿需通过自定义暖茶确认面板；保存成功进入完成回执卡。草稿 3 秒自动同步、新稿 1.5 秒写入跨标签活跃心跳快照；文章与配置均校验修订号，409 支持完整差异对照；媒体删除采用两阶段 `deleting` 锁 + `409 MEDIA_IN_USE` 引用检查（覆盖文章、动态、作品、素材、简历与专栏封面）。
-- **点赞切换与免登录撤回**：文章点赞支持再次点击取消（首次启动自动创建第 8 张表 `post_likes`，保留历史总数）；公开评论与留言墙纸笺在创建成功时仅向提交者下发无状态 HMAC `delete_token`（每类本机最多保留 100 份），本人可随时撤回、站长登录后可在前台直接删除任意条，陌生人越权删除返回 `403`。
+- **防误发、并发锁与引用守护**：发布弹窗普通回车与输入法回车绝不误触公开，发送中锁定取消；降级为私密或草稿需通过自定义暖茶确认面板；保存成功进入完成回执卡。草稿 3 秒自动同步、新稿 1.5 秒写入跨标签活跃心跳快照；文章与配置均校验修订号，409 支持完整差异对照；媒体删除采用两阶段 `deleting` 锁 + `409 MEDIA_IN_USE` 引用检查（同时校验当前与转码前 `original_url`，覆盖文章、动态、作品、素材、简历与专栏封面）。
+- **点赞切换与免登录撤回**：文章点赞支持再次点击取消（首次启动自动创建第 8 张表 `post_likes`，保留历史总数）；公开评论与留言墙纸笺在创建成功时仅向提交者下发无状态 HMAC `delete_token`（每类本机最多保留 100 份），撤回请求在进入写事务前即完成格式、签名与限流校验，本人可随时撤回、站长登录后可在前台直接删除任意条，陌生人越权删除返回 `403`。
 
 ### 媒体规格上限与作品改名级联
 - **作品改名级联**：修改在线作品标识会自动同步更新首页推荐位、在线简历与在线文章关联并保留访问量；删除作品解除关联，重建同名作品时访问量归零。在线作品使用 `/works/view/?slug=…`。
@@ -362,7 +397,7 @@ python -m pip install cos-python-sdk-v5
 ```
 
 - 前端上传零改动，历史本机 `/uploads/` 图片与新上传 COS 图片可无缝共存、统一管理与防误删校验。
-- 启用 30 MiB 浏览器视频直传时：COS 桶 CORS 需放行站点来源与 `PUT` 方法，允许头包含 `Content-Type,x-cos-forbid-overwrite`；服务账号对目标前缀需具备 `GetObject`（供后端 Range 校验前 12 字节视频魔数）、上传、Head 与删除权限；CDN 建议保留附件下载的 `Content-Disposition`。签发记录驻留于当前单 Worker 进程，签名过期后留有 120 秒确认宽限期。
+- 启用 30 MiB 浏览器视频直传时：COS 桶 CORS 需放行站点来源与 `PUT` 方法，允许头包含 `Content-Type,x-cos-forbid-overwrite`；服务账号对目标前缀需具备 `GetObject`（供后端 Range 校验前 12 字节视频魔数）、上传、Head 与删除权限；CDN 建议保留附件下载的 `Content-Disposition`。签发记录驻留于当前单 Worker 进程，签名过期后留有 120 秒确认宽限期，写库遇短暂 SQLite 忙锁会自动有限重试并保护待确认对象不被误清理。
 
 </details>
 
@@ -370,7 +405,7 @@ python -m pip install cos-python-sdk-v5
 <summary><strong>4. 交互细节：音乐胶囊、阅读书签、H5 试玩、双按钮简历 PDF 与动态 RSS</strong></summary>
 
 - **零横跳音乐胶囊（《木漏れ日》）**：固定停靠右下角，展开抽屉向左伸缩，滚动遇交互控件带 24 px 滞回平滑收折为 54 px 小唱片，绝不左右横跳。默认指向 32 秒原创循环音频 `public/audio/komorebi.m4a`；输入框、密码框、菜单箭头与直达 `/resume/` 绝不误播；站内播放中切入 `/resume/` 自动收起黑胶并无缝续播。
-- **阅读体验与书签**：文章目录点击平滑滚动至精确章节并闪过 600 ms 暖金扫光（关闭动效直达）；点击目录底部的「夹入书签」可将文章与当前章节记在本机，首页「问问 Kumo」与「关于我 → 云隙银杏手账」均可一键续读；静态与在线文章均支持右上角「宽屏阅读」与底部版权分享。
+- **阅读体验与书签**：文章页顶栏下方常驻 3 px 暖金阅读进度线，目录点击平滑滚动至精确章节并闪过 600 ms 暖金扫光（关闭动效直达）；点击目录底部的「夹入书签」可将文章与当前章节记在本机，首页「问问 Kumo」与「关于我 → 云隙银杏手账」均可一键续读；静态与在线文章均支持右上角「宽屏阅读」与底部版权分享。
 - **H5 试玩台替换**：默认试玩位于 [public/demos/xiaohutao/index.html](public/demos/xiaohutao/index.html)（支持方向键 / A·D / 触屏拖动、空格暂停、R 重开，亦可独立离线打开）。替换为自己的 H5 / WebGL 作品时，将文件放入 `public/demos/<slug>/` 并在写作台或 `src/config/projects.ts` 中配置路径即可。
 - **双按钮简历（「保存 PDF」+「打印简历」）**：点击「保存 PDF」优先在桌面 Chrome / Edge 调用系统「另存为」窗口直存（支持校验 `%PDF-` 魔数），Safari / Firefox 与手机端无缝回退标准文件下载；优先使用写作台已保存 PDF，其次 `src/config/resume.ts` 的 `pdfUrl`，未配置时提供内置 [A4 矢量示例 PDF](public/files/resume.pdf)。点击「打印简历」自动展开折叠项目并隐藏交互控件，输出清爽 A4 单页。
 - **留言墙与动态 RSS**：`/guestbook/` 与 `/about/#guestbook` 共用留言墙，离线自动切回本机预览且恢复联网需显式确认；全站日期统一东八区（UTC+8）展示，阅读时长按 350 阅读单位/分钟持久化；`/rss.xml` 生产反代优先走 `/api/rss.xml` 动态合并（最近 50 篇），后端离线无缝回退静态 `dist/rss.xml`。
