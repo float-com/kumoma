@@ -240,7 +240,7 @@ test('冲突对照显示两端不同的标题、分类、标签、摘要、系�
     ['标签', '未填写', '云上标签'],
     ['摘要', '未填写', '概要'],
     ['系列', '未填写', '随记'],
-    ['样式', '暖茶宣纸', '深夜灯火'],
+    ['样式', '暖茶宣纸', '典藏书笺'],
   ])
 })
 
@@ -933,22 +933,41 @@ test('已发布改私密先确认，静态归档禁止该操作', async (t) => {
     const { model, writes, responses } = setup(t, { ...start, status: 'published', has_source })
     await model().edit(start.slug)
     await setImmediate()
-    let question
-    globalThis.confirm = (message) => { question = message; return false }
+    globalThis.confirm = () => assert.fail('发布流程不能调用原生 confirm')
     await model().save('private')
     assert.equal(writes().length, 0)
     if (has_source) {
-      assert.equal(question, undefined)
       assert.match(model().message, /静态归档/)
+      await model().save('private', 'manual', undefined, true)
+      assert.equal(writes().length, 0)
     } else {
-      assert.match(question, /切换后将立即从公开列表、搜索与订阅中隐藏/)
-      globalThis.confirm = () => true
+      assert.match(model().message, /请先确认/)
       responses.push([200, { ...start, status: 'private' }])
-      await model().save('private')
+      await model().save('private', 'manual', undefined, true)
       assert.equal(writes()[0].body.status, 'private')
       assert.equal(model().draft.status, 'private')
     }
   }
+})
+
+test('另一标签刚公开的稿件，旧草稿覆盖下线也必须先确认并携带对照版本', async (t) => {
+  const { model, responses, writes } = setup(t)
+  globalThis.confirm = () => assert.fail('版本覆盖不能使用原生 confirm')
+  await model().edit(start.slug)
+  model().update({ content_md: '继续打磨' })
+  const server = { ...other, status: 'published' }
+  responses.push([409, { detail: { ...conflict.detail, server_post: server } }])
+  await model().save('draft')
+  assert.ok(model().comparing)
+  await model().save('draft', 'overwrite')
+  assert.equal(writes().length, 1)
+  assert.match(model().message, /先确认/)
+  responses.push([200, { ...server, status: 'draft' }])
+  await model().save('draft', 'overwrite', undefined, true)
+  assert.equal(writes()[1].body.expected_updated_at, server.updated_at)
+  assert.equal(writes()[1].body.content_md, '继续打磨')
+  assert.equal(writes()[1].body.status, 'draft')
+  assert.equal(model().conflict, null)
 })
 
 test('同一文章列表换令牌重拉时，静态归档标记与草稿限制不闪断', async (t) => {

@@ -100,13 +100,15 @@ function settings() {
   const props = {
     model,
     token: 'fixture',
+    step: 'settings',
+    complete(updated) { props.step = updated ? 'updated' : 'saved' },
     close: unmount,
     setDialogDirty(value) { dirty = value },
   }
   const dialog = mount(() => PublishDialog(props))
   const field = (name) => dialog.find((node) => node.props.name === name)
   const change = (name, value) => {
-    field(name).onChange({ target: { value } })
+    field(name).onChange(name === 'tags' ? { values: [value], input: '' } : { target: { value } })
     dialog.draw()
   }
   return { dialog, model, field, change, dirty: () => dirty }
@@ -143,6 +145,7 @@ test('封面上传成功就地报告节省量，不触发浮动通知，成功�
   assert.equal(dirty(), true)
   model.save = async () => true
   dialog.button('确认发布').onClick()
-  await new Promise((resolve) => setImmediate(resolve))
+  await dialog.flush()
+  assert.ok(dialog.find((n) => n.props.post === model.draft && n.props.updated === false))
   assert.equal(dirty(), false)
 })

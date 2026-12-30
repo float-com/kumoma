@@ -38,8 +38,7 @@
   --tint: color-mix(in srgb, var(--accent-amber) 8%, var(--bg-surface));
   --rule: color-mix(in srgb, var(--border-line), var(--text-muted) 18%);
 }
-[data-theme='dark'],
-[data-preset='night'] {
+[data-theme='dark'] {
   color-scheme: dark;
   --bg-canvas: #1a1512;
   --bg-surface: #241d18;

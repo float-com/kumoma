@@ -5,19 +5,19 @@ import { useArticleDraft, type EditorProps } from './useArticleDraft'
 import { parseTags } from '../../lib/studioSnapshots'
 import ArticleLibrary from './ArticleLibrary'
 import EditorWorkspace from './EditorWorkspace'
-import PublishDialog from './PublishDialog'
+import PublishDialog, { type PublishStep } from './PublishDialog'
 import VersionDialog from './VersionDialog'
 
 export default function ArticleEditor(props: EditorProps & { setDialogDirty: (dirty: boolean) => void }) {
   const [canvas, setCanvas] = useState<StudioView | null>(null)
   const [previewStyle, setPreviewStyle] = useState<Preset>()
-  const [publishing, setPublishing] = useState(false)
+  const [publishing, setPublishing] = useState<PublishStep | null>(null)
   const opener = useRef<HTMLElement | null>(null)
   const { active, token, navigating } = props
   const model = useArticleDraft({
     ...props,
     active: active && !!canvas,
-    settingsOpen: publishing,
+    settingsOpen: !!publishing,
     onImported: () => setCanvas('split'),
   })
   const {
@@ -59,7 +59,7 @@ export default function ArticleEditor(props: EditorProps & { setDialogDirty: (di
     return () => window.removeEventListener('keydown', shortcut, true)
   }, [writing, draft.status, save, navigating])
   useEffect(() => {
-    if (comparing || model.missing) setPublishing(false)
+    if (comparing || model.missing) setPublishing(null)
   }, [comparing, model.missing])
 
   async function open(slug: string, preview = false) {
@@ -68,14 +68,19 @@ export default function ArticleEditor(props: EditorProps & { setDialogDirty: (di
   }
   function back() {
     if (!leave()) return
+    setPublishing(null)
     setCanvas(null)
     requestAnimationFrame(() => opener.current?.focus({ preventScroll: true }))
   }
-  function publish() {
+  function publish(target?: 'draft') {
     setComparing(false)
     setMessage('')
     setPreviewStyle(undefined)
-    setPublishing(true)
+    setPublishing(target ?? 'settings')
+  }
+  function complete(updated: boolean) {
+    props.setDialogDirty(false)
+    setPublishing(updated ? 'updated' : 'saved')
   }
 
   return (
@@ -100,7 +105,10 @@ export default function ArticleEditor(props: EditorProps & { setDialogDirty: (di
           previewStyle={setPreviewStyle}
           model={model}
           token={token}
-          close={() => setPublishing(false)}
+          step={publishing}
+          complete={complete}
+          library={back}
+          close={() => setPublishing(null)}
         />
       )}
       {writing && !navigating && conflict && comparing && (
@@ -108,6 +116,7 @@ export default function ArticleEditor(props: EditorProps & { setDialogDirty: (di
           key={conflict.server.updated_at}
           server={conflict.server}
           local={{ ...draft, tags: parseTags(model.tags), status: conflict.intent }}
+          published={model.published}
           intent={conflict.intent}
           version={model.version}
           message={conflict.message}
@@ -115,10 +124,13 @@ export default function ArticleEditor(props: EditorProps & { setDialogDirty: (di
           busy={!!busy}
           close={() => setComparing(false)}
           pull={model.pull}
-          settings={publish}
+          settings={() => publish()}
           switchIntent={(intent) => void save(intent)}
           archived={model.archived}
-          overwrite={() => void save(conflict.intent, 'overwrite')}
+          overwrite={async (confirmed) => {
+            if (await save(conflict.intent, 'overwrite', undefined, confirmed))
+              complete(conflict.intent === 'published' && conflict.server.status === 'published')
+          }}
         />
       )}
     </>

@@ -18,7 +18,7 @@
   <img src="https://img.shields.io/badge/SQLite-WAL_8_Tables-003b57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite WAL" />
   <img src="https://img.shields.io/badge/CodeMirror_6-公开页_0_B-c87d32?style=flat-square" alt="CodeMirror 6 公开页 0 B" />
   <img src="https://img.shields.io/badge/KaTeX-按需_0_B-8b6d3c?style=flat-square" alt="KaTeX 按需 0 B" />
-  <img src="https://img.shields.io/badge/Tests-521_Passing-2e7d32?style=flat-square" alt="521 项自动化测试通过" />
+  <img src="https://img.shields.io/badge/Tests-537_Passing-2e7d32?style=flat-square" alt="537 项自动化测试通过" />
 </p>
 
 <p>
@@ -54,7 +54,7 @@
 | **⚡ 2 核 4 GB 极致轻量化** | Astro 5 静态公开层 + React 19 Islands，**20 个公开入口**初始引入 CodeMirror 6 **0 B**、KaTeX **0 B**、CMS 管理面板 **0 B**；静态中文字体减重约 40%；后端单 Uvicorn + SQLite WAL（8 张业务表），常驻内存仅约 **35–60 MB**。 |
 | **🛡️ 工业级内容与数据安全** | ASGI 网关前置 JWT 鉴权（未授权零正文消费）；文章/配置修订号乐观锁 + 409 字段级差异对照；跨标签活跃心跳本地草稿快照；图床两阶段并发防断链删图；一键导出 SQLite 原生快照 + Markdown + 站点配置 ZIP。 |
 | **☁️ 双引擎图床 × 30 MiB 视频直传** | 默认本机 WebP 自动转码与动图隐私校验（`/uploads/`），环境变量一键切换 **腾讯云 COS 私有桶 + CDN 回源**，支持 30 MiB MP4/WebM 浏览器预签名直传与 B 站 BV 号懒加载。 |
-| **✅ 521 项自动化测试护航** | `327` 项前端测试 + `194` 项后端测试 + `654` 个站内路径与分块体积硬门槛巡检；配合 GitHub Actions CI 与 Windows 一键原子发布脚本（支持失败自动回滚）。 |
+| **✅ 537 项自动化测试护航** | `343` 项前端测试 + `194` 项后端测试 + `654` 个站内路径与分块体积硬门槛巡检；配合 GitHub Actions CI 与 Windows 一键原子发布脚本（支持失败自动回滚）。 |
 
 ---
 
@@ -102,7 +102,7 @@
 
 ### 3. 五标签可视 CMS × CodeMirror 6 沉浸式写作台
 
-> 公开页面与未登录写作台对编辑器、公式引擎与管理面板均保持 **0 B** 初始引入；支持三态文章（草稿 / 仅自己可见 / 已发布）、多专栏、双向源行锚点滚动同步、409 版本差异对照与多标签活跃快照。
+> 公开页面与未登录写作台对编辑器、公式引擎与管理面板均保持 **0 B** 初始引入。写作台支持三态文章（草稿 / 仅自己可见 / 已发布）、多专栏、双向源行锚点滚动同步、409 版本差异对照与多标签活跃快照。
 
 <div align="center">
   <img src="docs/showcase/studio-cms.webp" alt="五标签可视 CMS 作品与素材管理面板" width="100%" />
@@ -146,11 +146,11 @@ flowchart LR
 | 指标项 | 实测结果 |
 | --- | --- |
 | **前端架构** | Astro 5（`output: 'static'`）+ React 19 Islands + Tailwind CSS 4 + Lucide + Framer Motion，共 **20 个公开 HTML 入口** |
-| **CodeMirror 6 体积** | 原始 `327,653 B` / gzip **`108,048 B`**（≤ `160,000 B` 硬预算），**20 个公开页引入 0 B** |
-| **KaTeX 与语法高亮** | JS gzip **`78,261 B`** / CSS gzip `8,095 B`，**公开首屏 0 B**；高亮支持 TypeScript / Java / C++ / C / Go / Python / Rust 等 |
+| **CodeMirror 6 体积** | 原始 `327,653 B` / gzip **`108,048 B`**（≤ `160,000 B` 硬预算），**20 个公开页与未登录写作台初始引入 0 B** |
+| **KaTeX 与语法高亮** | KaTeX JS 原始 `262,574 B` / gzip **`78,261 B`**，CSS 原始 `30,254 B` / gzip `8,095 B`，**公开页与未登录写作台初始引入 0 B**。高亮支持 TypeScript / Java / C++ / C / Go / Python / Rust 等 |
 | **可视 CMS 面板** | 专栏书架、作品集、素材库、在线简历与观测台管理模块按需拆包，公开页及未登录写作台初始引入 **0 B** |
 | **后端与数据库** | Python 3.12 + FastAPI + 单 Worker Uvicorn + SQLite WAL（8 张业务表，外键约束，常驻内存 35–60 MB） |
-| **自动化测试与巡检** | 前端 `327` + 后端 `194` = **521 项自动化测试全通过**；产物巡检 **654 个站内地址** 0 缺失 |
+| **自动化测试与巡检** | 前端 `343` + 后端 `194` = **537 项自动化测试全通过**；产物巡检 **654 个站内地址** 0 缺失 |
 
 <details>
 <summary><strong>展开查看：仓库目录结构总览</strong></summary>
@@ -175,7 +175,7 @@ kumoma/
 ├── public/              # 静态图片、原创配乐 komorebi.m4a、动态大厅视频、H5 Demo
 ├── deploy/              # Linux systemd、Nginx/Caddy 模板与 Windows 原子发布脚本
 ├── scripts/             # dev:full 联动启动、产物硬校验 verify-dist、CSDN 迁移脚本
-└── tests/               # 327 项前端单测与 Linux 发布演练脚本
+└── tests/               # 343 项前端单测与 Linux 发布演练脚本
 ```
 
 </details>
@@ -225,13 +225,13 @@ npm run dev:full
 npm run check                                                        # Astro 与 TypeScript 类型检查（0 错误/警告）
 npm run build                                                        # 构建静态产物、独立搜索索引、RSS 与站点地图
 npm run verify                                                       # 产物硬巡检 654 个地址、大小写、CodeMirror/KaTeX 体积门槛
-npm test                                                             # 327 项前端自动化测试
+npm test                                                             # 343 项前端自动化测试
 Push-Location backend
 & .\.venv\Scripts\python.exe -B -m unittest discover -s tests -v     # 194 项隔离后端与并发安全测试
 Pop-Location
 ```
 
-推送至 `main` 时，[GitHub Actions](.github/workflows/ci.yml) 会自动执行完整构建、产物巡检与全部 521 项前后端测试。
+推送至 `main` 时，[GitHub Actions](.github/workflows/ci.yml) 会自动执行完整构建、产物巡检与全部 537 项前后端测试。
 
 ---
 
@@ -243,7 +243,10 @@ Pop-Location
 
 登录 [写作台](http://localhost:4321/studio/) 后，可直接在网页端增删改查并实时生效，无需重新构建前端：
 
-- **文章管理 → 文章库** 支持 Markdown、公式、Mermaid、代码高亮、配图与一稿多专栏。可存为草稿、设为仅自己可见或公开发布。
+- **文章管理 → 文章库** 支持 Markdown、公式、Mermaid、代码高亮和配图。暖茶宣纸、典藏书笺、机能简报、手账便签都跟随日夜主题。旧稿的 `night` 键对应典藏书笺，无需迁移。
+- **发布设置** 可搜索已有专栏和标签，点选或用逗号、顿号添加新词。每篇最多 8 个专栏、18 个标签，首个专栏为主分类。标签忽略大小写去重。回车只操作候选，发布需点击确认按钮。
+- 已发布的文章改为私密或草稿时，写作台会先说明影响并请你确认。保存后可继续编辑或返回文章库。公开稿支持查看和复制链接，私密稿在当前已登录标签页预览。
+- 阅读时点 **夹入书签** 即可记住当前章节。下次从首页「问问 Kumo」或关于页的「银杏手账」继续阅读，点 **已夹书签** 可取消。
 - **文章管理 → 专栏书架** 汇总静态与在线文章的专栏。可预设专栏、编辑导语、选用五款和纸封面或上传图片、置顶和调整顺序。最多保存 60 项自定义配置，每个名称最多 32 字，导语最多 120 字。已配置的名称与封面等信息可通过 `/api/columns` 公开读取。仅含私密稿或草稿的名称需要主动创建公开配置，预备专栏有公开文章后才会出现在访客书架。
 - **博客筛选** 选中专栏后会按该范围统计标签热度。多个标签取交集，可分享 `/blog/?tags=Java,Axum`，旧的 `?tag=Java` 仍可用。私密视图不会把所选标签或专栏写进地址栏。
 - **看板与备份** 观测台按北京时间展示今天、最近 7 天和 30 天的访问量、内容与互动概况。当前台看板可见时每 15 秒同步，可暂停或手动刷新。切回可见标签页会立即补刷。

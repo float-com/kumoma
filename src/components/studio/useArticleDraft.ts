@@ -226,6 +226,7 @@ export function useArticleDraft({
     status: Status,
     mode: 'manual' | 'auto' | 'overwrite' | 'copy' = 'manual',
     fields?: SaveFields,
+    confirmedChange = false,
   ) {
     if (locked.current) return
     const auto = mode === 'auto'
@@ -277,15 +278,16 @@ export function useArticleDraft({
       setComparing(true)
       return
     }
+    // 普通保存、快捷键和版本覆盖共用此闸门。只有当前确认面板可以授权本次下线。
     if (
       !copy &&
       status !== 'published' &&
       (published || conflict?.server.status === 'published') &&
-      !confirm(status === 'private'
-        ? '确认设为仅自己可见？切换后将立即从公开列表、搜索与订阅中隐藏。'
-        : '转为草稿后，公开页面将不再展示这篇在线文章。继续吗？')
-    )
+      !confirmedChange
+    ) {
+      setMessage('请先确认切换文章可见范围。')
       return
+    }
     if (!begin(auto ? 'autosave' : 'save')) return
     const session = sessionRef.current
     const sent = revision.current

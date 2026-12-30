@@ -34,7 +34,7 @@ type Props = {
   preset: Preset
   open: (slug: string) => void
   back: () => void
-  publish: () => void
+  publish: (target?: 'draft') => void
 }
 export default function EditorWorkspace({
   model,
@@ -518,12 +518,17 @@ export default function EditorWorkspace({
             type="button"
             title={archived ? '静态归档不能转为草稿' : draftAction}
             disabled={archived || pending || missing}
-            onClick={() => void save(privatePost ? 'private' : 'draft')}
+            onClick={() => (published ? publish('draft') : void save(privatePost ? 'private' : 'draft'))}
           >
             <Save size={16} />
             {draftAction}
           </button>
-          <button className="btn primary cut" type="button" disabled={pending || missing} onClick={publish}>
+          <button
+            className="btn primary cut"
+            type="button"
+            disabled={pending || missing}
+            onClick={() => publish()}
+          >
             <Send size={16} />
             {published ? '更新发布' : privatePost ? '发布设置' : '发布文章'}
           </button>

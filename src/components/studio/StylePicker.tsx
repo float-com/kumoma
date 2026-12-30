@@ -3,7 +3,7 @@ import { presets, type Preset } from '../../lib/api'
 
 const descriptions: Record<Preset, string> = {
   paper: '柔和纸色，适合长文',
-  night: '深焙胡桃，安静阅读',
+  night: '书卷双框，典雅长文',
   hud: '青瓷网格，适合技术笔记',
   journal: '横线底纹，记录日常',
 }
@@ -32,6 +32,7 @@ export default function StylePicker({
           data-style={key}
           aria-pressed={key === value}
           aria-label={presets[key]}
+          title={descriptions[key]}
           onClick={() => onChange(key)}
         >
           <i aria-hidden="true">

@@ -70,7 +70,7 @@ test('R1 折叠内容、无布局和不可见标题不抢占书签，直接 summ
   nodes.empty = { ...heading(70), getClientRects: () => [] }
   const view = contents(nodes)
   assert.equal(current(view), '#summary')
-  view.button('夹住此页').onClick()
+  view.button('夹入书签').onClick()
   assert.equal(readBookmark().headingId, 'summary')
   assert.equal(fold.open, false)
   fold.open = true
@@ -111,14 +111,14 @@ test('R2 平滑定位与相邻 h2/h3 共用高亮和书签，按动态顶栏与�
   location.hash = link.href
   window.dispatchEvent(new Event('scroll'))
   assert.equal(current(view), location.hash)
-  view.button('夹住此页').onClick()
+  view.button('夹入书签').onClick()
   assert.equal(readBookmark().headingId, 'target')
-  view.button('已夹银杏').onClick()
+  view.button('已夹书签').onClick()
   nodes.target.top = 110
   nodes.sub.top = 183
   window.dispatchEvent(new Event('scrollend'))
   assert.equal(current(view), location.hash)
-  view.button('夹住此页').onClick()
+  view.button('夹入书签').onClick()
   assert.equal(readBookmark().href, '/blog/read/?slug=tea#target')
   nodes.sub.top = 120
   window.dispatchEvent(new Event('scroll'))
@@ -136,8 +136,8 @@ test('R2 平滑定位与相邻 h2/h3 共用高亮和书签，按动态顶栏与�
   link.onClick({})
   window.dispatchEvent(new Event('scrollend'))
   assert.equal(current(view), '#target')
-  view.button('已夹银杏').onClick()
-  view.button('夹住此页').onClick()
+  view.button('已夹书签').onClick()
+  view.button('夹入书签').onClick()
   assert.equal(readBookmark().headingId, 'target')
 })
 

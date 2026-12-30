@@ -1,4 +1,4 @@
-export const presets = { paper: '暖茶宣纸', night: '深夜灯火', hud: '机能简报', journal: '手账便签' }
+export const presets = { paper: '暖茶宣纸', night: '典藏书笺', hud: '机能简报', journal: '手账便签' }
 export type Preset = keyof typeof presets
 export type Health = {
   status: string

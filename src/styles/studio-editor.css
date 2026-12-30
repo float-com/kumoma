@@ -1,3 +1,5 @@
+@import './studio-publish.css';
+
 /* 文章库和写作画布的快切抽屉共用筛选和行操作。 */
 .article-library {
   min-width: 0;
@@ -959,8 +961,8 @@ html[data-studio-focus]:has(dialog[open]) {
   flex-direction: column;
   gap: 4px;
   padding: 12px 7px;
-  background: var(--ivory);
-  color: var(--deep);
+  background: var(--bg-surface);
+  color: var(--text-body);
   border: 1px solid var(--rule);
   border-radius: 3px;
   box-shadow: 0 2px 4px var(--shade);
@@ -980,19 +982,25 @@ html[data-studio-focus]:has(dialog[open]) {
   width: 70%;
 }
 .style-picker [data-style='night'] i {
-  color: var(--ivory);
-  background: radial-gradient(circle at 80% 15%, var(--accent-gold) 5%, var(--deep) 7%);
+  color: var(--folio-gold);
+  background: linear-gradient(118deg, transparent, var(--folio-light)), var(--folio-paper);
+  border-color: var(--folio-gold);
+  outline: 1px solid var(--folio-line);
+  outline-offset: -4px;
+}
+.style-picker [data-style='night'] b:first-child {
+  align-self: center;
 }
 .style-picker [data-style='hud'] i {
   background:
     linear-gradient(to right, var(--border-line) 1px, transparent 1px) 0 0/7px 7px,
     linear-gradient(to bottom, var(--border-line) 1px, transparent 1px) 0 0/7px 7px,
-    var(--ivory);
+    var(--bg-surface);
   color: var(--accent-sage);
   border-top: 3px solid var(--accent-sage);
 }
 .style-picker [data-style='journal'] i {
-  background: repeating-linear-gradient(var(--ivory) 0 7px, var(--accent-gold) 7px 8px);
+  background: repeating-linear-gradient(var(--bg-surface) 0 7px, var(--border-line) 7px 8px);
   border-left: 3px solid var(--accent-vermilion);
 }
 .syntax-guide section + section {
@@ -1183,31 +1191,6 @@ html[data-studio-focus]:has(dialog[open]) {
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
   gap: 16px;
 }
-.meta-chips {
-  display: flex;
-  gap: 5px;
-  flex-wrap: wrap;
-  margin-top: 7px;
-}
-.meta-chips button,
-.meta-chips span {
-  display: inline-flex;
-  align-items: center;
-  font-size: 12px;
-  color: var(--step);
-  font-weight: 500;
-  padding: 3px 7px;
-  border-radius: 4px;
-  background: var(--bg-subtle);
-  overflow-wrap: anywhere;
-}
-.meta-chips span,
-.meta-chips button[aria-pressed='true'],
-.meta-chips button:hover {
-  color: var(--tea);
-  background: var(--tint);
-  box-shadow: inset 0 0 0 1px var(--rule);
-}
 .cover-row {
   display: flex;
   align-items: flex-end;
@@ -1294,7 +1277,7 @@ html[data-studio-focus]:has(dialog[open]) {
   background: var(--bg-canvas);
 }
 .publish-actions p {
-  flex: 1 1 230px;
+  flex: 1 1 100%;
   overflow-wrap: anywhere;
   font-size: 13px;
   color: var(--tea);

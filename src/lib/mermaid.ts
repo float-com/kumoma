@@ -19,8 +19,7 @@ function diagramTheme(root: HTMLElement): InitializeConfig {
     theme: 'base',
     fontFamily: color('sans'),
     themeVariables: {
-      darkMode:
-        !!root.closest('[data-preset="night"]') || document.documentElement.dataset.theme === 'dark',
+      darkMode: document.documentElement.dataset.theme === 'dark',
       background: surface,
       primaryColor: subtle,
       primaryTextColor: ink,

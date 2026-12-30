@@ -963,7 +963,7 @@
   }
 }
 
-/* 动态阅读与写作预览共用四种纸面。夜间预设与全站暗色使用相同的变量。 */
+/* 阅读与写作共用纸面。night 是存量文章的版式键，明暗只跟随全站主题。 */
 [data-preset] {
   min-width: 0;
   color: var(--text-body);
@@ -977,13 +977,53 @@
     transparent
   );
 }
-[data-preset='night'] {
-  background-image: radial-gradient(
-    ellipse 100% 540px at 90% 0%,
-    color-mix(in srgb, var(--accent-amber) 13%, transparent),
-    transparent
-  );
-  border-color: color-mix(in srgb, var(--accent-gold) 24%, var(--border-line));
+[data-preset='night'],
+[data-style='night'] {
+  --folio-paper: color-mix(in srgb, var(--bg-surface) 68%, var(--bg-canvas));
+  --folio-gold: color-mix(in srgb, var(--accent-gold) 58%, var(--text-body));
+  --folio-line: color-mix(in srgb, var(--folio-gold) 54%, var(--folio-paper));
+  --folio-light: color-mix(in srgb, var(--accent-gold) 14%, transparent);
+}
+[data-theme='dark'] :is([data-preset='night'], [data-style='night']) {
+  --folio-light: color-mix(in srgb, var(--accent-amber) 18%, transparent);
+}
+[data-preset='night']:is(.article, .preview-page, .server-reading) {
+  background:
+    linear-gradient(214deg, transparent 45px, var(--folio-light) 132px, transparent 305px),
+    radial-gradient(ellipse 68% 380px at 76% 0, var(--folio-light), transparent),
+    var(--folio-paper);
+  border-color: var(--folio-line);
+  box-shadow:
+    inset 0 0 0 6px var(--folio-paper),
+    inset 0 0 0 7px var(--folio-line),
+    inset 0 0 0 10px var(--folio-paper),
+    inset 0 0 0 11px color-mix(in srgb, var(--folio-gold) 28%, var(--folio-paper)),
+    inset 0 0 34px var(--folio-light),
+    0 8px 28px -12px var(--shade);
+}
+.article[data-preset='night']::after {
+  display: none;
+}
+[data-preset='night'] .article-heading :is(.tags, .meta) {
+  justify-content: center;
+}
+[data-preset='night'] :is(.article-heading h1, .prose h2),
+.preview-page[data-preset='night'] > h1 {
+  text-align: center;
+  font-family: var(--serif);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-wrap: balance;
+}
+[data-preset='night'] .prose h2::after {
+  content: '';
+  display: block;
+  width: min(6em, 54%);
+  height: 9px;
+  margin: 0.42em auto 0;
+  background: linear-gradient(90deg, transparent, var(--folio-gold), transparent);
+  clip-path: polygon(0 4px, calc(50% - 5px) 4px, 50% 0, calc(50% + 5px) 4px, 100% 4px,
+    100% 5px, calc(50% + 5px) 5px, 50% 100%, calc(50% - 5px) 5px, 0 5px);
 }
 [data-preset='hud'] {
   --mesh: color-mix(in srgb, var(--accent-sage) 7%, transparent);
@@ -1028,8 +1068,11 @@
   white-space: nowrap;
 }
 .preset-label[data-style='night'] {
-  color: var(--accent-gold);
-  background: var(--deep);
+  color: color-mix(in srgb, var(--folio-gold) 38%, var(--text-primary));
+  background: var(--folio-paper);
+  border-color: var(--folio-line);
+  font: 700 11px/1.55 var(--serif);
+  letter-spacing: 0.06em;
 }
 .preset-label[data-style='hud'] {
   border-color: var(--accent-sage);

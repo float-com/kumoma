@@ -6,10 +6,12 @@ import { words } from '../../lib/articles'
 import { changedLines, statusLabels } from '../../lib/studioSnapshots'
 import Dialog from '../layout/Dialog'
 import MarkdownView from '../blog/MarkdownView'
+import { VisibilityChange } from './PublishOutcome'
 
 type Props = {
   server: PublishedPost
   local: Article
+  published: boolean
   version: string | null
   intent: Article['status']
   busy: boolean
@@ -20,7 +22,7 @@ type Props = {
   settings: () => void
   switchIntent: (status: Article['status']) => void
   archived: boolean
-  overwrite: () => void
+  overwrite: (confirmed: boolean) => Promise<void>
 }
 
 function stamp(time: string | null) {
@@ -56,6 +58,7 @@ const targets = {
 export default function VersionDialog({
   server,
   local,
+  published,
   version,
   intent = local.status,
   busy,
@@ -69,6 +72,22 @@ export default function VersionDialog({
   overwrite,
 }: Props) {
   const [mode, setMode] = useState<'hidden' | 'preview' | 'source'>('hidden')
+  const [checking, setChecking] = useState(false)
+  const demotion = intent !== 'published' && (published || server.status === 'published')
+  if (checking && demotion) {
+    const cancel = () => setChecking(false)
+    return (
+      <Dialog title="确认覆盖与切换" variant="version-dialog" close={cancel} locked={busy}>
+        <VisibilityChange
+          status={intent}
+          busy={busy}
+          cancel={cancel}
+          overwrite
+          confirm={() => void overwrite(true).finally(cancel)}
+        />
+      </Dialog>
+    )
+  }
   const diff = changedLines(local.content_md, server.content_md)
   const left = metadata(local)
   const right = metadata(server)
@@ -168,7 +187,12 @@ export default function VersionDialog({
               {targets[key][1]}
             </button>
           ))}
-          <button type="button" className="btn primary cut" disabled={busy} onClick={overwrite}>
+          <button
+            type="button"
+            className="btn primary cut"
+            disabled={busy}
+            onClick={() => (demotion ? setChecking(true) : void overwrite(false))}
+          >
             <Upload size={16} />
             {targets[intent][2]}
           </button>

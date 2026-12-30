@@ -88,7 +88,7 @@ test('当前页同步、跨标签更新和清除只处理书签键，解绑后�
   assert.equal(data.size, 0)
 })
 
-test('文章按钮自愿保存文首或实时高亮的小节，点击已夹银杏取消且不唤醒音乐', (t) => {
+test('文章按钮自愿保存文首或实时高亮的小节，点击已夹书签取消且不唤醒音乐', (t) => {
   const data = setup(t)
   const items = [
     { id: '开篇', text: '开篇' },
@@ -97,20 +97,38 @@ test('文章按钮自愿保存文首或实时高亮的小节，点击已夹银�
   document.getElementById = (id) => ({ getBoundingClientRect: () => ({ top: id === '开篇' ? -90 : 126 }) })
   const view = mount(() => Contents({ article: sample, items }))
   assert.equal(data.size, 0)
-  assert.equal(view.button('夹住此页')['data-music-control'], '')
-  view.button('夹住此页').onClick()
+  assert.equal(view.button('夹入书签')['data-music-control'], '')
+  view.button('夹入书签').onClick()
   assert.deepEqual(Object.keys(readBookmark()).sort(), ['href', 'savedAt', 'slug', 'title'])
-  assert.equal(view.button('已夹银杏')['aria-pressed'], true)
-  view.button('已夹银杏').onClick()
+  assert.equal(view.button('已夹书签')['aria-pressed'], true)
+  view.button('已夹书签').onClick()
   assert.equal(readBookmark(), null)
   window.scrollY = 580
   window.dispatchEvent(new Event('scroll'))
-  view.button('夹住此页').onClick()
+  view.button('夹入书签').onClick()
   const mark = readBookmark()
   assert.equal(mark.headingId, '开篇-2')
   assert.equal(mark.headingText, '开篇')
   assert.equal(mark.href, sample.href + '#' + encodeURIComponent('开篇-2'))
   assert.equal(view.find((n) => n.props['aria-current'] === 'location').href, '#' + mark.headingId)
+})
+
+test('静态与在线阅读都用同一书签文案、用途提示与按下状态，并能取消', (t) => {
+  setup(t)
+  for (const online of [false, true]) {
+    const article = online ? { slug: sample.slug, title: sample.title } : sample
+    const view = mount(() => Contents({ article, online, items: [] }))
+    const add = view.button('夹入书签')
+    assert.equal(add.title, '记住当前阅读章节，下次可在首页和银杏手账一键续读')
+    assert.equal(add['aria-pressed'], false)
+    add.onClick()
+    const cancel = view.button('已夹书签')
+    assert.equal(cancel.title, '已记住当前阅读进度，点击可取消书签')
+    assert.equal(cancel['aria-pressed'], true)
+    cancel.onClick()
+    assert.equal(readBookmark(), null)
+    assert.equal(view.button('夹入书签')['aria-pressed'], false)
+  }
 })
 
 test('在线中文 slug 和小节可恢复，章节移除后回到文首，无目录仍能夹书签', (t) => {
@@ -125,14 +143,14 @@ test('在线中文 slug 和小节可恢复，章节移除后回到文首，无�
     scrollIntoView: () => scrolled.push('准备'),
   })
   const read = () => mount(() => Contents({ article, items, online: true }))
-  read().button('夹住此页').onClick()
+  read().button('夹入书签').onClick()
   const mark = readBookmark()
   assert.equal(
     mark.href,
     '/blog/read/?slug=' + encodeURIComponent(article.slug) + '#' + encodeURIComponent('准备'),
   )
   location.hash = new URL(mark.href, 'https://example.test').hash
-  assert.equal(read().button('已夹银杏')['aria-pressed'], true)
+  assert.equal(read().button('已夹书签')['aria-pressed'], true)
   document.getElementById = () => null
   window.scrollTo = (x, y) => scrolled.push([x, y])
   const empty = []
@@ -141,7 +159,7 @@ test('在线中文 slug 和小节可恢复，章节移除后回到文首，无�
     view.find((node) => node.type === 'details'),
     undefined,
   )
-  assert.ok(view.button('已夹银杏'))
+  assert.ok(view.button('已夹书签'))
   assert.deepEqual(scrolled, ['准备', [0, 0]])
 })
 

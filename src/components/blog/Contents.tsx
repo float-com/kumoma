@@ -220,7 +220,7 @@ export default function Contents({ items, online = false, article }: Props) {
       savedAt: Date.now(),
     })
     notify(
-      persisted ? '银杏已夹在这里' : '已临时夹住此页',
+      persisted ? '已夹书签' : '已临时夹入书签',
       'note',
       persisted ? chapter?.text : '仅本次浏览有效',
     )
@@ -232,11 +232,11 @@ export default function Contents({ items, online = false, article }: Props) {
       data-bookmark=""
       data-music-control=""
       aria-pressed={saved}
-      title={saved ? '取下这篇文章的书签' : '把当前阅读位置保存在本机'}
+      title={saved ? '已记住当前阅读进度，点击可取消书签' : '记住当前阅读章节，下次可在首页和银杏手账一键续读'}
       onClick={toggleBookmark}
     >
       {saved ? <BookmarkCheck size={16} aria-hidden /> : <BookmarkPlus size={16} aria-hidden />}
-      {saved ? '已夹银杏' : '夹住此页'}
+      {saved ? '已夹书签' : '夹入书签'}
     </button>
   )
   if (!items.length) return button ?? null
