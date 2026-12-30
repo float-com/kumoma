@@ -103,8 +103,13 @@ export function useSiteSettings<T extends object>(
   useEffect(() => {
     const renewed = !!readToken && previousToken.current !== readToken
     previousToken.current = readToken
-    // 只补首次登录失效时没取到的配置，已有版本或本地修改始终留给作者。
-    if (renewed && !saved && error && !draft && !job && !lock.current) void load()
+    if (!renewed || saved || draft) return
+    // 其他请求可能先触发续登。只替换旧令牌的初读，保存、上传仍由原任务收尾。
+    if (job === 'load' && lock.current) {
+      lock.current.abort()
+      lock.current = null
+      void load()
+    } else if (error && !job && !lock.current) void load()
   }, [readToken])
 
   function edit(next: T) {
@@ -131,8 +136,11 @@ export function useSiteSettings<T extends object>(
         if (typeof window !== 'undefined' && window.BroadcastChannel) {
           try {
             const channel = new BroadcastChannel('kumoma-' + section)
-            channel.postMessage('refresh')
-            channel.close()
+            try {
+              channel.postMessage('refresh')
+            } finally {
+              channel.close()
+            }
           } catch {
             // 受限窗口可能禁止跨标签通信，不能将已提交的保存误报为失败。
           }

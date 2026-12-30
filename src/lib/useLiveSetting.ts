@@ -21,7 +21,11 @@ export function useLiveSetting<T>(key: 'columns' | 'resume') {
     }
     document.addEventListener('visibilitychange', onVisible)
     return () => {
-      channel?.close()
+      try {
+        channel?.close()
+      } catch {
+        // 受限窗口可能拒绝关闭通道，仍需移除页面监听。
+      }
       document.removeEventListener('visibilitychange', onVisible)
     }
   }, [key, reload])

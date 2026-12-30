@@ -88,12 +88,15 @@ class Settings:
         production = (env.get("KUMOMA_ENV") or "development").strip().lower() == "production"
         password = env.get("KUMOMA_ADMIN_PASSWORD") or ""
         secret = env.get("KUMOMA_JWT_SECRET") or ""
+        visitor_secret = (env.get("KUMOMA_VISITOR_SECRET") or "").strip()
         site_url = (env.get("KUMOMA_SITE_URL") or "").strip()
         if production:
             if not valid_password_hash(password):
                 raise RuntimeError("生产环境 KUMOMA_ADMIN_PASSWORD 请用 python scripts/hash_password.py 生成。")
             if len(secret.encode()) < 32 or password == secret:
                 raise RuntimeError("生产环境需要独立的 KUMOMA_JWT_SECRET（至少 32 字节）。")
+            if visitor_secret and (len(visitor_secret.encode()) < 32 or visitor_secret == password):
+                raise RuntimeError("生产环境 KUMOMA_VISITOR_SECRET 须至少 32 字节且不能与管理员口令相同。")
             if not site_url:
                 raise RuntimeError("生产环境必须配置 KUMOMA_SITE_URL 站点根地址。")
         if not password or not secret:
@@ -105,7 +108,7 @@ class Settings:
         return cls(
             password=password,
             secret=secret or secrets.token_urlsafe(48),
-            visitor_secret=env.get("KUMOMA_VISITOR_SECRET") or "",
+            visitor_secret=visitor_secret,
             db=(ROOT / (env.get("KUMOMA_DB_PATH") or "data/kumoma.db")).resolve(),
             uploads=(ROOT / (env.get("KUMOMA_UPLOAD_DIR") or "uploads")).resolve(),
             origins=origins,

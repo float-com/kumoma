@@ -18,7 +18,7 @@
   <img src="https://img.shields.io/badge/SQLite-WAL_8_Tables-003b57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite WAL" />
   <img src="https://img.shields.io/badge/CodeMirror_6-公开页_0_B-c87d32?style=flat-square" alt="CodeMirror 6 公开页 0 B" />
   <img src="https://img.shields.io/badge/KaTeX-按需_0_B-8b6d3c?style=flat-square" alt="KaTeX 按需 0 B" />
-  <img src="https://img.shields.io/badge/Tests-565_Passing-2e7d32?style=flat-square" alt="565 项自动化测试通过" />
+  <img src="https://img.shields.io/badge/Tests-576_Passing-2e7d32?style=flat-square" alt="576 项自动化测试通过" />
 </p>
 
 <p>
@@ -54,7 +54,7 @@
 | **🎛️ 五标签可视 CMS × 实时观测台** | 登录 `/studio/` 即可零代码管理 **文章与专栏书架 · 作品集与演示视频 · 素材画廊 · 在线简历与原版 PDF · 留言图床与备份**；内置每 **15 秒自动同步**的实时站点观测台（30 日交互面积图、KPI 环比、热门进度榜与最新互动速览）。 |
 | **⚡ 2 核 4 GB 极致轻量化** | Astro 5 静态公开层 + React 19 Islands，**20 个公开入口**及未登录写作台对 CodeMirror 6、KaTeX 与 5 大管理面板初始引入均为 **0 B**；静态中文字体减重 ~40%；单 Worker FastAPI + SQLite WAL（8 张业务表），常驻内存仅 **35–60 MB**，单 CTE 统计中位数 `< 1 ms`。 |
 | **🛡️ 工业级数据与并发安全** | ASGI 网关前置 JWT 鉴权（未授权零读体）；修订号乐观锁 + 409 字段差异对照；图床**两阶段 `deleting` 并发锁** + `409 MEDIA_IN_USE` 防误删；点赞双向切换防负数；无状态 HMAC 撤回凭证（免登录本人可删、防越权）；一键导出 SQLite 热备份 ZIP。 |
-| **☁️ 双引擎图床 × 565 项自动化测试** | 本机 WebP 优化与动图隐私校验开箱即用，支持 **腾讯云 COS 私有桶 + CDN**（30 MiB MP4/WebM 预签名直传与 Range 前 12 字节魔数核验）。GitHub Actions CI 覆盖前后端测试与 Linux 发布演练，Windows 发布脚本支持升级前快照和代码回滚。 |
+| **☁️ 双引擎图床 × 576 项自动化测试** | 本机 WebP 优化与动图隐私校验开箱即用，支持 **腾讯云 COS 私有桶 + CDN**（30 MiB MP4/WebM 预签名直传与 Range 前 12 字节魔数核验）。GitHub Actions CI 覆盖前后端测试与 Linux 发布演练，Windows 发布脚本支持升级前快照和代码回滚。 |
 
 ---
 
@@ -160,7 +160,7 @@ flowchart LR
 | **可视 CMS 模块** | 专栏书架、作品集、素材库、在线简历与观测台按需拆包，公开页与未登录写作台初始引入均为 **0 B** |
 | **后端与数据库** | Python 3.12 + FastAPI + 单 Worker Uvicorn + SQLite WAL（**8 张业务表**、外键约束、常驻内存 **35–60 MB**） |
 | **代码量与测试占比** | `4747d94` 基线统计为 **54,947 行**（核心工程 `40,630` 行 + 测试 `14,317` 行，**测试占比 26.1%**） |
-| **自动化测试与巡检** | 前端 `359` + 后端 `206` = **565 项自动化测试全通过**，另有 7 项 Linux 发布演练。产物巡检 **654 个站内地址** 0 缺失 |
+| **自动化测试与巡检** | 前端 `367` + 后端 `209` = **576 项自动化测试全通过**，另有 11 项 Linux 发布演练。产物巡检 **654 个站内地址** 0 缺失 |
 
 <details>
 <summary><strong>展开查看：仓库目录结构总览</strong></summary>
@@ -181,11 +181,11 @@ kumoma/
 ├── backend/
 │   ├── app/             # FastAPI 路由、SQLite WAL（8 表）、单 CTE 观测台、媒体双引擎、HMAC 撤回与热备份
 │   ├── scripts/         # 本地初始化、静态迁移、CSDN 归档安全预演、密码哈希
-│   └── tests/           # 206 项隔离后端、并发锁与安全回归测试
+│   └── tests/           # 209 项隔离后端、并发锁与安全回归测试
 ├── public/              # 静态图片、A4 矢量示例 resume.pdf、原创配乐 komorebi.m4a、动态大厅视频、H5 Demo
 ├── deploy/              # Linux systemd、Nginx/Caddy 模板与 Windows 原子发布脚本
 ├── scripts/             # dev:full 联动启动、产物硬校验 verify-dist、CSDN 迁移脚本
-└── tests/               # 359 项前端单测与 Linux 发布演练脚本
+└── tests/               # 367 项前端单测与 Linux 发布演练脚本
 ```
 
 </details>
@@ -235,13 +235,13 @@ npm run dev:full
 npm run check                                                        # Astro 与 TypeScript 类型检查（0 错误/警告）
 npm run build                                                        # 构建静态产物、独立搜索索引、RSS 与站点地图
 npm run verify                                                       # 产物硬巡检：654 地址、大小写、CodeMirror/KaTeX/CMS 0 B 门禁
-npm test                                                             # 359 项前端自动化测试，Linux 额外调用发布演练
+npm test                                                             # 367 项前端自动化测试，Linux 额外调用发布演练
 Push-Location backend
-& .\.venv\Scripts\python.exe -B -m unittest discover -s tests -v     # 206 项隔离后端与并发安全测试
+& .\.venv\Scripts\python.exe -B -m unittest discover -s tests -v     # 209 项隔离后端与并发安全测试
 Pop-Location
 ```
 
-推送至 `main` 时，[GitHub Actions](.github/workflows/ci.yml) 会自动执行完整构建、产物巡检、**565 项**前后端测试及 Linux 发布演练。
+推送至 `main` 时，[GitHub Actions](.github/workflows/ci.yml) 会自动执行完整构建、产物巡检、**576 项**前后端测试及 Linux 发布演练。
 
 ---
 
@@ -449,7 +449,7 @@ curl -fsS https://your-domain.example/api/health
 curl -fsS https://your-domain.example/rss.xml
 ```
 
-**纯 Caddy 部署**　选用 Caddy 时跳过 Nginx 安装与配置。将 `Caddyfile.example` 放入独立站点的 `/etc/caddy/Caddyfile`，替换域名并给 `caddy` 账号读取上传目录的组权限。首次调整组后重启 Caddy，后续执行 `sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy`。自行换版前以服务账号运行下方快照命令，另行替换应用、重启 `kumoma-api` 并检查健康接口。`deploy.ps1` 的远程步骤和 `release.sh` 的自动发布链专用于 Nginx。
+**纯 Caddy 部署**　选用 Caddy 时跳过 Nginx 安装与配置。将 `Caddyfile.example` 放入独立站点的 `/etc/caddy/Caddyfile` 并替换域名。服务以 `Group=www-data` 和 `UMask=0027` 创建上传文件，执行 `sudo usermod -aG www-data caddy` 后重启 Caddy 使组权限生效。后续执行 `sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy`。自行换版前以服务账号运行下方快照命令，另行替换应用、重启 `kumoma-api` 并检查健康接口。`deploy.ps1` 的远程步骤和 `release.sh` 的自动发布链专用于 Nginx。
 
 ### ② 后续日常原子升级（Upgrade）
 
@@ -471,7 +471,9 @@ $env:KUMOMA_DEPLOY_USER = 'deploy'
 .\deploy\deploy.ps1 -SshPort 22 -IdentityFile "$HOME\.ssh\id_ed25519" -DatabasePath '/var/lib/kumoma/kumoma.db'
 ```
 
-`-DatabasePath` 必须等于服务实际使用的绝对路径。脚本在首个目录交换前使用 SQLite 在线备份，已有库的快照存入同级 `snapshots/`（目录 0700、文件 0600、UTC 时间戳、每库最近 5 份）。备份或完整性校验失败会中止切换。静态站保留上一版带哈希资源。健康检查失败会尝试回滚代码与虚拟环境，**不会自动覆盖数据库**。
+`-DatabasePath` 必须与服务的 `KUMOMA_DB_PATH` 指向同一绝对路径。若服务仍在运行或无法确认已停止，找不到目标库时脚本会在首次交换前中止。若服务异常强杀留有未恢复的 `-wal`，升级前先重启服务或完成 WAL 恢复，勿直接删除旁文件。
+
+脚本在首个目录交换前使用 SQLite 在线备份，已有库的快照存入同级 `snapshots/`（目录 0700、文件 0600、UTC 时间戳、每库最近 5 份）。备份或完整性校验失败会中止切换。静态站保留上一版带哈希资源。健康检查失败会尝试回滚代码与虚拟环境，**不会自动覆盖数据库**。
 
 如需人工恢复，先停服务、另存现库及对应的 `-wal`、`-shm`，核对快照完整性与升级后新增记录，确认可接受差异后再移开整套现库文件，用快照恢复到原路径、恢复服务账号属主和 0600 权限，启动后复查 `/api/health` 和文章。快照不包含图床，请另做异地备份。可在 Linux 上运行 `python3 -B tests/release-linux.py` 离线演练。
 

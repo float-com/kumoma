@@ -82,7 +82,7 @@ def _gif_metadata(data: bytes) -> bool:
     while pos < len(data):
         block = data[pos]
         if block == 0x3B:  # trailer
-            return False
+            return pos + 1 < len(data)
         if block == 0x2C and pos + 10 < len(data):
             pos += 11 + palette(data[pos + 9])  # 图像描述符、局部色表和 LZW 码长
         elif block == 0x21 and pos + 1 < len(data):

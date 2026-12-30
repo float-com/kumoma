@@ -238,7 +238,7 @@ async function replaceArticle(temp, file) {
 // 静态站的图片目录始终公开。必须在处理正文和封面之前检查所有显式权限字段。
 function requirePublic(data) {
   for (const [field, value] of Object.entries(data)) {
-    const key = field.trim().replaceAll(/[_-]/g, '').toLowerCase()
+    const key = field.replaceAll(/[\s_-]+/g, '').toLowerCase()
     let allowed = true
     if (key === 'status') allowed = value === 'published'
     else if (['visibility', 'sourcevisibility', 'access', 'csdnreadtype', 'readtype'].includes(key))
@@ -246,7 +246,9 @@ function requirePublic(data) {
     else if (key === 'csdnstatus') allowed = value === '1' || value === 1
     else if (['draft', 'isdraft', 'private', 'isprivate', 'vip', 'isvip', 'membersonly', 'restricted'].includes(key))
       allowed = value === false
-    else if (['public', 'ispublic', 'visible', 'isvisible'].includes(key)) allowed = value === true
+    else if (['hidden', 'ishidden', 'unlisted'].includes(key)) allowed = value === false
+    else if (['public', 'ispublic', 'visible', 'isvisible', 'published', 'ispublished', 'listed'].includes(key))
+      allowed = value === true
     if (!allowed) throw Error('拒绝公开迁移，' + field + ' 标记为受限或无法确认公开')
   }
 }

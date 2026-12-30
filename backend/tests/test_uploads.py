@@ -438,6 +438,23 @@ class UploadTests(unittest.TestCase):
             clean = small(ext.upper())
             self.assertEqual(preview(ext, clean), clean)
 
+    def test_static_gif_trailing_bytes_are_removed_from_preview_only(self):
+        out = BytesIO()
+        Image.new("RGB", (24, 16), "gold").save(out, "GIF")
+        gif = out.getvalue()
+        self.assertEqual(gif[-1], 0x3B)
+        dirty = gif + b"unexpected-trailing-data\x00;"
+        response = self.client.post("/api/studio/upload", headers=self.admin,
+                                    files={"file": ("preview.gif", dirty, "image/gif")})
+        self.assertEqual(response.status_code, 201, response.text)
+        cleaned = self.client.get(response.json()["url"]).content
+        self.assertNotIn(b"unexpected-trailing-data", cleaned)
+        with Image.open(BytesIO(cleaned)) as image:
+            image.load()
+            self.assertEqual(image.size, (24, 16))
+        original = self.raw("original.gif", "image/gif", dirty, "image")
+        self.assertEqual(self.client.get(original.json()["url"]).content, dirty)
+
     def test_cos_busy_registration_retries_same_object_and_ticket(self):
         self.use_cos()
         key = self.presign().json()["key"]

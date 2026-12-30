@@ -19,6 +19,12 @@ from time import monotonic
 db = Path(sys.argv[1])
 if not db.is_absolute() or db.parent.resolve(strict=True) != db.parent or db.is_symlink():
     sys.exit("请核对 SQLite 绝对路径，数据库和父目录不能使用符号链接")
+# root 只在快照子进程中降权，避免快照目录或 WAL 旁文件变成 root 独占。
+owner = db.parent.stat()
+if os.geteuid() == 0 and owner.st_uid != 0:
+    os.setgroups([])
+    os.setgid(owner.st_gid)
+    os.setuid(owner.st_uid)
 try:
     db.stat()
 except FileNotFoundError:
@@ -279,14 +285,22 @@ else
     check_env "$python"
 fi
 # 在第一个原子交换前备份。读取权限、空间、完整性等任何失败都必须中止发布。
-if [[ -O $(dirname "$database") ]]; then
+if (( EUID == 0 )) || [[ -O $(dirname "$database") ]]; then
     snapshot=$(snapshot_db "$database")
 else
     snapshot=$(sudo -n -u kumoma /usr/local/libexec/kumoma-release --snapshot "$database")
 fi
 if [[ -n $snapshot ]]; then
     echo "升级前 SQLite 快照 $snapshot（仅人工恢复）"
+elif "${admin[@]}" systemctl is-active --quiet "$service"; then
+    echo "$service 正在运行但找不到数据库 $database，请核对 -DatabasePath 与 KUMOMA_DB_PATH，已停止升级" >&2
+    exit 1
 else
+    # 仅放行明确的未激活状态，不能把 sudo 拒绝或服务查询失败当成首次安装。
+    if (( $? != 3 )); then
+        echo "无法确认 $service 已停止，请检查服务状态并核对 -DatabasePath 与 KUMOMA_DB_PATH" >&2
+        exit 1
+    fi
     echo "目标数据库尚不存在，未创建快照 $database"
 fi
 if [[ -n $new_env ]]; then

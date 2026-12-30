@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { getEventListeners } from 'node:events'
+import { runInNewContext } from 'node:vm'
+import { execFileSync } from 'node:child_process'
 import { mockGlobals, mount, text, walk } from './helpers/components.mjs'
 import { unmount } from './helpers/draft-hooks.mjs'
 
@@ -9,6 +12,7 @@ const { default: Dashboard } = await import('../src/components/studio/Dashboard.
 const { default: NowPlaying } = await import('../src/components/bento/NowPlaying.tsx')
 const { Rows, RowTools, Field } = await import('../src/components/studio/SettingsFields.tsx')
 const { useSiteSettings } = await import('../src/components/studio/useSiteSettings.ts')
+const { useLiveSetting } = await import('../src/lib/useLiveSetting.ts')
 const { useSessionGuard } = await import('../src/components/studio/useFormRevision.ts')
 
 const source = (file) => readFileSync(new URL('../src/' + file, import.meta.url), 'utf8')
@@ -160,13 +164,21 @@ test('M7 书架异步换序只复位冷启动首屏，保护触摸、滚轮、�
   mockGlobals(t, {
     document: { documentElement: root }, window: new EventTarget(), matchMedia: () => ({ matches: true }),
   })
-  for (const intent of ['cold', 'touch', 'wheel', 'history', 'popstate']) {
+  for (const intent of ['cold', 'touch', 'native-scroll', 'wheel', 'history', 'popstate']) {
     root.dataset = intent === 'history' ? { historyRestore: 'true' } : {}
     const props = { books: [{ name: '甲' }], category: '', loading: true, select() {} }
     const view = mount(() => Bookshelf(props))
     const rail = view.find((n) => n.props.className === 'shelf-rail')
     const strip = rail.ref.current = { scrollLeft: 562 }
-    if (intent === 'touch') rail.onPointerDown()
+    if (intent === 'touch') {
+      rail.onPointerDown({ pointerId: 1, clientX: 180, clientY: 20 })
+      rail.onPointerMove({ pointerId: 1, clientX: 120, clientY: 24 })
+    }
+    if (intent === 'native-scroll') {
+      rail.onPointerDown({ pointerId: 1, clientX: 180, clientY: 20 })
+      rail.onPointerCancel()
+      rail.onScroll({ currentTarget: strip })
+    }
     if (intent === 'wheel') rail.onWheel({ deltaX: 35 })
     if (intent === 'popstate') window.dispatchEvent(new Event('popstate'))
     props.loading = false
@@ -180,6 +192,144 @@ test('M7 书架异步换序只复位冷启动首屏，保护触摸、滚轮、�
     unmount()
   }
   assert.match(source('styles/blog-library.css'), /\.shelf-rail\s*{[^}]*overflow-anchor: none/)
+})
+
+test('E1 硬后退只标记首个文档，随后的 push 和 replace 可复位，traverse 保留历史位置', (t) => {
+  const root = { dataset: {} }
+  const doc = Object.assign(new EventTarget(), { documentElement: root })
+  const performance = { getEntriesByType: () => [{ type: 'back_forward' }] }
+  mockGlobals(t, { document: doc, window: new EventTarget(), performance, matchMedia: () => ({ matches: true }) })
+  const script = source('layouts/BaseLayout.astro').match(/<script is:inline>([\s\S]*?)<\/script>/)[1]
+  runInNewContext(script, { document, window, performance, location: new URL('https://example.test/about/') })
+  assert.equal(root.dataset.historyRestore, 'true')
+  for (const navigationType of ['push', 'traverse', 'replace']) {
+    const next = { dataset: {} }
+    doc.dispatchEvent(Object.assign(new Event('astro:before-swap'), {
+      navigationType, newDocument: { documentElement: next }, to: new URL('https://example.test/blog/'),
+    }))
+    root.dataset = next.dataset
+    assert.equal(root.dataset.historyRestore, navigationType === 'traverse' ? 'true' : undefined)
+    const props = { books: [{ name: '旧' }], category: '', loading: true }
+    const view = mount(() => Bookshelf(props))
+    const strip = view.find((n) => n.props.className === 'shelf-rail').ref.current = { scrollLeft: 612 }
+    props.books.unshift({ name: '新' })
+    props.loading = false
+    view.draw()
+    assert.equal(strip.scrollLeft, navigationType === 'traverse' ? 612 : 0)
+    unmount()
+  }
+})
+
+test('E1 轻触、微小抖动和竖向滚动不锁定书架，真实横向意图仍被保留', (t) => {
+  mockGlobals(t, { document: { documentElement: { dataset: {} } }, window: new EventTarget(),
+    matchMedia: () => ({ matches: true }) })
+  for (const [dx, dy, keep] of [[0, 0, false], [9, 0, false], [16, 46, false], [40, 6, true]]) {
+    const props = { books: [{ name: '甲' }], category: '', loading: true }
+    const view = mount(() => Bookshelf(props))
+    const rail = view.find((n) => n.props.className === 'shelf-rail')
+    const strip = rail.ref.current = { scrollLeft: 0 }
+    rail.onPointerDown({ pointerId: 2, clientX: 160, clientY: 90 })
+    if (dx || dy) rail.onPointerMove({ pointerId: 2, clientX: 160 - dx, clientY: 90 - dy })
+    rail.onPointerUp?.()
+    strip.scrollLeft = 612
+    props.books.unshift({ name: '乙' })
+    props.loading = false
+    view.draw()
+    assert.equal(strip.scrollLeft, keep ? 612 : 0, 'dx=' + dx + ', dy=' + dy)
+    unmount()
+  }
+})
+
+test('E3 专栏初读在途时续登立即换令牌，迟到的 401 不能释放新锁或触发二次登录', async (t) => {
+  t.after(unmount)
+  const calls = [], doc = new EventTarget()
+  let expired = 0
+  doc.addEventListener('kumoma:auth-expired', () => expired++)
+  mockGlobals(t, {
+    document: doc,
+    fetch: (path, init) => {
+      const pending = Promise.withResolvers()
+      calls.push({ path, token: init.headers.get('Authorization'), signal: init.signal, ...pending })
+      return pending.promise
+    },
+  })
+  const props = { section: 'columns', token: 'old', setDirty() {} }
+  const view = mount(() => useSiteSettings(props, () => ({ items: [] })))
+  assert.equal(view.draw().job, 'load')
+  props.token = 'renewed'
+  view.draw()
+  calls[0].resolve(Response.json({ detail: '过期' }, { status: 401 }))
+  assert.deepEqual(calls.map((c) => c.token), ['Bearer old', 'Bearer renewed'])
+  assert.ok(calls.every((c) => c.path === '/api/studio/columns'))
+  assert.ok(calls[0].signal.aborted)
+  const waiting = await view.flush()
+  assert.equal(waiting.job, 'load')
+  assert.equal(waiting.error, '')
+  assert.equal(expired, 0)
+  assert.equal(await waiting.load(), false)
+  calls[1].resolve(Response.json({ items: [], configured: true, updated_at: 'new-version' }))
+  const done = await view.flush()
+  assert.equal(done.version, 'new-version')
+  assert.equal(done.job, undefined)
+  assert.equal(calls.length, 2)
+})
+
+test('E3 专栏广播发送失败仍关闭通道，关闭抛错也能卸载公开页监听', async (t) => {
+  const doc = new EventTarget()
+  let closed = 0
+  class Channel {
+    postMessage() { throw Error('send disabled') }
+    close() { closed++; throw Error('close disabled') }
+  }
+  mockGlobals(t, {
+    document: doc, window: { BroadcastChannel: Channel }, BroadcastChannel: Channel,
+    fetch: async () => Response.json({ items: [], configured: true, updated_at: 'v1' }),
+  })
+  const props = { section: 'columns', token: 'test', setDirty() {}, setSaving() {} }
+  const view = mount(() => useSiteSettings(props, () => ({ items: [] })))
+  assert.equal(await (await view.flush()).save(), true)
+  assert.equal(view.draw().error, '')
+  assert.equal(closed, 1)
+  unmount()
+  const home = mount(() => useLiveSetting('columns'))
+  await home.flush()
+  assert.equal(getEventListeners(doc, 'visibilitychange').length, 1)
+  unmount()
+  assert.equal(closed, 2)
+  assert.equal(getEventListeners(doc, 'visibilitychange').length, 0)
+})
+
+test('E6 Rows 使用同一空模板连续添加两行，键独立且重绘稳定', () => {
+  const props = { title: '技能', items: [], limit: 6, empty: { name: '' }, children: () => null,
+    change: (items) => { props.items = items } }
+  const rows = () => walk(Rows(props))
+  const keys = () => rows().filter((n) => n.props.className === 'desk-record').map((n) => n.key)
+  const add = () => rows().find((n) => n.type === 'button' && text(n) === '添加技能').props.onClick()
+  add()
+  const first = keys()[0]
+  add()
+  const ids = keys()
+  assert.notEqual(props.items[0], props.items[1])
+  assert.equal(ids[0], first)
+  assert.ok(ids.every((key) => key != null))
+  assert.equal(new Set(ids).size, 2)
+  assert.deepEqual(keys(), ids)
+  assert.deepEqual(props.items, [{ name: '' }, { name: '' }])
+})
+
+test('E6 siteInstant 在不同时区按东八区解释旧时间，保留显式偏移', () => {
+  const script = [
+    "import { siteInstant } from './src/lib/siteDate.ts'",
+    "const dates = ['2026-06-01 02:30:00', '2026-06-01T02:30', '2026-06-01T02:30:00-04:00']",
+    'console.log(JSON.stringify(dates.map((date) => siteInstant(date).toISOString())))',
+  ].join('\n')
+  for (const TZ of ['UTC', 'Asia/Shanghai', 'America/Los_Angeles']) {
+    const data = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+      env: { ...process.env, TZ }, encoding: 'utf8',
+    })
+    assert.deepEqual(JSON.parse(data),
+      ['2026-05-31T18:30:00.000Z', '2026-05-31T18:30:00.000Z', '2026-06-01T06:30:00.000Z'], TZ)
+  }
 })
 
 test('M7 仅在手机为阅读时长和时间线留空间，唱片维持右侧锚点', () => {

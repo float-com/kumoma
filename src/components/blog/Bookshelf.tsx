@@ -12,13 +12,12 @@ export default function Bookshelf({ books, category, select, children, loading }
   const index = books.findIndex((book) => book.name === category)
   const first = books[0]?.name
   const initial = useRef({ first, settled: false, manual: false })
+  const start = useRef<{ id: number; x: number; y: number } | null>(null)
   useLayoutEffect(() => {
     const rail = strip.current
     const state = initial.current
     if (!rail || state.settled) return
-    if (category || document.documentElement.dataset.historyRestore ||
-        (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'back_forward')
-      state.manual = true
+    if (category || document.documentElement.dataset.historyRestore) state.manual = true
     // 两个异步来源可能分开到达。Chrome 会把原来吸附的 DOM 节点重新滚到最前。
     const changed = first !== state.first
     state.first = first
@@ -86,7 +85,21 @@ export default function Bookshelf({ books, category, select, children, loading }
         <div
           ref={strip}
           className="shelf-rail"
-          onPointerDown={() => { initial.current.manual = true }}
+          onPointerDown={({ pointerId, clientX, clientY }) => {
+            start.current = { id: pointerId, x: clientX, y: clientY }
+          }}
+          onPointerMove={({ pointerId, clientX, clientY }) => {
+            const from = start.current
+            if (!from || from.id !== pointerId) return
+            const dx = Math.abs(clientX - from.x)
+            if (dx > 10 && dx > Math.abs(clientY - from.y)) initial.current.manual = true
+          }}
+          onPointerUp={() => { start.current = null }}
+          onPointerCancel={() => { start.current = null }}
+          onScroll={(event) => {
+            // 浏览器接管原生横滑后可能只收到 pointercancel 和 scroll。
+            if (first === initial.current.first && event.currentTarget.scrollLeft > 0) initial.current.manual = true
+          }}
           onWheel={(event) => {
             if (event.deltaX || event.shiftKey) initial.current.manual = true
           }}

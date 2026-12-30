@@ -42,6 +42,9 @@ const track = !['/studio/', '/blog/read/', '/works/view/'].includes(viewPath)
     <script is:inline>
       ;(() => {
         const root = document.documentElement
+        // 导航条目描述整份文档，只在首屏读取。站内换页以本次路由事件为准。
+        const nav = typeof performance !== 'undefined' ? performance.getEntriesByType?.('navigation')?.[0] : null
+        if (nav?.type === 'back_forward') root.dataset.historyRestore = 'true'
         try {
           root.dataset.theme = localStorage.getItem('kumoma-theme') === 'dark' ? 'dark' : 'light'
           const savedParticles = localStorage.getItem('kumoma-particles')
@@ -61,11 +64,7 @@ const track = !['/studio/', '/blog/read/', '/works/view/'].includes(viewPath)
           if (url.pathname !== '/') return
           const replay = new URLSearchParams(url.search).get('replay') === '1'
           if (!replay && target.dataset.particles === 'off') return
-          const nav =
-            initial && typeof performance !== 'undefined'
-              ? performance.getEntriesByType?.('navigation')?.[0]
-              : null
-          const isReload = nav?.type === 'reload'
+          const isReload = initial && nav?.type === 'reload'
           try {
             if (!replay && !isReload && sessionStorage.getItem('kumoma-arrival')) return
             sessionStorage.setItem('kumoma-arrival', '1')

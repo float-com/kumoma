@@ -546,6 +546,24 @@ class API(unittest.TestCase):
             self.assertIn("https://trusted.example", feed.text)
             self.assertNotIn("untrusted.example", feed.text)
 
+    def test_visitor_secret_trim_fallback_and_production_boundaries(self):
+        stored = hash_password("test password only")
+        env = {"KUMOMA_ENV": "production", "KUMOMA_ADMIN_PASSWORD": stored,
+               "KUMOMA_JWT_SECRET": self.settings.secret, "KUMOMA_SITE_URL": "https://trusted.example"}
+
+        def load(value, mode="production"):
+            with patch.dict("os.environ", {**env, "KUMOMA_ENV": mode, "KUMOMA_VISITOR_SECRET": value}, clear=True), \
+                    patch("app.config.dotenv_values", return_value={}):
+                return Settings.load()
+
+        self.assertEqual(load("   \t ").visitor_key, self.settings.secret)
+        self.assertEqual(load(self.settings.secret).visitor_key, self.settings.secret)
+        self.assertEqual(load("  " + "云" * 10 + "ab ").visitor_key, "云" * 10 + "ab")
+        self.assertEqual(load(" short ", "development").visitor_key, "short")
+        for bad in ("x" * 31 + " ", "云" * 10 + "a", "  " + stored):
+            with self.assertRaisesRegex(RuntimeError, "KUMOMA_VISITOR_SECRET"):
+                load(bad)
+
     def test_production_policy_and_cors(self):
         settings = replace(self.settings, production=True, origins=("https://site.example",))
         with TestClient(create_app(settings)) as client:

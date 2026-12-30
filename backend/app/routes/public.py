@@ -152,7 +152,7 @@ def _receipt(request: Request, kind: str, entry: dict) -> dict:
 def _removal_gate(request: Request) -> None:
     # 路由依赖先于 DB 依赖运行。两种删除共用独立的撤回额度。
     limit(request, "delete", 20)
-    if not (re.fullmatch(r"[0-9a-fA-F]{64}", request.headers.get("x-delete-token", ""))
+    if not (re.fullmatch(r"[0-9a-f]{64}", request.headers.get("x-delete-token", ""))
             or re.fullmatch(r"Bearer \S+", request.headers.get("authorization", ""), re.IGNORECASE)):
         raise HTTPException(403, "仅发布者或站长可以删除")
 

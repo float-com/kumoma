@@ -4,6 +4,7 @@ from contextlib import closing
 import hashlib
 import os
 from pathlib import Path
+import pwd
 import sqlite3
 import stat
 import subprocess
@@ -11,6 +12,8 @@ import tarfile
 import tempfile
 import threading
 import unittest
+
+SCRIPT = Path(__file__).resolve().parents[1] / "deploy/release.sh"
 
 
 def put(path, data, script=False):
@@ -50,6 +53,13 @@ else
 fi
 """, True)
         put(self.fake / "systemctl", """
+if [[ $1 == is-active && $3 == qa-api ]] && ! grep -q '^restart ' "$LOG"; then
+    case "$FAIL" in
+        active-missing) exit 0 ;;
+        unknown-state) exit 1 ;;
+        *) exit 3 ;;  # 模拟尚未启动的服务
+    esac
+fi
 if [[ $1 == restart ]]; then
     echo "restart $(cat "$API/app/main.py") $(cat "$API/.venv/version")" >> "$LOG"
     if [[ -f $DB && $(cat "$API/app/main.py") == "$NEXT" ]]; then
@@ -108,7 +118,7 @@ esac
         put(self.venv / "version", "one")
         put(self.api / "requirements.txt", "one")
 
-    def release(self, version, deps, fail=""):
+    def release(self, version, deps, fail="", *, deploy_user=None):
         package = self.root / "package"
         put(package / "dist/index.html", version)
         put(package / "dist/static-posts.json", "[]")
@@ -125,12 +135,19 @@ esac
         self.log.write_text("")
         probes = self.root / "steps.health"
         probes.write_text("")
-        script = Path(__file__).resolve().parents[1] / "deploy/release.sh"
+        script = SCRIPT
+        identity = {}
+        if deploy_user:
+            # WSL 常以 root 启动。只将临时发布副本交给无特权账号，不依赖外层源码目录权限。
+            script = self.fake / "release.sh"
+            for path in (self.root, *self.root.rglob("*")):
+                os.chown(path, deploy_user.pw_uid, deploy_user.pw_gid)
+            identity = dict(user=deploy_user.pw_uid, group=deploy_user.pw_gid, extra_groups=[])
         result = subprocess.run(
             ["/bin/bash", script, archive, digest, self.web, self.api, "qa-api", "9432", self.db],
             env=dict(PATH=f"{self.fake}:/usr/bin:/bin", LOG=str(self.log), API=str(self.api),
                      FAIL=fail, NEXT=version, DB=str(self.db)),
-            capture_output=True, text=True, timeout=20,
+            capture_output=True, text=True, timeout=20, **identity,
         )
         self.assertEqual(result.returncode == 0, not fail, result.stdout + result.stderr)
         self.probes = probes.read_text().splitlines()
@@ -140,6 +157,73 @@ esac
             self.assertEqual(list(self.root.rglob(".release.*")), [])
             self.assertEqual(len(list(self.api.glob(".venv-release.*"))), int(self.venv.is_symlink()))
         return self.log.read_text().splitlines()
+
+    def assign_data_owner(self):
+        if os.geteuid() == 0:
+            owner = pwd.getpwnam("nobody")
+            self.root.chmod(0o711)
+            for path in (self.db.parent, self.db):
+                os.chown(path, owner.pw_uid, owner.pw_gid)
+
+    def test_snapshot_command(self):
+        with closing(sqlite3.connect(self.db)) as db, db:
+            db.execute("CREATE TABLE posts AS SELECT 7 AS id")
+        self.assign_data_owner()
+        result = subprocess.run(["/bin/bash", SCRIPT, "--snapshot", self.db],
+                                capture_output=True, text=True, check=True, timeout=10)
+        copy, = self.snapshots.iterdir()
+        self.assertEqual(result.stdout.strip(), str(copy))
+        self.assertEqual(copy.stat().st_uid, self.db.parent.stat().st_uid)
+        self.assertEqual(stat.S_IMODE(copy.stat().st_mode), 0o600)
+        with closing(sqlite3.connect(copy)) as saved:
+            self.assertEqual(saved.execute("SELECT id FROM posts").fetchall(), [(7,)])
+
+    def test_non_owner_snapshot_uses_fixed_sudo_command(self):
+        with closing(sqlite3.connect(self.db)) as db, db:
+            db.execute("CREATE TABLE posts AS SELECT 7 AS id")
+        # 只在属主判断时返回非部署账号目录，所有真实文件读写仍在临时库完成。
+        put(self.fake / "dirname", """
+if [[ $1 == "$DB" ]]; then echo /; else exec /usr/bin/dirname "$@"; fi
+""", True)
+        put(self.fake / "sudo", """
+[[ $1 == -n ]]; shift
+if [[ $1 == -u ]]; then
+    [[ $# == 5 && $2 == kumoma && $3 == /usr/local/libexec/kumoma-release && $4 == --snapshot && $5 == "$DB" ]]
+    echo snapshot >> "$LOG"
+    exec /bin/bash "$API/../bin/release.sh" --snapshot "$DB"
+fi
+exec "$@"
+""", True)
+        put(self.fake / "release.sh", SCRIPT.read_text())
+        user = pwd.getpwnam("nobody") if os.geteuid() == 0 else None
+        self.assertEqual(self.release("v2", "one", deploy_user=user), ["snapshot", "restart v2 one"])
+        copy, = self.snapshots.iterdir()
+        with closing(sqlite3.connect(copy)) as saved:
+            self.assertEqual(saved.execute("SELECT * FROM posts").fetchall(), [(7,)])
+
+    def test_missing_database_blocks_active_service_before_switch(self):
+        for state in ("active-missing", "unknown-state"):
+            with self.subTest(state=state):
+                self.assertEqual(self.release("v2", "two", state), ["install"])
+                self.assertIn("-DatabasePath", self.stderr)
+                self.assertIn("KUMOMA_DB_PATH", self.stderr)
+                self.assertFalse(self.venv.is_symlink())
+                self.assertEqual((self.web / "index.html").read_text(), "old")
+                self.assertEqual((self.api / "app/main.py").read_text(), "old")
+                self.assertFalse(self.db.exists())
+
+    def test_closed_wal_database_snapshot(self):
+        with closing(sqlite3.connect(self.db)) as db, db:
+            self.assertEqual(db.execute("PRAGMA journal_mode=WAL").fetchone()[0], "wal")
+            db.execute("CREATE TABLE posts AS SELECT 7 AS id")
+        self.assertFalse(Path(str(self.db) + "-wal").exists())
+        self.assign_data_owner()
+        self.assertEqual(self.release("v2", "one"), ["restart v2 one"])
+        copy, = self.snapshots.iterdir()
+        self.assertEqual(copy.stat().st_uid, self.db.parent.stat().st_uid)
+        with closing(sqlite3.connect(copy)) as saved:
+            self.assertEqual(saved.execute("PRAGMA integrity_check").fetchall(), [("ok",)])
+            self.assertEqual(saved.execute("SELECT * FROM posts").fetchall(), [(7,)])
 
     def test_snapshot_includes_wal_and_rollback_keeps_new_data(self):
         with closing(sqlite3.connect(self.db)) as live:

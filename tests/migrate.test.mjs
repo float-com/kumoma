@@ -85,6 +85,35 @@ test('拒绝非公开、冲突或无法确认的可见性，强制迁移也不�
   await assert.rejects(readdir(join(cwd, 'public/images/blog')), { code: 'ENOENT' })
 })
 
+test('E4 通用隐藏键及含空白的别名一律在下载和落盘前拒绝', async (t) => {
+  const flags = [
+    'published: false', 'is_published: false', 'hidden: true', 'unlisted: true',
+    'listed: false', '"is private": true', '"Is - Hidden": true', 'isPublished: "true"',
+    'hidden: "false"', 'status: published\nunlisted: true',
+  ]
+  const image = 'https://img-blog.csdnimg.cn/hidden.png'
+  const article = (flag) => ['---', flag, 'cover: ' + image, '---', '![正文](' + image + ')'].join('\n')
+  const { cwd, run } = await fixture(t, article(flags[0]))
+  for (const [i, flag] of flags.entries())
+    if (i) await writeFile(join(cwd, 'input', 'hidden-' + i + '.md'), article(flag))
+  const result = run('--force')
+  assert.equal(result.status, 1)
+  assert.equal(result.stderr.match(/拒绝公开迁移/g)?.length, flags.length, result.stderr)
+  assert.doesNotMatch(result.stdout, /request|download/)
+  assert.deepEqual(await readdir(join(cwd, 'src/content/blog')), [])
+  await assert.rejects(readdir(join(cwd, 'public/images/blog')), { code: 'ENOENT' })
+})
+
+test('E4 显式公开且未隐藏的通用标记允许迁移', async (t) => {
+  const { run, read } = await fixture(t, [
+    '---', 'published: true', '"is Published": true', 'listed: true', 'hidden: false',
+    'is-hidden: false', 'unlisted: false', '---', '公开正文',
+  ].join('\n'))
+  const result = run()
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(await read(), /公开正文/)
+})
+
 test('显式公开的整理稿允许迁移，后续受限稿不能覆盖已生成的正文', async (t) => {
   const { cwd, run, read } = await fixture(t, '---\nstatus: published\naccess: public\nsource_visibility: public\ndraft: false\n---\n公开')
   assert.equal(run().status, 0)

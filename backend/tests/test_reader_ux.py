@@ -111,6 +111,15 @@ class ReaderUX(unittest.TestCase):
         self.assertEqual(self.client.post(PAPERS, json=MESSAGE).status_code, 201)
         self.assertEqual(self.client.post(LIKE).status_code, 200)
 
+    def test_uppercase_delete_hex_is_rejected_before_connecting(self):
+        for path in (COMMENTS, PAPERS):
+            target, receipt = self.create(path)
+            with patch("app.db.connect", side_effect=AssertionError("大写令牌不应触碰数据库")):
+                for value in ("A" * 64, "0" * 63 + "F"):
+                    response = self.client.delete(target, headers={"X-Delete-Token": value})
+                    self.assertEqual(response.status_code, 403)
+            self.assertEqual(self.client.delete(target, headers=receipt).status_code, 204)
+
     def test_unverified_receipts_and_bearer_never_open_write_transaction(self):
         for path in (COMMENTS, PAPERS):
             target, _ = self.create(path)
