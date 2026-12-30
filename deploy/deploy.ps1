@@ -11,6 +11,8 @@ param(
     # 与 nginx.conf.example 和 kumoma-api.service.example 保持一致。末级为 dist 和 backend。
     [string]$WebRoot = '/var/www/kumoma/dist',
     [string]$BackendRoot = '/opt/kumoma/backend',
+    # 与 systemd 中 KUMOMA_DB_PATH 完全一致。服务账号在同级 snapshots/ 存放最近五次升级快照。
+    [string]$DatabasePath = '/var/lib/kumoma/kumoma.db',
     [string]$ApiService = 'kumoma-api',
     [ValidateRange(1, 65535)][int]$ApiPort = 8000,
     [switch]$PackageOnly
@@ -33,6 +35,8 @@ if (-not $PackageOnly) {
     }
     if ($WebRoot -cnotmatch '\A(/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*)+/dist\z' -or
         $BackendRoot -cnotmatch '\A(/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*)+/backend\z' -or
+        $DatabasePath -cnotmatch '\A(/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*)+/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\z' -or
+        $DatabasePath.StartsWith("$WebRoot/") -or $DatabasePath.StartsWith("$BackendRoot/app/") -or
         $WebRoot.StartsWith("$BackendRoot/") -or $BackendRoot.StartsWith("$WebRoot/") -or
         $ApiService -notmatch '\A[a-zA-Z0-9][a-zA-Z0-9_-]*\z') {
         throw '远程路径必须是相互独立的绝对目录，且服务名和路径不得含空格、转义符或上级目录。'
@@ -104,7 +108,7 @@ try {
         Invoke-ReleaseCommand 'scp.exe' ($options + @($archive, "${target}:$stage/site.tar.gz"))
         Invoke-ReleaseCommand 'scp.exe' ($options + @($helper, "${target}:$stage/release.sh"))
         Write-Host '[4/4] 远程验证压缩包、安装依赖、切换版本并检查 API 和 Nginx'
-        $command = "bash '$stage/release.sh' '$stage/site.tar.gz' '$hash' '$WebRoot' '$BackendRoot' '$ApiService' '$ApiPort'"
+        $command = "bash '$stage/release.sh' '$stage/site.tar.gz' '$hash' '$WebRoot' '$BackendRoot' '$ApiService' '$ApiPort' '$DatabasePath'"
         Invoke-ReleaseCommand 'ssh.exe' ($options + @($target, $command))
     }
     finally {

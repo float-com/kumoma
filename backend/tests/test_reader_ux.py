@@ -96,6 +96,86 @@ class ReaderUX(unittest.TestCase):
         self.assertEqual(result.headers["cache-control"], "no-store")
         return path + "/" + str(entry["id"]), {"X-Delete-Token": entry["delete_token"]}
 
+    def test_delete_gate_rejects_before_db_and_has_own_shared_limit(self):
+        targets = [self.create(p)[0] for p in (COMMENTS, PAPERS)]
+        malformed = [{}, {"X-Delete-Token": "a" * 63}, {"X-Delete-Token": "z" * 64},
+                     {"Authorization": "Bearer  "}, {"Authorization": "Basic ignored"}]
+        with patch("app.db.connect", side_effect=AssertionError("不应连接数据库")):
+            for _ in range(2):
+                for target in targets:
+                    for headers in malformed:
+                        self.assertEqual(self.client.delete(target, headers=headers).status_code, 403)
+            refused = self.client.delete(targets[0], headers=self.admin)
+            self.assertEqual(refused.status_code, 429)
+            self.assertIn("Retry-After", refused.headers)
+        self.assertEqual(self.client.post(PAPERS, json=MESSAGE).status_code, 201)
+        self.assertEqual(self.client.post(LIKE).status_code, 200)
+
+    def test_unverified_receipts_and_bearer_never_open_write_transaction(self):
+        for path in (COMMENTS, PAPERS):
+            target, _ = self.create(path)
+            statements = []
+            def traced(db):
+                conn = connect(db)
+                conn.set_trace_callback(statements.append)
+                return conn
+            with patch("app.db.connect", traced):
+                for headers in ({"X-Delete-Token": "0" * 64}, {"Authorization": "Bearer expired"}):
+                    self.assertEqual(self.client.delete(target, headers=headers).status_code, 403)
+            self.assertTrue(any("SELECT" in sql for sql in statements))
+            self.assertFalse(any("BEGIN" in sql for sql in statements))
+
+    def test_authorized_delete_rechecks_creation_time_and_parent_after_race(self):
+        from app.routes.public import _authorize_removal
+        for path, query in [(PAPERS, "UPDATE guestbook SET created_at='later'"),
+                            (COMMENTS, "UPDATE post_comments SET created_at='later'"),
+                            (COMMENTS, "UPDATE posts SET status='private' WHERE slug='light'")]:
+            target, receipt = self.create(path)
+            def race(*args):
+                _authorize_removal(*args)
+                with closing(connect(self.settings.db)) as other, other:
+                    other.execute("PRAGMA busy_timeout=0")
+                    other.execute(query)
+            with patch("app.routes.public._authorize_removal", race):
+                self.assertEqual(self.client.delete(target, headers=receipt).status_code, 404)
+        with closing(connect(self.settings.db)) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM post_comments").fetchone()[0], 2)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM guestbook").fetchone()[0], 1)
+
+    def test_comment_listing_one_snapshot_distinguishes_empty_and_private(self):
+        from app.routes.public import comments
+        with closing(connect(self.settings.db)) as db:
+            statements = []
+            db.set_trace_callback(statements.append)
+            self.assertEqual(comments("light", db), [])
+            self.assertEqual(len([s for s in statements if "SELECT" in s]), 1)
+            self.create(COMMENTS)
+            self.assertEqual(len(self.client.get(COMMENTS).json()), 1)
+            with db:
+                db.execute("UPDATE posts SET status='private' WHERE slug='light'")
+            self.assertEqual(self.client.get(COMMENTS).status_code, 404)
+            self.assertEqual(self.client.get("/api/posts/absent/comments").status_code, 404)
+
+    def test_visitor_key_fallback_and_independent_jwt_rotation(self):
+        self.assertEqual(self.settings.visitor_key, self.settings.secret)
+        visitor = {"X-Like-Visitor": secrets.token_hex(16)}
+        self.client.post(LIKE, headers=visitor)
+        target, receipt = self.create(PAPERS)
+        comment, _ = self.create(COMMENTS)
+        changed = replace(self.settings, visitor_secret=self.settings.secret, secret=secrets.token_urlsafe(48))
+        with TestClient(create_app(changed)) as client:
+            self.assertTrue(client.get(ARTICLE, headers=visitor).json()["liked"])
+            self.assertEqual(client.delete(target, headers=receipt).status_code, 204)
+            self.assertEqual(client.delete(comment, headers=self.admin).status_code, 403)
+            new_admin = {"Authorization": "Bearer " + token(changed.secret)["access_token"]}
+            self.assertEqual(client.delete(comment, headers=new_admin).status_code, 204)
+            client.post(PAPERS, json=MESSAGE)
+        with closing(connect(self.settings.db)) as db:
+            hashes = [db.execute("SELECT ip_hash FROM guestbook").fetchone()[0]]
+        self.create(PAPERS)
+        with closing(connect(self.settings.db)) as db:
+            self.assertEqual([r[0] for r in db.execute("SELECT ip_hash FROM guestbook")], hashes * 2)
+
     def test_only_creator_gets_withdrawal_receipt_never_lists_or_webhook(self):
         for path in (COMMENTS, PAPERS):
             with patch("app.routes.public.schedule") as webhook:

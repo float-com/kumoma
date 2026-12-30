@@ -65,6 +65,35 @@ test('迁移时显式引用 YAML 1.1 歧义文本，保留标签与真正的布�
   }
 })
 
+test('拒绝非公开、冲突或无法确认的可见性，强制迁移也不下载封面和正文图片', async (t) => {
+  const img = 'https://img-blog.csdnimg.cn/private.png'
+  const source = (flag) => ['---', flag, 'cover: ' + img, '---', '![图](' + img + ')'].join('\n')
+  const flags = [
+    'draft: true', 'draft: "true"', 'status: private', 'status: draft', 'status: vip', 'status: member',
+    'status: null', 'visibility: private', 'access: member', 'source_visibility: read_need_vip',
+    'csdnReadType: private', 'csdnStatus: 64', 'status: published\ndraft: true', 'private: true',
+    '<<: { visibility: private }', 'isDraft: true', 'visible: false', '" status ": private',
+  ]
+  const { cwd, run } = await fixture(t, source(flags[0]))
+  for (const [i, flag] of flags.entries())
+    if (i) await writeFile(join(cwd, 'input', 'article-' + i + '.md'), '\uFEFF\n\n' + source(flag))
+  const result = run('--force')
+  assert.equal(result.status, 1)
+  assert.equal(result.stderr.match(/拒绝公开迁移/g)?.length, flags.length, result.stderr)
+  assert.doesNotMatch(result.stdout, /request|download/)
+  assert.deepEqual(await readdir(join(cwd, 'src/content/blog')), [])
+  await assert.rejects(readdir(join(cwd, 'public/images/blog')), { code: 'ENOENT' })
+})
+
+test('显式公开的整理稿允许迁移，后续受限稿不能覆盖已生成的正文', async (t) => {
+  const { cwd, run, read } = await fixture(t, '---\nstatus: published\naccess: public\nsource_visibility: public\ndraft: false\n---\n公开')
+  assert.equal(run().status, 0)
+  const saved = await read()
+  await writeFile(join(cwd, 'input/Sample Post.md'), '---\nvisibility: private\n---\n私密')
+  assert.equal(run('--force').status, 1)
+  assert.equal(await read(), saved)
+})
+
 test('纯空格的标题优先回退到正文一级标题，没有标题时使用文件名', async (t) => {
   for (const [prefix, expected] of [
     ['# 旅途\n\n', '旅途'],

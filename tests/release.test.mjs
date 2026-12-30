@@ -126,6 +126,28 @@ test('CodeMirror 的 gzip 预算以 160000 B 为界，超出 1 B 后进程必须
   }
 })
 
+test('M4 两套入口均限制写作台与 PDF，Nginx 自定义响应头的子块不丢安全头', async () => {
+  const nginx = await readFile('deploy/nginx.conf.example', 'utf8')
+  const caddy = await readFile('deploy/Caddyfile.example', 'utf8')
+  for (const config of [nginx, caddy]) {
+    assert.match(config, /Content-Security-Policy-Report-Only /)
+    assert.match(config, /Strict-Transport-Security "max-age=\d+"/)
+    assert.match(config, /Referrer-Policy strict-origin-when-cross-origin/)
+    assert.match(config, /Referrer-Policy no-referrer/)
+    assert.match(config, /X-Frame-Options DENY/)
+    assert.match(config, /X-Content-Type-Options nosniff/)
+    assert.match(config, /Content-Security-Policy "sandbox"/)
+  }
+  assert.match(nginx, /~\^\/studio\(\/\|\$\) no-referrer;/)
+  assert.match(nginx, /~\^\/studio\(\/\|\$\) DENY;/)
+  assert.match(nginx, /Content-Disposition \$kumoma_download always;/)
+  for (const [, body] of nginx.matchAll(/location [^{]+\{([^{}]*add_header[^{}]*)}/g))
+    for (const header of ['Strict-Transport-Security', 'X-Content-Type-Options', 'Referrer-Policy'])
+      assert.match(body, new RegExp('add_header ' + header + ' .* always;'))
+  assert.match(caddy, /@studio path \/studio \/studio\/\*/)
+  assert.match(caddy, /header @pdf Content-Disposition attachment/)
+})
+
 test('部署模板避免缓存编辑器清单，备份超时与上传隔离规则保持一致', async () => {
   const template = (name) => readFile(new URL('../deploy/' + name, import.meta.url), 'utf8')
   const nginx = await template('nginx.conf.example')

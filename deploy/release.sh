@@ -1,16 +1,79 @@
 #!/usr/bin/env bash
-# 由 deploy.ps1 调用。解包、依赖安装和文件替换使用 SSH 部署账号，只有服务检查和重启需要 sudo。
+# 由 deploy.ps1 调用，只适用于 Nginx。数据目录由服务账号独占，部署账号只切换代码。
 set -Eeuo pipefail
 umask 022
-[[ $# == 6 ]] || { echo '发布参数不完整' >&2; exit 2; }
+
+# 生产环境将本脚本另装为 root 持有的固定命令。只以服务账号跑这个入口，无需授权 sudo python。
+snapshot_db() {
+    /usr/bin/python3 -I -S -B - "$1" <<'PY'
+from contextlib import closing
+from datetime import datetime, timezone
+import os
+from pathlib import Path
+import re
+import sqlite3
+import sys
+from tempfile import NamedTemporaryFile
+from time import monotonic
+
+db = Path(sys.argv[1])
+if not db.is_absolute() or db.parent.resolve(strict=True) != db.parent or db.is_symlink():
+    sys.exit("请核对 SQLite 绝对路径，数据库和父目录不能使用符号链接")
+try:
+    db.stat()
+except FileNotFoundError:
+    sys.exit(0)
+
+os.umask(0o077)
+folder = db.parent / "snapshots"
+folder.mkdir(mode=0o700, exist_ok=True)
+if folder.is_symlink() or not folder.is_dir() or folder.stat().st_uid != os.geteuid():
+    sys.exit("快照目录不安全，停止升级")
+folder.chmod(0o700)
+stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+target = folder / f"{db.name}.pre-{stamp}.sqlite3"
+deadline = monotonic() + 120
+
+def progress(status, remaining, total):
+    if monotonic() > deadline:
+        raise TimeoutError("数据库快照超时，停止升级")
+
+with NamedTemporaryFile(dir=folder, delete=False) as tmp:
+    pending = Path(tmp.name)
+try:
+    with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as source, \
+            closing(sqlite3.connect(pending)) as dest:
+        source.backup(dest, pages=256, progress=progress)
+        dest.execute("PRAGMA journal_mode=DELETE")
+        if dest.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
+            sys.exit("快照完整性检查失败，停止升级")
+    pending.chmod(0o600)
+    pending.replace(target)
+finally:
+    pending.unlink(missing_ok=True)
+pattern = re.compile(re.escape(db.name) + r"\.pre-\d{8}T\d{12}Z\.sqlite3")
+copies = sorted(p for p in folder.iterdir() if pattern.fullmatch(p.name) and not p.is_symlink() and p.is_file())
+for old in copies[:-5]:
+    old.unlink()
+print(target)
+PY
+}
+if [[ $# == 2 && $1 == --snapshot ]]; then
+    snapshot_db "$2"
+    exit
+fi
+[[ $# == 6 || $# == 7 ]] || { echo '发布参数不完整' >&2; exit 2; }
 archive=$1
 digest=$2
 web=$3
 backend=$4
 service=$5
 port=$6
+database=${7:-/var/lib/kumoma/kumoma.db}
 [[ $web =~ ^(/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*)+/dist$ &&
    $backend =~ ^(/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*)+/backend$ &&
+   $database =~ ^(/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*)+/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$ &&
+   $database != "$web/"* && $database != "$backend/app/"* &&
    $web != "$backend/"* && $backend != "$web/"* &&
    $service =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]*$ && $port =~ ^[1-9][0-9]{0,4}$ && $port -le 65535 &&
    $digest =~ ^[0-9a-f]{64}$ ]] || { echo '发布参数无效' >&2; exit 2; }
@@ -57,6 +120,7 @@ PY
 work=''
 assets=''
 new_env=''
+snapshot=''
 declare -a active=() staged=() identities=()
 switch_path() {
     # 先记下待切入的 inode，信号在交换调用中到达时也能区分是否已经切换。
@@ -86,6 +150,10 @@ finish() {
     trap '' HUP INT TERM
     set +e
     if (( code != 0 )); then
+        if [[ -n $snapshot ]]; then
+            echo "仅回滚应用，不覆盖数据库。升级前快照 $snapshot" >&2
+            echo "如需恢复数据，请先停止 $service，另存当前库和 WAL，再人工核验并恢复快照。" >&2
+        fi
         for ((i=${#active[@]}-1; i>=0; i--)); do
             if [[ $(stat -c '%d:%i' -- "${active[i]}") == "${identities[i]}" ]]; then
                 exchange "${active[i]}" "${staged[i]}" || incomplete=1
@@ -207,9 +275,22 @@ print((Path(sys.base_exec_prefix) / "bin" / exe).resolve(strict=True))')
     touch "$new_env/.kumoma-venv"
     chmod 755 "$new_env"
     ln -s -- "$new_env" "$work/venv"
-    switch_path "$backend/.venv" "$work/venv"
 else
     check_env "$python"
+fi
+# 在第一个原子交换前备份。读取权限、空间、完整性等任何失败都必须中止发布。
+if [[ -O $(dirname "$database") ]]; then
+    snapshot=$(snapshot_db "$database")
+else
+    snapshot=$(sudo -n -u kumoma /usr/local/libexec/kumoma-release --snapshot "$database")
+fi
+if [[ -n $snapshot ]]; then
+    echo "升级前 SQLite 快照 $snapshot（仅人工恢复）"
+else
+    echo "目标数据库尚不存在，未创建快照 $database"
+fi
+if [[ -n $new_env ]]; then
+    switch_path "$backend/.venv" "$work/venv"
 fi
 switch_path "$backend/app" "$work/backend/app"
 switch_path "$backend/requirements.txt" "$work/backend/requirements.txt"

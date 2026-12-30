@@ -1,5 +1,5 @@
 import { siteDate } from '../../lib/siteDate.ts'
-import { useEffect, useRef, useState, type SubmitEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type SubmitEvent } from 'react'
 import { Bell, Globe, Leaf, LockKeyhole, Send, X } from 'lucide-react'
 import { moods, paperKey, parsePapers, type Paper } from '../../lib/papers'
 import { api, ApiError, submissionError, plain, type GuestPaper } from '../../lib/api'
@@ -62,6 +62,13 @@ export default function PaperWall({ embedded = false }: { embedded?: boolean }) 
   const [style, setStyle] = useState<GuestPaper['paper_style']>('amber')
   const [sending, setSending] = useState(false)
   const submitting = useRef(false)
+  const mounted = useRef(false)
+  useLayoutEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
   const [mode, setMode] = useState<'public' | 'preview' | 'offline'>('public')
   const {
     data,
@@ -160,8 +167,10 @@ export default function PaperWall({ embedded = false }: { embedded?: boolean }) 
             website: data.get('website') || '',
           },
         })
+        // 跨页后仍保存仅返回一次的撤回凭证，但不再更新旧页面或触发通知。
+        if (delete_token) withdrawal.remember(fresh, delete_token, mounted.current)
+        if (!mounted.current) return
         newId = 'public-' + fresh.id
-        if (delete_token) withdrawal.remember(fresh, delete_token)
         setData((current) => [
           ...(current || []).filter((p) => p.is_pinned),
           fresh,
@@ -170,6 +179,7 @@ export default function PaperWall({ embedded = false }: { embedded?: boolean }) 
         void reload()
         notify('纸笺已挂上风铃', 'note', '留言墙上的访客都能看到了。')
       } catch (error) {
+        if (!mounted.current) return
         if (!(error instanceof ApiError) || error.status >= 500) {
           setMode('offline')
           void reload()
@@ -177,14 +187,17 @@ export default function PaperWall({ embedded = false }: { embedded?: boolean }) 
         setError(submissionError(error))
         return
       } finally {
-        submitting.current = false
-        setSending(false)
+        if (mounted.current) {
+          submitting.current = false
+          setSending(false)
+        }
       }
     }
     form.reset()
     setMood(moods[0])
     setLength(0)
     requestAnimationFrame(() => {
+      if (!mounted.current) return
       wall.current?.focus({ preventScroll: true })
       wall.current?.querySelector(`[data-id="${newId}"]`)?.scrollIntoView({
         block: 'center',

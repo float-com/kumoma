@@ -4,6 +4,7 @@ from contextlib import closing
 from dataclasses import replace
 from io import BytesIO
 from pathlib import Path
+import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import MagicMock, patch
@@ -101,6 +102,16 @@ class UploadTests(unittest.TestCase):
                 self.assertEqual(self.client.delete(f"{MEDIA}/{item['id']}", headers=self.admin).status_code, 204)
                 self.assertEqual(self.client.get(item["url"]).status_code, 404)
         self.assertEqual(self.media(), [])
+
+    def test_local_download_sandbox_and_pdf_attachment(self):
+        pdf = self.raw("cv.pdf", "application/pdf", b"%PDF-1.7", "pdf").json()["url"]
+        sound = self.raw("sound.ogg", "audio/ogg", b"OggS", "audio").json()["url"]
+        for url in [pdf, sound]:
+            for response in (self.client.head(url), self.client.get(url, headers={"Range": "bytes=0-2"})):
+                self.assertIn(response.status_code, (200, 206))
+                self.assertEqual(response.headers["x-content-type-options"], "nosniff")
+                self.assertIn("sandbox", response.headers["content-security-policy"])
+                self.assertEqual(response.headers.get("content-disposition"), "attachment" if url == pdf else None)
 
     def test_multipart_and_ten_mib_raw_boundary(self):
         self.assertEqual(MAX_BODY, 10 * 1024**2)
@@ -394,6 +405,75 @@ class UploadTests(unittest.TestCase):
                     self.assertIn("清除元数据", result.json()["detail"])
         self.assertEqual(len(self.media()), 4)
         self.assertEqual(len(list(self.settings.uploads.glob("*/*"))), 4)
+
+    def test_static_gif_and_webp_metadata_stripped_except_original_downloads(self):
+        def small(fmt, **kwargs):
+            out = BytesIO()
+            Image.new("RGB", (32, 16), "gold").save(out, fmt, **kwargs)
+            return out.getvalue()
+
+        def preview(ext, content):
+            response = self.client.post("/api/studio/upload", headers=self.admin,
+                                        files={"file": ("a." + ext, content, "image/" + ext)})
+            self.assertEqual(response.status_code, 201, response.text)
+            return self.client.get(response.json()["url"]).content
+
+        gif = small("GIF")
+        exif = Image.Exif()
+        exif[271] = "device-info"
+        for ext, dirty in [("gif", gif[:-1] + b"\x21\xfe\x0bdevice-info\0;"),
+                           ("gif", gif[:-1] + b"\x21\xff\x0bXMP DataXMP\x0bdevice-info\0;"),
+                           ("gif", small("GIF", comment=b"device-info")),
+                           ("webp", small("WEBP", exif=exif.tobytes())),
+                           ("webp", small("WEBP", xmp=b"<x>device-info</x>"))]:
+            with self.subTest(ext=ext):
+                cleaned = preview(ext, dirty)
+                self.assertNotIn(b"device-info", cleaned)
+                with Image.open(BytesIO(cleaned)) as image:
+                    self.assertEqual(image.size, (32, 16))
+                    self.assertFalse(image.getexif())
+                original = self.raw("a." + ext, "image/" + ext, dirty, "image")
+                self.assertEqual(self.client.get(original.json()["url"]).content, dirty)
+        for ext in ("gif", "webp"):
+            clean = small(ext.upper())
+            self.assertEqual(preview(ext, clean), clean)
+
+    def test_cos_busy_registration_retries_same_object_and_ticket(self):
+        self.use_cos()
+        key = self.presign().json()["key"]
+        def fail_fast(path):
+            connection = connect(path)
+            connection.execute("PRAGMA busy_timeout=0")
+            return connection
+        with closing(connect(self.settings.db)) as writer, patch("app.db.connect", fail_fast):
+            writer.execute("BEGIN IMMEDIATE")
+            result = self.complete(key)
+            self.assertEqual(result.status_code, 503)
+            self.assertIn("重试确认", result.json()["detail"])
+            self.assertIn("Retry-After", result.headers)
+            writer.rollback()
+        self.assertEqual(self.media(), [])
+        with patch("app.media.register_media", side_effect=sqlite3.OperationalError("database table is locked")):
+            self.assertEqual(self.complete(key).status_code, 503)
+        confirmed = self.complete(key)
+        self.assertEqual(confirmed.status_code, 200)
+        self.assertEqual(self.complete(key).json()["id"], confirmed.json()["id"])
+        self.assertEqual(len(self.media()), 1)
+        self.cos.delete_object.assert_not_called()
+
+    def test_cos_confirm_missing_object_revokes_ticket(self):
+        self.use_cos()
+        class Missing(Exception):
+            def get_status_code(self):
+                return 404
+        for operation in (self.cos.head_object, self.cos.get_object):
+            key = self.presign().json()["key"]
+            operation.side_effect = Missing()
+            self.assertEqual(self.complete(key).status_code, 400)
+            operation.side_effect = None
+            self.assertEqual(self.complete(key).status_code, 400)
+            self.cos.delete_object.assert_called_with(Bucket="sample-123", Key=key)
+        self.assertEqual(self.media(), [])
 
     def test_cos_invalid_metadata_discarded_and_ticket_revoked(self):
         self.use_cos()

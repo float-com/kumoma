@@ -522,6 +522,30 @@ class API(unittest.TestCase):
         self.assertEqual(import_posts(settings, root), (0, 2))
         self.assertEqual(self.client.get(url, headers=self.admin).json(), saved)
 
+    def test_production_load_requires_canonical_hash_and_trusted_site_origin(self):
+        stored = hash_password("a test password only")
+        env = {"KUMOMA_ENV": "production", "KUMOMA_ADMIN_PASSWORD": stored,
+               "KUMOMA_JWT_SECRET": self.settings.secret, "KUMOMA_SITE_URL": "https://trusted.example/",
+               "KUMOMA_VISITOR_SECRET": secrets.token_urlsafe(48)}
+        def config(**override):
+            with patch.dict("os.environ", {**env, **override}, clear=True), patch("app.config.dotenv_values", return_value={}):
+                return Settings.load()
+        for value in ["a test password only", "scrypt$00$00", stored[:-1], stored + "0",
+                      "scrypt$" + "A" * 32 + "$" + "0" * 64, stored[:-1] + "Z"]:
+            with self.assertRaisesRegex(RuntimeError, "hash_password.py"):
+                config(KUMOMA_ADMIN_PASSWORD=value)
+        for value in ("", "trusted.example", "https://bad.example/path", "https://a:b@trusted.example"):
+            with self.assertRaisesRegex((RuntimeError, ValueError), "KUMOMA_SITE_URL"):
+                config(KUMOMA_SITE_URL=value)
+        self.assertEqual(config(KUMOMA_ENV="development", KUMOMA_ADMIN_PASSWORD="test").password, "test")
+        settings = config()
+        self.assertEqual(settings.visitor_key, env["KUMOMA_VISITOR_SECRET"])
+        with TestClient(create_app(replace(self.settings, production=True, site_url=settings.site_url))) as client:
+            feed = client.get("/api/rss.xml", headers={"Host": "untrusted.example"})
+            self.assertEqual(feed.status_code, 200)
+            self.assertIn("https://trusted.example", feed.text)
+            self.assertNotIn("untrusted.example", feed.text)
+
     def test_production_policy_and_cors(self):
         settings = replace(self.settings, production=True, origins=("https://site.example",))
         with TestClient(create_app(settings)) as client:

@@ -1,15 +1,38 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, BookOpen, ChevronDown } from 'lucide-react'
 import { defaultColumn, description, type Volume } from '../../lib/columns'
 import { ColumnCover, VolumeLabel } from './ColumnCover'
 
-type Props = { books: Volume[]; category: string; select: (name: string) => void; children?: ReactNode }
+type Props = { books: Volume[]; category: string; select: (name: string) => void; children?: ReactNode; loading?: boolean }
 
-export default function Bookshelf({ books, category, select, children }: Props) {
+export default function Bookshelf({ books, category, select, children, loading }: Props) {
   const [expanded, setExpanded] = useState(false)
   const strip = useRef<HTMLDivElement>(null)
   const current = books.find((book) => book.name === category)
   const index = books.findIndex((book) => book.name === category)
+  const first = books[0]?.name
+  const initial = useRef({ first, settled: false, manual: false })
+  useLayoutEffect(() => {
+    const rail = strip.current
+    const state = initial.current
+    if (!rail || state.settled) return
+    if (category || document.documentElement.dataset.historyRestore ||
+        (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'back_forward')
+      state.manual = true
+    // 两个异步来源可能分开到达。Chrome 会把原来吸附的 DOM 节点重新滚到最前。
+    const changed = first !== state.first
+    state.first = first
+    state.settled = !loading
+    if (!changed || state.manual || !matchMedia('(max-width: 760px)').matches) return
+    // 先完成新布局的吸附计算，再在绘制前对齐首册。
+    if (rail.scrollLeft) rail.scrollLeft = 0
+  }, [first, category, loading])
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const restore = () => { initial.current.manual = true }
+    window.addEventListener('popstate', restore)
+    return () => window.removeEventListener('popstate', restore)
+  }, [])
   useEffect(() => {
     if (index < 0 || !strip.current) return
     const rail = strip.current
@@ -60,7 +83,17 @@ export default function Bookshelf({ books, category, select, children }: Props) 
         )}
       </div>
       {books.length > 0 && (
-        <div ref={strip} className="shelf-rail">
+        <div
+          ref={strip}
+          className="shelf-rail"
+          onPointerDown={() => { initial.current.manual = true }}
+          onWheel={(event) => {
+            if (event.deltaX || event.shiftKey) initial.current.manual = true
+          }}
+          onKeyDown={(event) => {
+            if (['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Tab'].includes(event.key)) initial.current.manual = true
+          }}
+        >
           <div className="shelf-row">{books.slice(0, 4).map(volume)}</div>
           {books.length > 4 && (
             <div id="shelf-rest" className="shelf-fold" data-expanded={expanded}>

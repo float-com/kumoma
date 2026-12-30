@@ -1,10 +1,11 @@
+import re
 from time import monotonic
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Path, Query, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Path, Query, Request, Response
 
 from ..auth import verify_bearer
-from ..db import DB, as_post, public_entry, public_post, require, timestamp
+from ..db import DB, as_post, public_entry, require, timestamp
 from ..feed import feed_xml
 from ..metrics import memory_mb, record_view
 from ..models import Comment, PageView, Paper, SiteNow, Slug
@@ -144,26 +145,38 @@ def like(slug: Slug, request: Request, conn: DB):
 
 def _receipt(request: Request, kind: str, entry: dict) -> dict:
     # 只给创建者的响应添加撤回凭证，不能改变已交给通知任务的公开数据。
-    token = make_delete_token(kind, entry["id"], entry["created_at"], request.app.state.settings.secret)
+    token = make_delete_token(kind, entry["id"], entry["created_at"], request.app.state.settings.visitor_key)
     return {**entry, "delete_token": token}
 
 
+def _removal_gate(request: Request) -> None:
+    # 路由依赖先于 DB 依赖运行。两种删除共用独立的撤回额度。
+    limit(request, "delete", 20)
+    if not (re.fullmatch(r"[0-9a-fA-F]{64}", request.headers.get("x-delete-token", ""))
+            or re.fullmatch(r"Bearer \S+", request.headers.get("authorization", ""), re.IGNORECASE)):
+        raise HTTPException(403, "仅发布者或站长可以删除")
+
+
 def _authorize_removal(request: Request, kind: str, row_id: int, created_at: str) -> None:
-    secret = request.app.state.settings.secret
-    if verify_delete_token(request.headers.get("x-delete-token", ""), kind, row_id, created_at, secret):
+    settings = request.app.state.settings
+    if verify_delete_token(request.headers.get("x-delete-token", ""), kind, row_id, created_at, settings.visitor_key):
         return
     try:
-        verify_bearer(request.headers.get("authorization"), secret)
+        verify_bearer(request.headers.get("authorization"), settings.secret)
     except HTTPException:
         raise HTTPException(403, "仅发布者或站长可以删除") from None
 
 
 @router.get("/posts/{slug}/comments")
 def comments(slug: Slug, conn: DB):
-    public_post(conn, slug)
-    return [public_entry(row) for row in conn.execute(
-        "SELECT * FROM post_comments WHERE post_slug=? ORDER BY id DESC", (slug,)
-    )]
+    # 单次查询共用同一快照。公开空文章会产生一行空评论，未公开文章没有行。
+    rows = conn.execute("""
+        SELECT c.* FROM posts p LEFT JOIN post_comments c ON c.post_slug=p.slug
+        WHERE p.slug=? AND p.status='published' ORDER BY c.id DESC
+    """, (slug,)).fetchall()
+    if not rows:
+        raise HTTPException(404, "内容不存在或尚未公开")
+    return [public_entry(row) for row in rows if row["id"] is not None]
 
 
 @router.post("/posts/{slug}/comments", status_code=201)
@@ -181,17 +194,21 @@ def comment(slug: Slug, body: Comment, request: Request, conn: DB, tasks: Backgr
     return _receipt(request, "comment", entry)
 
 
-@router.delete("/posts/{slug}/comments/{comment_id}", status_code=204)
+@router.delete("/posts/{slug}/comments/{comment_id}", status_code=204, dependencies=[Depends(_removal_gate)])
 def delete_comment(slug: Slug, comment_id: RowId, request: Request, conn: DB):
+    row = require(conn.execute("""
+        SELECT c.created_at, p.id AS post_id FROM post_comments c JOIN posts p ON p.slug=c.post_slug
+        WHERE c.id=? AND c.post_slug=? AND p.status='published'
+    """, (comment_id, slug)).fetchone())
+    _authorize_removal(request, "comment", comment_id, row["created_at"])
     with conn:
         conn.execute("BEGIN IMMEDIATE")
-        # 校验当前文章归属，文章改名后仍可在新地址使用原撤回凭证。
-        row = require(conn.execute("""
-            SELECT c.created_at FROM post_comments c JOIN posts p ON p.slug=c.post_slug
-            WHERE c.id=? AND c.post_slug=? AND p.status='published'
-        """, (comment_id, slug)).fetchone())
-        _authorize_removal(request, "comment", comment_id, row["created_at"])
-        conn.execute("DELETE FROM post_comments WHERE id=? AND post_slug=?", (comment_id, slug))
+        # 鉴权期间可能改名、转私密或复用行号。条件删除同时完成最终核验。
+        require(conn.execute("""
+            DELETE FROM post_comments WHERE id=? AND created_at=? AND post_slug=?
+            AND EXISTS (SELECT 1 FROM posts WHERE id=? AND slug=? AND status='published')
+            RETURNING id
+        """, (comment_id, row["created_at"], slug, row["post_id"], slug)).fetchone())
 
 
 @router.get("/notes")
@@ -221,10 +238,11 @@ def write_paper(body: Paper, request: Request, conn: DB, tasks: BackgroundTasks)
     return _receipt(request, "guestbook", entry)
 
 
-@router.delete("/guestbook/{paper_id}", status_code=204)
+@router.delete("/guestbook/{paper_id}", status_code=204, dependencies=[Depends(_removal_gate)])
 def delete_paper(paper_id: RowId, request: Request, conn: DB):
+    row = require(conn.execute("SELECT created_at FROM guestbook WHERE id=?", (paper_id,)).fetchone())
+    _authorize_removal(request, "guestbook", paper_id, row["created_at"])
     with conn:
         conn.execute("BEGIN IMMEDIATE")
-        row = require(conn.execute("SELECT created_at FROM guestbook WHERE id=?", (paper_id,)).fetchone())
-        _authorize_removal(request, "guestbook", paper_id, row["created_at"])
-        conn.execute("DELETE FROM guestbook WHERE id=?", (paper_id,))
+        require(conn.execute("DELETE FROM guestbook WHERE id=? AND created_at=? RETURNING id",
+                             (paper_id, row["created_at"])).fetchone())

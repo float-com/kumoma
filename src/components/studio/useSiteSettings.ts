@@ -41,6 +41,7 @@ export function useSiteSettings<T extends object>(
   const lock = useRef<AbortController | null>(null)
   const path = section === 'columns' ? '/api/studio/columns' : '/api/' + section
   const readToken = section === 'columns' ? token : undefined
+  const previousToken = useRef(readToken)
   const value = draft ?? saved?.value
 
   useLayoutEffect(
@@ -99,6 +100,12 @@ export function useSiteSettings<T extends object>(
   useEffect(() => {
     void load()
   }, [path])
+  useEffect(() => {
+    const renewed = !!readToken && previousToken.current !== readToken
+    previousToken.current = readToken
+    // 只补首次登录失效时没取到的配置，已有版本或本地修改始终留给作者。
+    if (renewed && !saved && error && !draft && !job && !lock.current) void load()
+  }, [readToken])
 
   function edit(next: T) {
     setDraft(next === saved?.value ? undefined : next)

@@ -14,7 +14,10 @@ from .static_posts import iso_date
 
 
 def site_origin(request: Request) -> str:
-    configured = request.app.state.settings.site_url
+    settings = request.app.state.settings
+    configured = settings.site_url
+    if settings.production and not configured:
+        raise HTTPException(500, "请配置站点根地址")
     # 协议由 ASGI 提供，代理头只交给 Uvicorn 的受信任代理机制处理。
     value = configured or f"{request.scope['scheme']}://{request.headers.get('host', '')}"
     try:

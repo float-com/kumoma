@@ -7,10 +7,21 @@ import { useRemote } from '../../lib/remote'
 export default function NowPlaying() {
   const { data, reload, error } = useRemote<Partial<SiteNow>>('/api/site-now', undefined, 60000)
   useEffect(() => {
-    if (typeof BroadcastChannel === 'undefined') return
-    const channel = new BroadcastChannel('kumoma-site-now')
-    channel.onmessage = () => void reload()
-    return () => channel.close()
+    try {
+      if (typeof BroadcastChannel === 'undefined') return
+      const channel = new BroadcastChannel('kumoma-site-now')
+      channel.onmessage = () => void reload()
+      return () => {
+        channel.onmessage = null
+        try {
+          channel.close()
+        } catch {
+          // 受限窗口关闭频道失败也不影响跨页切换。
+        }
+      }
+    } catch {
+      // 仍由 useRemote 定期同步。
+    }
   }, [reload])
   const now = error ? site.now : { ...site.now, ...data }
   return (

@@ -235,16 +235,34 @@ async function replaceArticle(temp, file) {
   }
 }
 
+// 静态站的图片目录始终公开。必须在处理正文和封面之前检查所有显式权限字段。
+function requirePublic(data) {
+  for (const [field, value] of Object.entries(data)) {
+    const key = field.trim().replaceAll(/[_-]/g, '').toLowerCase()
+    let allowed = true
+    if (key === 'status') allowed = value === 'published'
+    else if (['visibility', 'sourcevisibility', 'access', 'csdnreadtype', 'readtype'].includes(key))
+      allowed = value === 'public'
+    else if (key === 'csdnstatus') allowed = value === '1' || value === 1
+    else if (['draft', 'isdraft', 'private', 'isprivate', 'vip', 'isvip', 'membersonly', 'restricted'].includes(key))
+      allowed = value === false
+    else if (['public', 'ispublic', 'visible', 'isvisible'].includes(key)) allowed = value === true
+    if (!allowed) throw Error('拒绝公开迁移，' + field + ' 标记为受限或无法确认公开')
+  }
+}
+
 async function convert({ input, name, file, slug, existing }) {
   if (!dryRun && !force && existing) {
     console.log('跳过已有文章', slug)
     return
   }
   const original = (await readFile(input, 'utf8')).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
-  const front = original.match(/^---\s*?\n([\s\S]*?)\n---[ \t]*(?:\n|$)/)
-  if (!front && /^---[ \t]*\n/.test(original)) throw Error('YAML 文件头缺少结束分隔线')
-  const data = front ? parse(front[1]) : {}
+  // 导出器可能在文件头之前留下空行，不能把这类权限标记误当普通正文。
+  const front = original.match(/^\s*---[ \t]*\n([\s\S]*?)\n---[ \t]*(?:\n|$)/)
+  if (!front && /^\s*---[ \t]*\n/.test(original)) throw Error('YAML 文件头缺少结束分隔线')
+  const data = front ? parse(front[1], { merge: true }) : {}
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw Error('YAML 文件头必须是对象')
+  requirePublic(data)
   const updated = data.updatedDate === undefined ? null : articleDate(data.updatedDate, 'updatedDate')
   if (
     data.originalUrl !== undefined &&
@@ -288,7 +306,7 @@ async function convert({ input, name, file, slug, existing }) {
     ...(data.cover && { cover: String(data.cover) }),
     migratedFrom: 'CSDN',
     ...(data.originalUrl && { originalUrl: data.originalUrl }),
-    draft: data.draft === true,
+    draft: false,
   }
   // 标题内也可能有图。先移除重复 H1，再以剩余正文为坐标系，保留段首缩进。
   if (heading && !body.slice(0, heading.position.start.offset).trim() && text(heading).trim() === meta.title)

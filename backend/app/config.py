@@ -8,6 +8,8 @@ from urllib.parse import urlsplit
 
 from dotenv import dotenv_values
 
+from .auth import valid_password_hash
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -49,6 +51,12 @@ class Settings:
     cos_cdn_base: str = ""
     cos_prefix: str = "blog"
     metrics_enabled: bool = True
+    visitor_secret: str = field(default="", repr=False)
+
+    @property
+    def visitor_key(self) -> str:
+        # 老站沿用原来的签名材料，避免升级使已发出的撤回凭证失效。
+        return self.visitor_secret or self.secret
 
     def __post_init__(self):
         if self.site_url:
@@ -80,8 +88,14 @@ class Settings:
         production = (env.get("KUMOMA_ENV") or "development").strip().lower() == "production"
         password = env.get("KUMOMA_ADMIN_PASSWORD") or ""
         secret = env.get("KUMOMA_JWT_SECRET") or ""
-        if production and (len(password) < 12 or len(secret.encode()) < 32 or password == secret):
-            raise RuntimeError("生产环境需要独立的管理密码（至少 12 位）和签名密钥（至少 32 字节）。")
+        site_url = (env.get("KUMOMA_SITE_URL") or "").strip()
+        if production:
+            if not valid_password_hash(password):
+                raise RuntimeError("生产环境 KUMOMA_ADMIN_PASSWORD 请用 python scripts/hash_password.py 生成。")
+            if len(secret.encode()) < 32 or password == secret:
+                raise RuntimeError("生产环境需要独立的 KUMOMA_JWT_SECRET（至少 32 字节）。")
+            if not site_url:
+                raise RuntimeError("生产环境必须配置 KUMOMA_SITE_URL 站点根地址。")
         if not password or not secret:
             logging.warning("开发配置不完整。未配置管理密码时禁用登录。请先运行 scripts/init_local.py，生产环境请配置独立密钥。")
         origins = tuple(s.strip() for s in (env.get("KUMOMA_CORS_ORIGINS") or "").split(",") if s.strip())
@@ -91,13 +105,14 @@ class Settings:
         return cls(
             password=password,
             secret=secret or secrets.token_urlsafe(48),
+            visitor_secret=env.get("KUMOMA_VISITOR_SECRET") or "",
             db=(ROOT / (env.get("KUMOMA_DB_PATH") or "data/kumoma.db")).resolve(),
             uploads=(ROOT / (env.get("KUMOMA_UPLOAD_DIR") or "uploads")).resolve(),
             origins=origins,
             manifest=(ROOT / manifest).resolve() if manifest else None,
             sources=ROOT.parent / "src/content/blog",
             production=production,
-            site_url=(env.get("KUMOMA_SITE_URL") or "").strip(),
+            site_url=site_url,
             webhook_url=(env.get("KUMOMA_WEBHOOK_URL") or "").strip(),
             media_storage=(env.get("KUMOMA_MEDIA_STORAGE") or "local").strip().lower(),
             cos_bucket=(env.get("KUMOMA_COS_BUCKET") or "").strip(),

@@ -86,6 +86,7 @@ const track = !['/studio/', '/blog/read/', '/works/view/'].includes(viewPath)
           const next = event.newDocument.documentElement
           next.dataset.theme = root.dataset.theme || 'light'
           next.dataset.particles = root.dataset.particles || 'on'
+          if (event.navigationType === 'traverse') next.dataset.historyRestore = 'true'
           entrance(next, event.to, false)
           // 快速返回或后台标签页可能取消过渡，保留其他异常便于排查。
           event.viewTransition?.ready.catch((error) => {
@@ -129,6 +130,7 @@ const track = !['/studio/', '/blog/read/', '/works/view/'].includes(viewPath)
     <ArrivalVeil />
     <a href="#main" class="skip">跳到正文</a>
     <TopBar />
+    <slot name="reading-progress" />
     <div class="route-beam" transition:persist="route-beam" aria-hidden="true"></div>
     <MarginHud />
     <AmbientParticles />

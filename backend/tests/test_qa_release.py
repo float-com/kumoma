@@ -66,6 +66,28 @@ class ReleaseCase(unittest.TestCase):
 
 
 class MediaRelease(ReleaseCase):
+    def test_original_url_blocks_delete_and_rejects_reintroduced_missing_media(self):
+        media = self.upload()
+        saved = dict(POST, original_url=media["url"] + "?v=2#pic_center", status="private")
+        self.save("posts", saved)
+        detail = self.delete(media, 409)["detail"]
+        self.assertEqual(detail["code"], "MEDIA_IN_USE")
+        self.assertEqual([p["slug"] for p in detail["posts"]], ["demo"])
+        self.assertEqual(self.client.get(media["url"]).status_code, 200)
+        self.save("posts/demo", dict(POST, original_url="https://other.example" + media["url"]))
+        self.delete(media)
+        self.assertUnavailable("posts/demo", saved)
+        self.assertUnavailable("posts", dict(saved, slug="new-post"))
+
+    def test_original_url_historical_broken_reference_can_be_retained_or_removed(self):
+        media = self.upload()
+        row = dict(POST, original_url=media["url"])
+        self.save("posts", row)
+        self.delete(media, force=True)
+        self.save("posts/demo", dict(row, title="修正"))
+        self.save("posts/demo", POST)
+        self.assertUnavailable("posts/demo", row)
+
     def test_legacy_six_column_migration_is_lossless_and_idempotent(self):
         media = self.upload()
         with closing(connect(self.settings.db)) as db, db:

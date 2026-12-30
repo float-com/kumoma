@@ -7,7 +7,7 @@ import ImageLightbox from '../../components/layout/ImageLightbox.astro'
 ---
 
 <BaseLayout title="在线阅读" description="云隙的技术随笔、独立游戏与开发手记。" noindex>
-  <ReadingProgress />
+  <ReadingProgress slot="reading-progress" />
   <div class="online-reader"><OnlineReader client:load posts={(await posts()).map(postInfo)} /></div>
   <ImageLightbox />
 </BaseLayout>

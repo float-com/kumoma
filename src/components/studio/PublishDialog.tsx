@@ -14,6 +14,7 @@ import { PublishComplete, VisibilityChange } from './PublishOutcome'
 import TermPicker from './TermPicker'
 import StylePicker from './StylePicker'
 import type { ArticleModel } from './useArticleDraft'
+import { useSessionGuard } from './useFormRevision'
 
 export type PublishStep = 'settings' | 'draft' | 'saved' | 'updated'
 type StaticPost = { slug: string; columns?: string[]; category?: string; tags?: string[] }
@@ -86,6 +87,13 @@ export default function PublishDialog({
     input: '',
   }))
   const [coverStatus, setCoverStatus] = useState('')
+  const uploadingCover = useRef(false)
+  const session = useSessionGuard(token, () => {
+    if (uploadingCover.current) {
+      uploadingCover.current = false
+      end()
+    }
+  })
   // 以预填后的初值为准，只比较设置字段，不序列化长文正文。
   const initial = useRef({ fields, tags, columns }).current
   const dialogDirty =
@@ -127,15 +135,21 @@ export default function PublishDialog({
   const customProjects = fields.related_projects.filter((slug) => !projects.some((p) => p.slug === slug))
   async function addCover(file: File) {
     if (!begin('upload')) return
+    const current = session()
+    uploadingCover.current = true
     setCoverStatus('')
     try {
       const image = await upload(file, token)
+      if (!current()) return
       patch({ cover: image.url })
       setCoverStatus('封面已上传 · ' + uploadSummary([image]))
     } catch (error) {
-      setMessage(errorText(error))
+      if (current()) setMessage(errorText(error))
     } finally {
-      end()
+      if (current()) {
+        uploadingCover.current = false
+        end()
+      }
     }
   }
   async function submit(status: Article['status'], confirmed = false) {
@@ -192,6 +206,7 @@ export default function PublishDialog({
       setConfirming(status)
       return
     }
+    const current = session()
     const saved = await save(
       status,
       'manual',
@@ -208,7 +223,7 @@ export default function PublishDialog({
       },
       confirmed,
     )
-    if (saved) complete(published && status === 'published')
+    if (current() && saved) complete(published && status === 'published')
   }
   function cancel() {
     if (picker) return setPicker(null)
@@ -232,7 +247,12 @@ export default function PublishDialog({
           status={confirming}
           busy={!!busy}
           cancel={cancel}
-          confirm={() => void submit(confirming, true).finally(() => setConfirming(null))}
+          confirm={() => {
+            const current = session()
+            void submit(confirming, true).finally(() => {
+              if (current()) setConfirming(null)
+            })
+          }}
         />
       )}
       {!done && (

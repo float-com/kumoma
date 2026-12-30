@@ -1,8 +1,11 @@
 """用临时文件系统实跑 release.sh，不使用网络、系统服务或现有部署目录。"""
 
+from contextlib import closing
 import hashlib
 import os
 from pathlib import Path
+import sqlite3
+import stat
 import subprocess
 import tarfile
 import tempfile
@@ -23,6 +26,9 @@ class Release(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         self.web, self.api = self.root / "dist", self.root / "backend"
+        self.db = self.root / "private" / "kumoma.db"
+        self.db.parent.mkdir(mode=0o700)
+        self.snapshots = self.db.parent / "snapshots"
         self.venv = self.api / ".venv"
         self.log = self.root / "steps"
         self.fake = self.root / "bin"
@@ -46,6 +52,11 @@ fi
         put(self.fake / "systemctl", """
 if [[ $1 == restart ]]; then
     echo "restart $(cat "$API/app/main.py") $(cat "$API/.venv/version")" >> "$LOG"
+    if [[ -f $DB && $(cat "$API/app/main.py") == "$NEXT" ]]; then
+        python3 -B -c 'import sqlite3,sys
+with sqlite3.connect(sys.argv[1]) as db:
+    db.execute("INSERT INTO posts VALUES (99)")' "$DB"
+    fi
     [[ $FAIL != restart || $(cat "$API/app/main.py") == old ]]
 fi
 """, True)
@@ -116,17 +127,62 @@ esac
         probes.write_text("")
         script = Path(__file__).resolve().parents[1] / "deploy/release.sh"
         result = subprocess.run(
-            ["/bin/bash", script, archive, digest, self.web, self.api, "qa-api", "9432"],
-            env=dict(PATH=f"{self.fake}:/usr/bin:/bin", LOG=str(self.log), API=str(self.api), FAIL=fail, NEXT=version),
+            ["/bin/bash", script, archive, digest, self.web, self.api, "qa-api", "9432", self.db],
+            env=dict(PATH=f"{self.fake}:/usr/bin:/bin", LOG=str(self.log), API=str(self.api),
+                     FAIL=fail, NEXT=version, DB=str(self.db)),
             capture_output=True, text=True, timeout=20,
         )
         self.assertEqual(result.returncode == 0, not fail, result.stdout + result.stderr)
         self.probes = probes.read_text().splitlines()
         self.stderr = result.stderr
+        self.stdout = result.stdout
         if fail != "unhealthy":
             self.assertEqual(list(self.root.rglob(".release.*")), [])
             self.assertEqual(len(list(self.api.glob(".venv-release.*"))), int(self.venv.is_symlink()))
         return self.log.read_text().splitlines()
+
+    def test_snapshot_includes_wal_and_rollback_keeps_new_data(self):
+        with closing(sqlite3.connect(self.db)) as live:
+            self.assertEqual(live.execute("PRAGMA journal_mode=WAL").fetchone()[0], "wal")
+            live.execute("PRAGMA wal_autocheckpoint=0")
+            with live:
+                live.execute("CREATE TABLE posts (id INTEGER)")
+                live.execute("INSERT INTO posts VALUES (7)")
+            self.assertGreater(Path(str(self.db) + "-wal").stat().st_size, 0)
+            self.assertEqual(self.release("v2", "two", "health"),
+                             ["install", "restart v2 two", "restart old one"])
+            copy, = self.snapshots.iterdir()
+            self.assertIn(str(copy), self.stdout)
+            self.assertIn(str(copy), self.stderr)
+            self.assertIn("不覆盖数据库", self.stderr)
+            self.assertEqual(stat.S_IMODE(self.snapshots.stat().st_mode), 0o700)
+            self.assertEqual(stat.S_IMODE(copy.stat().st_mode), 0o600)
+            with closing(sqlite3.connect(copy.as_uri() + "?mode=ro", uri=True)) as saved:
+                self.assertEqual(saved.execute("PRAGMA integrity_check").fetchall(), [("ok",)])
+                self.assertEqual(saved.execute("SELECT * FROM posts").fetchall(), [(7,)])
+            self.assertEqual(live.execute("SELECT * FROM posts").fetchall(), [(7,), (99,)])
+
+    def test_snapshot_rotation_only_prunes_this_database(self):
+        with closing(sqlite3.connect(self.db)) as db, db:
+            db.execute("CREATE TABLE posts (id INTEGER)")
+        put(self.snapshots / "other.sqlite3", "unrelated")
+        put(self.snapshots / "kumoma.db.pre-manual.sqlite3", "manual")
+        for i in range(6):
+            self.assertEqual(self.release(f"v{i}", "one"), [f"restart v{i} one"])
+        files = sorted(self.snapshots.glob("kumoma.db.pre-20*.sqlite3"))
+        self.assertEqual(len(files), 5)
+        self.assertEqual(len(list(self.snapshots.iterdir())), 7)
+        for i, path in enumerate(files, 1):
+            with closing(sqlite3.connect(path)) as saved:
+                self.assertEqual(saved.execute("SELECT count(*) FROM posts").fetchone()[0], i)
+
+    def test_broken_database_stops_before_first_switch(self):
+        put(self.db, "invalid database")
+        self.assertEqual(self.release("v2", "two", "snapshot"), ["install"])
+        self.assertEqual((self.api / "app/main.py").read_text(), "old")
+        self.assertFalse(self.venv.is_symlink())
+        self.assertEqual(self.db.read_text(), "invalid database")
+        self.assertEqual(list(self.snapshots.iterdir()), [])
 
     def test_switch(self):
         stop, missing = threading.Event(), []
@@ -141,6 +197,8 @@ esac
         watcher.start()
         try:
             self.assertEqual(self.release("v2", "two"), ["install", "restart v2 two"])
+            self.assertFalse(self.db.exists())
+            self.assertFalse(self.snapshots.exists())
             self.assertEqual(self.assets(), ["old", "v2"])
             self.assertEqual(self.release("v3", "two"), ["restart v3 two"])
             self.assertEqual(self.assets(), ["v2", "v3"])

@@ -55,7 +55,7 @@ export function useWithdrawal<T extends Entry>(
     }
   }, [key, path])
 
-  function remember(entry: Entry, token?: string) {
+  function remember(entry: Entry, token?: string, mounted = true) {
     let current = receipts
     try {
       current = localOnly.current ?? readReceipts(key)
@@ -67,13 +67,13 @@ export function useWithdrawal<T extends Entry>(
     delete updated[id]
     if (token) updated[id] = token
     const next = Object.fromEntries(Object.entries(updated).slice(-100))
-    setReceipts(next)
+    if (mounted) setReceipts(next)
     try {
       localStorage.setItem(key, JSON.stringify(next))
       localOnly.current = null
     } catch {
       localOnly.current = next
-      if (token) notify('本机存储不可用', 'warning', '仅能在离开当前页面前撤回。')
+      if (mounted && token) notify('本机存储不可用', 'warning', '仅能在离开当前页面前撤回。')
     }
   }
 

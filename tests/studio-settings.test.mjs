@@ -7,6 +7,7 @@ import { blankArticle } from '../src/lib/studioSnapshots.ts'
 const { default: VersionDialog } = await import('../src/components/studio/VersionDialog.tsx')
 const { default: NoteDesk } = await import('../src/components/studio/NoteDesk.tsx')
 const { default: PublishDialog } = await import('../src/components/studio/PublishDialog.tsx')
+const { default: Moderation } = await import('../src/components/studio/Moderation.tsx')
 
 test('仅原文、迁移来源、网址或发布状态有变化时，冲突表分别展示两版值', () => {
   const local = { ...blankArticle, slug: 'a', original_url: '/works/', migrated_from: 'CSDN' }
@@ -111,8 +112,82 @@ function settings() {
     field(name).onChange(name === 'tags' ? { values: [value], input: '' } : { target: { value } })
     dialog.draw()
   }
-  return { dialog, model, field, change, dirty: () => dirty }
+  return { dialog, model, field, change, props, dirty: () => dirty }
 }
+
+test('M6 重登期间旧封面上传回包不能改写新封面或解除新上传的锁', async (t) => {
+  const uploads = [Promise.withResolvers(), Promise.withResolvers()]
+  let i = 0, ended = 0
+  mockGlobals(t, {
+    document: new EventTarget(),
+    fetch: async (_, init) => init.method === 'POST' ? uploads[i++].promise : Response.json([]),
+  })
+  const { dialog, model, field, props } = settings()
+  model.end = () => ended++
+  const upload = () => dialog.find((n) => n.props['aria-label'] === '上传封面').onChange(photo())
+  upload()
+  props.token = 'renewed'
+  dialog.draw()
+  assert.equal(ended, 1)
+  upload()
+  uploads[0].resolve(Response.json({ ...media, url: '/uploads/old.webp' }, { status: 201 }))
+  await dialog.flush()
+  assert.equal(ended, 1)
+  assert.notEqual(field('cover').value, '/uploads/old.webp')
+  uploads[1].resolve(Response.json(media, { status: 201 }))
+  await dialog.flush()
+  assert.equal(ended, 2)
+  assert.equal(field('cover').value, media.url)
+  unmount()
+})
+
+test('M6 过期发布请求即便成功也不能替新会话打开发布回执', async (t) => {
+  const pending = Promise.withResolvers()
+  mockGlobals(t, { document: new EventTarget(), fetch: async () => Response.json([]) })
+  const { dialog, props, model, change } = settings()
+  change('summary', '等待确认')
+  let sent = 0
+  model.save = () => { sent++; return pending.promise }
+  dialog.button('确认发布').onClick()
+  assert.equal(sent, 1)
+  document.dispatchEvent(new CustomEvent('kumoma:auth-expired', { detail: { token: props.token } }))
+  pending.resolve(true)
+  await dialog.flush()
+  assert.equal(props.step, 'settings')
+  unmount()
+})
+
+test('M6 新会话处理留言时，前一会话的回包不能解锁、刷新或发通知', async (t) => {
+  const jobs = [Promise.withResolvers(), Promise.withResolvers()]
+  let sent = 0, reads = 0, toasts = 0
+  mockGlobals(t, {
+    document: new EventTarget(),
+    fetch: async (path, init) => {
+      if (init.method === 'PATCH') return jobs[sent++].promise
+      if (path !== '/api/guestbook') return Response.json([])
+      reads++
+      return Response.json([{ id: 1, nickname: '茶', mood: '晴', content: '云', created_at: '2026-12-01' }])
+    },
+  })
+  document.addEventListener('kumoma:toast', () => toasts++)
+  const props = { token: 'first', mode: 'discussion' }
+  const view = mount(() => Moderation(props))
+  await view.flush()
+  view.button('置顶').onClick()
+  props.token = 'renewed'
+  await view.flush()
+  view.button('置顶').onClick()
+  assert.equal(sent, 2)
+  jobs[0].resolve(Response.json({}))
+  await view.flush()
+  assert.equal(view.button('置顶').disabled, true)
+  assert.deepEqual([reads, toasts], [1, 0])
+  jobs[1].resolve(Response.json({}))
+  await view.flush()
+  assert.equal(view.button('置顶').disabled, false)
+  assert.deepEqual([reads, toasts], [2, 1])
+  unmount()
+})
 
 test('发布弹窗按预填后基线保护摘要与标签，恢复原值或取消即解除且正文不变', () => {
   const { dialog, model, field, dirty, change } = settings()

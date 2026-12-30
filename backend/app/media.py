@@ -102,14 +102,14 @@ def _gif_metadata(data: bytes) -> bool:
 
 
 def optimize(image: Image.Image, data: bytes, ext: str) -> tuple[bytes, str]:
+    has_metadata = (any(image.info.get(k) for k in ("exif", "xmp", "comment", "XML:com.adobe.xmp"))
+                    or image.getexif() or (ext == ".gif" and _gif_metadata(data)))
     # 动画逐字节保留，不将首帧误当成静态图重编码。
     if getattr(image, "is_animated", False):
-        if (any(image.info.get(k) for k in ("exif", "xmp", "comment", "XML:com.adobe.xmp"))
-                or image.getexif() or (ext == ".gif" and _gif_metadata(data))):
+        if has_metadata:
             raise HTTPException(415, "动图包含设备或注释元数据，请清除元数据后重新上传")
         return data, ext
-    if (ext in (".webp", ".gif") and max(image.size) <= 2048 and not image.info.get("exif")
-            and not image.info.get("xmp") and not image.info.get("comment")):
+    if ext in (".webp", ".gif") and max(image.size) <= 2048 and not has_metadata:
         return data, ext
 
     ImageOps.exif_transpose(image, in_place=True)
@@ -352,6 +352,14 @@ class CosMediaStorage:
             # 不记签名、SDK 异常或用户文件名。随机对象名可供管理员核对。
             logging.warning("未确认视频清理失败，请核对对象 %s", ticket.key.rsplit("/", 1)[-1])
 
+    def _video_read_error(self, ticket: VideoTicket, error: Exception, message: str) -> HTTPException:
+        # 只有明确的对象不存在才撤销票据。权限、超时等未决结果仍可重试。
+        status = getattr(error, "get_status_code", None)
+        if callable(status) and str(status()) == "404":
+            self._discard(ticket)
+            return HTTPException(400, "云端视频不存在，请重新上传")
+        return HTTPException(502, message)
+
     def _video_header(self, ticket: VideoTicket) -> bytes:
         try:
             body = self.client.get_object(
@@ -370,8 +378,8 @@ class CosMediaStorage:
                 close = getattr(stream, "close", None)
                 if close:
                     close()
-        except Exception:
-            raise HTTPException(502, "无法读取 COS 视频文件头，请检查读取权限后重试") from None
+        except Exception as error:
+            raise self._video_read_error(ticket, error, "无法读取 COS 视频文件头，请检查读取权限后重试") from None
 
     def complete(self, key: str, filename: str, mime: str, conn: sqlite3.Connection) -> dict:
         ticket = self._ticket(key)
@@ -389,8 +397,8 @@ class CosMediaStorage:
             try:
                 result = client.head_object(Bucket=self.settings.cos_bucket, Key=ticket.key)
                 headers = {k.lower().replace("-", ""): str(v) for k, v in result.items()}
-            except Exception:
-                raise HTTPException(502, "无法确认 COS 对象，请确认视频上传完成后重试") from None
+            except Exception as error:
+                raise self._video_read_error(ticket, error, "无法确认 COS 对象，请确认视频上传完成后重试") from None
             length = headers.get("contentlength", "")
             if not re.fullmatch(r"[1-9][0-9]{0,7}", length) or int(length) != ticket.max_bytes:
                 self._discard(ticket)
@@ -405,11 +413,23 @@ class CosMediaStorage:
                 raise HTTPException(415, "云端视频文件头与声明的格式不符")
             try:
                 record = register_media(conn, filename, ticket.public_url, mime, int(length))
-            except sqlite3.Error:
+            except sqlite3.Error as error:
+                if _database_busy(error):
+                    raise HTTPException(503, "登记暂时繁忙，视频已上传，请在凭据有效期内重试确认，无需重新上传",
+                                        headers={"Retry-After": "1"}) from None
                 self._discard(ticket)
                 raise HTTPException(503, "视频清单保存失败，请重新上传") from None
             ticket.completed = True
             return record
+
+
+def _database_busy(error: sqlite3.Error) -> bool:
+    if not isinstance(error, sqlite3.OperationalError):
+        return False
+    code = getattr(error, "sqlite_errorcode", None)
+    if code is not None:
+        return (code & 0xFF) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
+    return str(error).lower() in {"database is locked", "database is busy", "database table is locked"}
 
 
 def safe_display_name(raw: str | None, fallback: str) -> str:
@@ -471,8 +491,9 @@ _markdown_objects = re.compile(
 )
 
 
-def post_media(cover: str | None, content: str | None, storage: MediaStorage) -> set[str]:
-    urls = {link} if (link := managed_media_url(cover, storage)) else set()
+def post_media(cover: str | None, content: str | None, storage: MediaStorage,
+               original_url: str | None = None) -> set[str]:
+    urls = managed_links((cover, original_url), storage)
     if not content or "/" not in content:
         return urls
     for match in _markdown_objects.finditer(content):

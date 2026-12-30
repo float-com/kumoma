@@ -27,10 +27,15 @@ export default function NoteDesk({ token, setDirty, setUploading }: Props) {
   const locked = useRef(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
-  const { changed, checkpoint } = useFormRevision(token, setDirty)
+  const { changed, checkpoint, session } = useFormRevision(token, setDirty, () => {
+    locked.current = false
+    setBusy(false)
+    setUploading(false)
+  })
   async function perform(task: (current: () => boolean) => Promise<void>, describe = errorText) {
     if (locked.current) return
     const current = checkpoint()
+    const sameSession = session()
     locked.current = true
     setBusy(true)
     setMessage('')
@@ -41,8 +46,10 @@ export default function NoteDesk({ token, setDirty, setUploading }: Props) {
       setMessage(describe(e))
       if (e instanceof ApiError && e.status === 409 && e.code !== 'MEDIA_UNAVAILABLE') await reload()
     } finally {
-      locked.current = false
-      setBusy(false)
+      if (sameSession()) {
+        locked.current = false
+        setBusy(false)
+      }
     }
   }
   function send(e: SubmitEvent<HTMLFormElement>) {
@@ -120,6 +127,7 @@ export default function NoteDesk({ token, setDirty, setUploading }: Props) {
                   if (file && !locked.current) {
                     // 上传期间也要保留表单。只有回填成功才把干净表单标为已修改。
                     const input = e.currentTarget
+                    const sameSession = session()
                     setUploading(true)
                     void perform(async (current) => {
                       const media = await upload(file, token).catch((error) => {
@@ -132,7 +140,7 @@ export default function NoteDesk({ token, setDirty, setUploading }: Props) {
                       notify('配图已上传', 'note', uploadSummary([media]))
                     }).finally(() => {
                       // 切换标签只隐藏表单。退出后旧表单已卸载，迟到的响应不能解除新会话的上传锁。
-                      if (input.isConnected) setUploading(false)
+                      if (sameSession() && input.isConnected) setUploading(false)
                     })
                   }
                   e.target.value = ''

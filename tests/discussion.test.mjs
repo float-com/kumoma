@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mockGlobals, mount, text } from './helpers/components.mjs'
+import { unmount } from './helpers/draft-hooks.mjs'
 const { default: PaperWall } = await import('../src/components/journal/PaperWall.tsx')
 const { default: Conversation } = await import('../src/components/blog/Conversation.tsx')
 
@@ -32,6 +33,25 @@ const formEvent = (fields) => ({ preventDefault() {}, currentTarget: { ...fields
 const ok = (body) => Response.json(body)
 const fail = () => Response.json({}, { status: 503 })
 const submit = (view, fields) => view.find((n) => n.type === 'form').onSubmit(formEvent(fields))
+
+test('公开纸笺离页后收到回执仍保存撤回凭证，不重读或向新页面弹提示', async (t) => {
+  const { queue, requests, storage } = setup(t)
+  const pending = Promise.withResolvers()
+  let notices = 0
+  document.addEventListener('kumoma:toast', () => notices++)
+  queue.push(ok([]), () => pending.promise)
+  const view = mount(() => PaperWall({}))
+  await view.flush()
+  const sent = submit(view, { name: '云', message: '晚安' })
+  unmount()
+  const token = 'd'.repeat(64)
+  pending.resolve(ok({ id: 15, created_at: '2026-12-25', delete_token: token }))
+  await sent
+  assert.notEqual(requests[1].signal?.aborted, true)
+  assert.equal(JSON.parse(storage.get('kumoma-guestbook-tokens'))['15:2026-12-25'], token)
+  assert.equal(requests.length, 2)
+  assert.equal(notices, 0)
+})
 
 test('公开纸笺在确认空墙后才显示一张邀请，真实留言出现时撤下示例', async (t) => {
   const { queue } = setup(t)

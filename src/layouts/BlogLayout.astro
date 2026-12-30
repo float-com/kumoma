@@ -37,7 +37,7 @@ const { originalUrl, migratedFrom, cover, updatedDate } = post.data
 ---
 
 <BaseLayout title={title} description={summary} image={cover}>
-  <ReadingProgress />
+  <ReadingProgress slot="reading-progress" />
   <ArticleTopbar hasToc={hasToc} />
   <div class="article-grid" data-article-grid>
     <article class="article panel">

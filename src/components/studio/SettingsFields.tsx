@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Plus, Trash2, Upload } from 'lucide-react'
 import { imageReferrerPolicy } from '../../lib/mediaPolicy'
 import { validArticleUrl } from '../../lib/articles'
@@ -49,9 +49,12 @@ export function Field({
   issue,
 }: FieldProps) {
   const attrs = { name, required, value: value ?? '', placeholder, maxLength: max }
-  const validate = (node: HTMLTextAreaElement | HTMLInputElement | null) => {
+  const input = useRef<HTMLInputElement>(null)
+  const textarea = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    const node = multiline ? textarea.current : input.current
     node?.setCustomValidity(issue || (required && !value?.trim() ? '请填写' + label : ''))
-  }
+  }, [multiline, issue, required, value, label])
   return (
     <label className={wide || multiline ? 'desk-wide' : undefined}>
       <span>
@@ -59,11 +62,11 @@ export function Field({
         {required && <em aria-hidden="true"> *</em>}
       </span>
       {multiline ? (
-        <textarea {...attrs} ref={validate} rows={3} onChange={(event) => onChange(event.target.value)} />
+        <textarea {...attrs} ref={textarea} rows={3} onChange={(event) => onChange(event.target.value)} />
       ) : (
         <input
           {...attrs}
-          ref={validate}
+          ref={input}
           type={type ?? 'text'}
           list={list}
           autoComplete="off"
@@ -275,7 +278,15 @@ export function RowTools({
   )
 }
 
-export function Rows<T>({
+// 身份跟随行对象移动。不可变更新时显式继承旧身份，不向提交的数据写入辅助字段。
+const rowKeys = new WeakMap<object, number>()
+let sequence = 0
+function rowKey(item: object) {
+  if (!rowKeys.has(item)) rowKeys.set(item, ++sequence)
+  return rowKeys.get(item)!
+}
+
+export function Rows<T extends object>({
   title,
   items,
   change,
@@ -293,7 +304,7 @@ export function Rows<T>({
   return (
     <div className="desk-rows desk-wide">
       {items.map((item, i) => (
-        <div key={i} className="desk-record">
+        <div key={rowKey(item)} className="desk-record">
           <div className="desk-split">
             <strong>
               {title} {i + 1}
@@ -306,14 +317,19 @@ export function Rows<T>({
               remove={() => change(items.filter((_, index) => index !== i))}
             />
           </div>
-          <div className="desk-fields">{children(item, i, (next) => change(replaceAt(items, i, next)))}</div>
+          <div className="desk-fields">
+            {children(item, i, (next) => {
+              rowKeys.set(next, rowKey(item))
+              change(replaceAt(items, i, next))
+            })}
+          </div>
         </div>
       ))}
       <button
         type="button"
         className="more"
         disabled={items.length >= limit}
-        onClick={() => change([...items, empty])}
+        onClick={() => change([...items, structuredClone(empty)])}
       >
         <Plus size={16} />
         添加{title}

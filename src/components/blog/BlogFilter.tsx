@@ -6,7 +6,7 @@ import { useLiveSetting } from '../../lib/useLiveSetting'
 import { columnsOf, readUrl, mergePosts, filterPosts } from '../../lib/articles'
 import { filterUrl, readFilters, tagCounts, toggleTag } from '../../lib/blogFilters'
 import { volumes, type Shelf } from '../../lib/columns'
-import { siteDate } from '../../lib/siteDate'
+import { siteDate, siteInstant } from '../../lib/siteDate'
 import type { EditorEntry, PostSummary } from '../../lib/api'
 import PostList, { type Post } from './PostList'
 import Bookshelf from './Bookshelf'
@@ -15,7 +15,7 @@ import TagPicker from './TagPicker'
 const batch = 30
 
 export default function BlogFilter({ posts: staticPosts }: { posts: Post[] }) {
-  const { data, error, reload } = useRemote<PostSummary[]>('/api/posts')
+  const { data, error, reload, loading } = useRemote<PostSummary[]>('/api/posts')
   const settings = useLiveSetting<Shelf>('columns')
   const studio = useStudioPreview<EditorEntry[]>('/api/studio/posts')
   const privateEntries = useMemo(
@@ -32,7 +32,7 @@ export default function BlogFilter({ posts: staticPosts }: { posts: Post[] }) {
             slug: p.slug,
             href: readUrl(p.slug) + '&preview=studio',
             date: siteDate(p.updated_at),
-            timestamp: Date.parse(p.updated_at),
+            timestamp: siteInstant(p.updated_at).getTime(),
             preset: p.style_preset,
             category: p.category || p.columns?.[0] || '未分类',
             columns: columnsOf(p),
@@ -86,6 +86,7 @@ export default function BlogFilter({ posts: staticPosts }: { posts: Post[] }) {
       <Bookshelf
         key={String(viewingPrivate)}
         books={books}
+        loading={loading || settings.loading}
         category={category}
         select={(name) => update(name, selectedTags)}
       >

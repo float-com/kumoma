@@ -52,7 +52,7 @@ def create_post(body: Post, conn: DB, request: Request):
     try:
         with conn:
             conn.execute("BEGIN IMMEDIATE")
-            check_media(conn, post_media(body.cover, body.content_md, request.app.state.media_storage))
+            check_media(conn, post_media(body.cover, body.content_md, request.app.state.media_storage, body.original_url))
             # 仅认领已经下架的静态占位行，保留原主键、评论及点赞。
             retired = conn.execute(
                 "SELECT updated_at FROM posts WHERE slug=? AND status='draft' AND content_md IS NULL", (body.slug,)
@@ -90,8 +90,8 @@ def edit_post(slug: Slug, body: PostUpdate, request: Request, conn: DB):
             existing = online(conn, slug)
             check_version(existing, body.expected_updated_at)
             storage = request.app.state.media_storage
-            check_media(conn, post_media(body.cover, body.content_md, storage),
-                        post_media(existing["cover"], existing["content_md"], storage))
+            check_media(conn, post_media(body.cover, body.content_md, storage, body.original_url),
+                        post_media(existing["cover"], existing["content_md"], storage, existing["original_url"]))
             if slug in request.app.state.static_posts and (slug != body.slug or body.status != "published"):
                 raise HTTPException(409, "静态源文件仍在发布，请先移除静态源并重建，再改名、转为草稿或设为私密")
             # 旧客户端没有来源标识字段，编辑正文时不能丢失迁移身份。
@@ -224,12 +224,13 @@ def check_references(conn: sqlite3.Connection, url: str, storage: MediaStorage) 
     # 主机大小写、默认端口与对象本身无关。路径有百分号编码时交给同一个解析器复核。
     params = {"key": "/".join(url.rsplit("/", 2)[-2:]).lower()}
     candidates = conn.execute("""
-        SELECT slug,title,status,cover,content_md FROM posts
+        SELECT slug,title,status,cover,content_md,original_url FROM posts
         WHERE instr(lower(cover),:key)>0 OR instr(lower(content_md),:key)>0
+           OR instr(lower(original_url),:key)>0 OR instr(original_url,'%')>0
            OR instr(cover,'%')>0 OR instr(content_md,'%')>0 ORDER BY id
     """, params)
     posts = [{key: row[key] for key in ("slug", "title", "status")} for row in candidates
-             if url in post_media(row["cover"], row["content_md"], storage)]
+             if url in post_media(row["cover"], row["content_md"], storage, row["original_url"])]
     notes = [row["id"] for row in conn.execute("""
         SELECT id,image,link FROM notes
         WHERE instr(lower(image),:key)>0 OR instr(lower(link),:key)>0

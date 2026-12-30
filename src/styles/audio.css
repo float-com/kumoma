@@ -333,6 +333,11 @@ html {
   }
 }
 @media (max-width: 640px) {
+  /* 在两处紧靠右边缘的正文留出唱片触控区，播放与停播时版式相同。 */
+  .blog-results .post-list a,
+  .about-grid .bio .timeline {
+    padding-inline-end: calc(32px + max(10px, env(safe-area-inset-right)));
+  }
   .audio-capsule {
     --dock-x: 10px;
     --dock-y: 12px;

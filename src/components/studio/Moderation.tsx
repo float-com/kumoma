@@ -19,6 +19,7 @@ import { copyText, notify } from '../../lib/feedback'
 import { statusLabels } from '../../lib/studioSnapshots'
 import Dialog from '../layout/Dialog'
 import { useMediaPages } from './useMediaPages'
+import { useSessionGuard } from './useFormRevision'
 
 type References = {
   code: 'MEDIA_IN_USE'
@@ -52,6 +53,11 @@ export default function Moderation({ token, mode, suspended = false }: {
   const [busy, setBusy] = useState(false)
   const locked = useRef(false)
   const [error, setError] = useState('')
+  const session = useSessionGuard(token, () => {
+    locked.current = false
+    setBusy(false)
+    setConflict(null)
+  })
   function reload() {
     void papers.reload()
     void comments.reload()
@@ -64,15 +70,18 @@ export default function Moderation({ token, mode, suspended = false }: {
     photo?: Media,
   ) {
     if (locked.current) return
+    const current = session()
     locked.current = true
     setBusy(true)
     setError('')
     try {
       const detail = await task()
+      if (!current()) return
       notify(done, 'note', typeof detail === 'string' ? detail : undefined)
       if (photo) photos.remove(photo)
       else await refresh()
     } catch (e) {
+      if (!current()) return
       const refs = photo && mediaReferences(e)
       if (photo && refs) {
         setConflict({ photo, refs })
@@ -82,8 +91,10 @@ export default function Moderation({ token, mode, suspended = false }: {
       notify(errorText(e), 'warning')
       if (photo || (e instanceof ApiError && e.status === 409)) await refresh()
     } finally {
-      locked.current = false
-      setBusy(false)
+      if (current()) {
+        locked.current = false
+        setBusy(false)
+      }
     }
   }
   function remove(kind: 'guestbook' | 'comments', row: GuestPaper | Reply) {

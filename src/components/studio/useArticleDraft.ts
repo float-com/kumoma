@@ -4,6 +4,7 @@ import { slugifyTitle } from '../../lib/studioMarkdown'
 import { validSlug } from '../../lib/articles'
 import { notify } from '../../lib/feedback'
 import { useRemote } from '../../lib/remote'
+import { siteInstant } from '../../lib/siteDate'
 import {
   articleColumns,
   autosavePlan,
@@ -185,7 +186,7 @@ export function useArticleDraft({
     setMessage('')
     setStamp(
       post
-        ? { label: post.status === 'draft' ? '已存草稿' : statusLabels[post.status], at: Date.parse(post.updated_at) }
+        ? { label: post.status === 'draft' ? '已存草稿' : statusLabels[post.status], at: siteInstant(post.updated_at).getTime() }
         : { label: imported ? '本地快照待保存' : '尚未保存' },
     )
   }
@@ -338,7 +339,7 @@ export function useArticleDraft({
           : status === 'private'
             ? '已保存 · 仅自己可见'
             : '草稿已保存'
-      setStamp({ label: newer ? '等待自动保存' : label, at: Date.parse(saved.updated_at) })
+      setStamp({ label: newer ? '等待自动保存' : label, at: siteInstant(saved.updated_at).getTime() })
       // 写作中底栏的实时状态已显示结果和时间，重复的悬浮通知会盖住当前行。
       if (!auto && !active) notify(label, 'note', saved.title)
       void reload()

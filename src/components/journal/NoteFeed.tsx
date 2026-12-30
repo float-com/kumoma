@@ -1,4 +1,4 @@
-import { siteDateTime } from '../../lib/siteDate.ts'
+import { siteDateTime, siteInstant } from '../../lib/siteDate.ts'
 import { imageReferrerPolicy } from '../../lib/mediaPolicy'
 import { useState } from 'react'
 import { ArrowUpRight, Coffee, Leaf, Radio, Sun } from 'lucide-react'
@@ -17,7 +17,7 @@ function useNotes(poll = 0) {
     link: n.link ?? undefined,
   }))
   return {
-    items: [...remote, ...notes].sort((a, b) => Date.parse(b.date) - Date.parse(a.date)),
+    items: [...remote, ...notes].sort((a, b) => siteInstant(b.date).getTime() - siteInstant(a.date).getTime()),
     error,
     reload,
   }

@@ -18,7 +18,7 @@
   <img src="https://img.shields.io/badge/SQLite-WAL_8_Tables-003b57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite WAL" />
   <img src="https://img.shields.io/badge/CodeMirror_6-公开页_0_B-c87d32?style=flat-square" alt="CodeMirror 6 公开页 0 B" />
   <img src="https://img.shields.io/badge/KaTeX-按需_0_B-8b6d3c?style=flat-square" alt="KaTeX 按需 0 B" />
-  <img src="https://img.shields.io/badge/Tests-537_Passing-2e7d32?style=flat-square" alt="537 项自动化测试通过" />
+  <img src="https://img.shields.io/badge/Tests-565_Passing-2e7d32?style=flat-square" alt="565 项自动化测试通过" />
 </p>
 
 <p>
@@ -54,7 +54,7 @@
 | **🎛️ 五标签可视 CMS × 实时观测台** | 登录 `/studio/` 即可零代码管理 **文章与专栏书架 · 作品集与演示视频 · 素材画廊 · 在线简历与原版 PDF · 留言图床与备份**；内置每 **15 秒自动同步**的实时站点观测台（30 日交互面积图、KPI 环比、热门进度榜与最新互动速览）。 |
 | **⚡ 2 核 4 GB 极致轻量化** | Astro 5 静态公开层 + React 19 Islands，**20 个公开入口**及未登录写作台对 CodeMirror 6、KaTeX 与 5 大管理面板初始引入均为 **0 B**；静态中文字体减重 ~40%；单 Worker FastAPI + SQLite WAL（8 张业务表），常驻内存仅 **35–60 MB**，单 CTE 统计中位数 `< 1 ms`。 |
 | **🛡️ 工业级数据与并发安全** | ASGI 网关前置 JWT 鉴权（未授权零读体）；修订号乐观锁 + 409 字段差异对照；图床**两阶段 `deleting` 并发锁** + `409 MEDIA_IN_USE` 防误删；点赞双向切换防负数；无状态 HMAC 撤回凭证（免登录本人可删、防越权）；一键导出 SQLite 热备份 ZIP。 |
-| **☁️ 双引擎图床 × 537 项自动化测试** | 本机 WebP 优化与动图隐私校验开箱即用，一键切换 **腾讯云 COS 私有桶 + CDN**（支持 30 MiB MP4/WebM 预签名直传与 Range 前 12 字节魔数核验）；**537 项自动化测试**（测试代码占比 **26.1%**）接入 GitHub Actions CI，配套 Windows 一键原子发布与自动回滚。 |
+| **☁️ 双引擎图床 × 565 项自动化测试** | 本机 WebP 优化与动图隐私校验开箱即用，支持 **腾讯云 COS 私有桶 + CDN**（30 MiB MP4/WebM 预签名直传与 Range 前 12 字节魔数核验）。GitHub Actions CI 覆盖前后端测试与 Linux 发布演练，Windows 发布脚本支持升级前快照和代码回滚。 |
 
 ---
 
@@ -159,8 +159,8 @@ flowchart LR
 | **KaTeX 与语法高亮** | KaTeX JS 原始 `262,574 B` / gzip **`78,261 B`**，CSS gzip `8,095 B`，**公开页与未登录写作台初始引入 0 B**；原生支持 TS / Java / C++ / C / Go / Python / Rust 等 |
 | **可视 CMS 模块** | 专栏书架、作品集、素材库、在线简历与观测台按需拆包，公开页与未登录写作台初始引入均为 **0 B** |
 | **后端与数据库** | Python 3.12 + FastAPI + 单 Worker Uvicorn + SQLite WAL（**8 张业务表**、外键约束、常驻内存 **35–60 MB**） |
-| **代码量与测试占比** | 纯手写工程与测试代码 **54,947 行**（核心工程 `40,630` 行 + 测试 `14,317` 行，**测试占比 26.1%**） |
-| **自动化测试与巡检** | 前端 `343` + 后端 `194` = **537 项自动化测试全通过**；产物巡检 **654 个站内地址** 0 缺失 |
+| **代码量与测试占比** | `4747d94` 基线统计为 **54,947 行**（核心工程 `40,630` 行 + 测试 `14,317` 行，**测试占比 26.1%**） |
+| **自动化测试与巡检** | 前端 `359` + 后端 `206` = **565 项自动化测试全通过**，另有 7 项 Linux 发布演练。产物巡检 **654 个站内地址** 0 缺失 |
 
 <details>
 <summary><strong>展开查看：仓库目录结构总览</strong></summary>
@@ -181,11 +181,11 @@ kumoma/
 ├── backend/
 │   ├── app/             # FastAPI 路由、SQLite WAL（8 表）、单 CTE 观测台、媒体双引擎、HMAC 撤回与热备份
 │   ├── scripts/         # 本地初始化、静态迁移、CSDN 归档安全预演、密码哈希
-│   └── tests/           # 194 项隔离后端、并发锁与安全回归测试
+│   └── tests/           # 206 项隔离后端、并发锁与安全回归测试
 ├── public/              # 静态图片、A4 矢量示例 resume.pdf、原创配乐 komorebi.m4a、动态大厅视频、H5 Demo
 ├── deploy/              # Linux systemd、Nginx/Caddy 模板与 Windows 原子发布脚本
 ├── scripts/             # dev:full 联动启动、产物硬校验 verify-dist、CSDN 迁移脚本
-└── tests/               # 343 项前端单测与 Linux 发布演练脚本
+└── tests/               # 359 项前端单测与 Linux 发布演练脚本
 ```
 
 </details>
@@ -235,13 +235,13 @@ npm run dev:full
 npm run check                                                        # Astro 与 TypeScript 类型检查（0 错误/警告）
 npm run build                                                        # 构建静态产物、独立搜索索引、RSS 与站点地图
 npm run verify                                                       # 产物硬巡检：654 地址、大小写、CodeMirror/KaTeX/CMS 0 B 门禁
-npm test                                                             # 343 项前端自动化测试
+npm test                                                             # 359 项前端自动化测试，Linux 额外调用发布演练
 Push-Location backend
-& .\.venv\Scripts\python.exe -B -m unittest discover -s tests -v     # 194 项隔离后端与并发安全测试
+& .\.venv\Scripts\python.exe -B -m unittest discover -s tests -v     # 206 项隔离后端与并发安全测试
 Pop-Location
 ```
 
-推送至 `main` 时，[GitHub Actions](.github/workflows/ci.yml) 会自动执行完整构建、产物巡检与全部 **537 项**前后端测试。
+推送至 `main` 时，[GitHub Actions](.github/workflows/ci.yml) 会自动执行完整构建、产物巡检、**565 项**前后端测试及 Linux 发布演练。
 
 ---
 
@@ -310,6 +310,8 @@ Pop-Location
 <summary><strong>2. 静态写文与 CSDN 批量迁移（单篇 / 本地归档安全预演）</strong></summary>
 
 ### 常规静态单篇 / 目录迁移
+**仅用于有权公开的文章。** 处理正文与封面前会检查 `draft`、`status`、`visibility`、`access` 和归档可见性等字段。草稿与受限标记会被拒绝，`--force` 也无法绕过。没有权限字段的普通 Markdown 仍可导入，请先人工确认公开范围。
+
 静态博客校验规则定义在 [src/content.config.ts](src/content.config.ts)。可将 CSDN 导出的单篇 `.md` 或整个目录本地化迁移至 `src/content/blog/`（支持 `--dry-run` 预检、去水印优先拉原图、落盘至 `public/images/blog/<slug>/`、YAML 标量转义与防覆盖）：
 
 ```powershell
@@ -339,10 +341,11 @@ backend\.venv\Scripts\python.exe -B $cli @inputs --stage-a-preview --workspace "
 <details>
 <summary><strong>3. 后端环境变量与腾讯云 COS 私有桶 / 30 MiB 视频直传</strong></summary>
 
-所有变量说明见 [backend/.env.example](backend/.env.example)（相对路径相对 `backend/` 解析，系统环境变量优先）。生产环境设置 `KUMOMA_ENV=production` 时强制要求强管理密码（≥ 12 位，支持 `backend/scripts/hash_password.py` 生成 scrypt 哈希）与 ≥ 32 字节 JWT 密钥。
+所有变量见 [backend/.env.example](backend/.env.example)。相对路径以 `backend/` 为基准，系统环境变量优先。生产环境要求由密码脚本生成的 scrypt 密文、至少 32 字节的独立 JWT 密钥，以及显式配置的 HTTP(S) 站点根地址。
 
 | 配置项 | 说明 |
 | --- | --- |
+| `KUMOMA_VISITOR_SECRET` | 可选，签发撤回凭证并计算访客与点赞标识。留空沿用 JWT 密钥 |
 | `KUMOMA_DB_PATH` | SQLite 路径（默认 `data/kumoma.db`，启动自动建表、WAL 与版本升级） |
 | `KUMOMA_UPLOAD_DIR` | 本机图床目录（默认 `uploads/`，按 `YYYYMM/<uuid>` 归档） |
 | `KUMOMA_STATIC_MANIFEST` | 生产环境指向 `dist/static-posts.json` 绝对路径 |
@@ -379,49 +382,98 @@ python -m pip install cos-python-sdk-v5
 
 前端在本地构建，云服务器无需安装 Node.js，仅需 Nginx / Caddy + Python 3.12 + 单个 Uvicorn 进程。
 
-### 1. 服务器首次初始化（Linux · systemd）
+### ① 全新服务器首次初始化（Fresh Install）
 
-```sh
-sudo useradd --system --home-dir /var/lib/kumoma --shell /usr/sbin/nologin kumoma
-sudo install -d -m 0755 /opt/kumoma /var/www/kumoma/dist
-sudo install -d -o kumoma -g www-data -m 0700 /var/lib/kumoma
-sudo install -d -o kumoma -g www-data -m 0750 /var/www/kumoma/uploads
-cd /opt/kumoma/backend
-sudo python3.12 -m venv .venv
-sudo .venv/bin/python -m pip install -r requirements.txt
-sudo .venv/bin/python scripts/init_local.py
-sudo chown kumoma:www-data .env && sudo chmod 600 .env
-sudoedit .env   # 设置 KUMOMA_ENV=production 与独立强密码/密钥
+以 Ubuntu 24.04 为例。提前准备域名、证书、已核验主机指纹的 SSH 账号 `deploy`（同名主组）和 Python 3.12。首次安装需要管理员协助创建服务账号、配置权限和安装服务。静态站在本机构建。下面的地址、账号及路径请按实际环境替换。
+
+**本机准备首版**　在仓库根目录执行。`-PackageOnly` 会构建并巡检。密钥、数据库、上传目录和初始化工具均不在发布包里，所以首次还要单独传模板与工具。
+
+```powershell
+.\deploy\deploy.ps1 -PackageOnly
+# 用上一步打印的完整路径替换下行示例
+$bundle = 'C:\path\to\kumoma-xxx.tar.gz'
+ssh deploy@your-host.example 'mkdir -p -m 700 ~/kumoma-first'
+scp $bundle deploy@your-host.example:kumoma-first/site.tar.gz
+scp backend/scripts/hash_password.py backend/.env.example deploy/release.sh deploy/kumoma-api.service.example deploy/nginx.conf.example deploy/Caddyfile.example deploy@your-host.example:kumoma-first/
 ```
 
-### 2. 启动 Uvicorn 服务与配置 HTTPS 反向代理
+**服务器准备代码与依赖**　以下用部署账号在首次初始化的空目录执行。部署账号要能写 `dist` 的父目录与 `backend`，单独的服务账号拥有数据目录。Web 服务仅需读取站点和上传文件。
 
-```sh
-sudo install -m 0644 /opt/kumoma/deploy/kumoma-api.service.example /etc/systemd/system/kumoma-api.service
-sudo systemctl daemon-reload && sudo systemctl enable --now kumoma-api
-curl -fsS http://127.0.0.1:8000/api/health
+```bash
+set -eu
+cd "$HOME/kumoma-first"
+# 先核对本机打印的 SHA256
+sha256sum site.tar.gz
+sudo apt-get install python3.12-venv curl nginx
+sudo useradd --system --user-group --home-dir /var/lib/kumoma --shell /usr/sbin/nologin kumoma
+sudo install -d -m 0755 /opt/kumoma /usr/local/libexec
+sudo install -d -o deploy -g deploy -m 0755 /opt/kumoma/backend /var/www/kumoma
+sudo install -d -o kumoma -g kumoma -m 0700 /var/lib/kumoma
+sudo install -d -o kumoma -g www-data -m 0750 /var/www/kumoma/uploads
+sudo install -o root -g root -m 0755 release.sh /usr/local/libexec/kumoma-release
+umask 022
+tar -xzf site.tar.gz --no-same-owner
+cp -R dist /var/www/kumoma/
+cp -R backend/app backend/requirements.txt /opt/kumoma/backend/
+install -D -m 0644 hash_password.py /opt/kumoma/backend/scripts/hash_password.py
+chmod -R u=rwX,go=rX /var/www/kumoma/dist /opt/kumoma/backend/app
+cd /opt/kumoma/backend
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+# 仅 COS 模式执行下一行
+# .venv/bin/python -m pip install cos-python-sdk-v5
+.venv/bin/python -m pip check
+.venv/bin/python scripts/hash_password.py
+.venv/bin/python -c 'import secrets; print(secrets.token_urlsafe(48))'  # 为每个独立密钥各运行一次
+sudo install -o kumoma -g kumoma -m 0600 "$HOME/kumoma-first/.env.example" /opt/kumoma/backend/.env
+sudo nano /opt/kumoma/backend/.env
+```
 
-# Nginx（或选用 deploy/Caddyfile.example）
-sudo install -m 0644 /opt/kumoma/deploy/nginx.conf.example /etc/nginx/conf.d/kumoma.conf
+`app/config.py` 直接读取 **`/opt/kumoma/backend/.env`**。填写 `KUMOMA_ENV=production`、密码脚本输出的完整 `KUMOMA_ADMIN_PASSWORD=scrypt$…$…` 行、独立随机 `KUMOMA_JWT_SECRET` 和实际 `KUMOMA_SITE_URL=https://your-domain.example`。新站可另填 `KUMOMA_VISITOR_SECRET`。不要在 shell 里 source 此文件。模板中的 systemd 环境变量优先，数据库、上传和静态清单路径分别指向 `/var/lib/kumoma/kumoma.db`、`/var/www/kumoma/uploads`、`/var/www/kumoma/dist/static-posts.json`。此时再启动服务。
+
+```bash
+cd "$HOME/kumoma-first"
+sudo -u kumoma test -s /var/www/kumoma/dist/static-posts.json
+sudo -u kumoma test -r /opt/kumoma/backend/.env
+sudo -u kumoma test -w /var/lib/kumoma
+sudo install -m 0644 kumoma-api.service.example /etc/systemd/system/kumoma-api.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now kumoma-api
+curl --retry 8 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8000/api/health
+
+# Nginx 入口。先替换模板中的示例域名和证书路径
+sudo install -m 0644 nginx.conf.example /etc/nginx/conf.d/kumoma.conf
 sudoedit /etc/nginx/conf.d/kumoma.conf
 sudo nginx -t && sudo systemctl reload nginx
 curl -fsS https://your-domain.example/api/health
 curl -fsS https://your-domain.example/rss.xml
 ```
 
-### 3. 从 Windows 本地一键打包与原子发布
+**纯 Caddy 部署**　选用 Caddy 时跳过 Nginx 安装与配置。将 `Caddyfile.example` 放入独立站点的 `/etc/caddy/Caddyfile`，替换域名并给 `caddy` 账号读取上传目录的组权限。首次调整组后重启 Caddy，后续执行 `sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy`。自行换版前以服务账号运行下方快照命令，另行替换应用、重启 `kumoma-api` 并检查健康接口。`deploy.ps1` 的远程步骤和 `release.sh` 的自动发布链专用于 Nginx。
 
-```powershell
-# 仅本地打包演练（不连接服务器）
-.\deploy\deploy.ps1 -PackageOnly
+### ② 后续日常原子升级（Upgrade）
 
-# 配置 SSH 密钥后一键构建、校验、上传并原子切换（保留上一版 _astro/ 哈希 + 健康检查 + 失败自动回滚）
-$env:KUMOMA_DEPLOY_HOST = 'your-host.example'
-$env:KUMOMA_DEPLOY_USER = 'your-deploy-user'
-.\deploy\deploy.ps1 -SshPort 22 -IdentityFile "$HOME\.ssh\id_ed25519"
+**老站第一次升级前**　按首次安装步骤单独上传 `hash_password.py` 与 `release.sh`，部署包不含这两个文件。若仍使用明文，从 `/opt/kumoma/backend` 执行 `.venv/bin/python scripts/hash_password.py`，用完整输出行替换旧值。填好站点根地址，核对服务文件，并安装 root 持有的 `/usr/local/libexec/kumoma-release`。升级快照逻辑更新时也要重新安装此固定命令。已有站点保留访客密钥回退行为，轮换 JWT 前应先将原值固定到 `KUMOMA_VISITOR_SECRET`。
+
+**授权与预检**　用 `visudo` 为部署账号仅放行下列命令对应的免交互权限（以本机命令绝对路径及实际服务名为准）。快照命令限定以 `kumoma` 身份执行并固定完整参数。不要授予任意 Python 或 shell 的 sudo 权限。
+
+```bash
+sudo -n nginx -t
+sudo -n systemctl is-active --quiet nginx
+sudo -n systemctl is-active --quiet kumoma-api
+sudo -n -u kumoma /usr/local/libexec/kumoma-release --snapshot /var/lib/kumoma/kumoma.db
+# 还需允许 sudo -n systemctl restart kumoma-api，由发布脚本在切换后执行
 ```
 
-在 Linux 环境可运行 `python3 -B tests/release-linux.py` 离线演练换版与回滚路径；线上运行中备份 SQLite 推荐使用 `sqlite3 /var/lib/kumoma/kumoma.db ".backup '/safe-backup/kumoma.db'"`。
+```powershell
+$env:KUMOMA_DEPLOY_HOST = 'your-host.example'
+$env:KUMOMA_DEPLOY_USER = 'deploy'
+.\deploy\deploy.ps1 -SshPort 22 -IdentityFile "$HOME\.ssh\id_ed25519" -DatabasePath '/var/lib/kumoma/kumoma.db'
+```
+
+`-DatabasePath` 必须等于服务实际使用的绝对路径。脚本在首个目录交换前使用 SQLite 在线备份，已有库的快照存入同级 `snapshots/`（目录 0700、文件 0600、UTC 时间戳、每库最近 5 份）。备份或完整性校验失败会中止切换。静态站保留上一版带哈希资源。健康检查失败会尝试回滚代码与虚拟环境，**不会自动覆盖数据库**。
+
+如需人工恢复，先停服务、另存现库及对应的 `-wal`、`-shm`，核对快照完整性与升级后新增记录，确认可接受差异后再移开整套现库文件，用快照恢复到原路径、恢复服务账号属主和 0600 权限，启动后复查 `/api/health` 和文章。快照不包含图床，请另做异地备份。可在 Linux 上运行 `python3 -B tests/release-linux.py` 离线演练。
 
 </details>
 

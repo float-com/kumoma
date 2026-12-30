@@ -1,6 +1,7 @@
 from datetime import UTC, datetime, timedelta
 import hashlib
 import hmac
+import re
 import secrets
 from threading import BoundedSemaphore
 from typing import Annotated
@@ -33,6 +34,10 @@ def _derive(password: str, salt: bytes) -> bytes:
 def hash_password(password: str) -> str:
     salt = secrets.token_bytes(16)
     return "scrypt$" + salt.hex() + "$" + _derive(password, salt).hex()
+
+
+def valid_password_hash(value: str) -> bool:
+    return re.fullmatch(r"scrypt\$[0-9a-f]{32}\$[0-9a-f]{64}", value) is not None
 
 
 def verify_password(password: str, configured: str) -> bool:

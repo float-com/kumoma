@@ -1,5 +1,23 @@
 # 替换域名与证书路径。独立运行时先签发证书，或保留现有的 TLS 入口。
-# 数据库与密钥目录 /var/lib/kumoma 推荐设置为 0700，属主属组为 kumoma:kumoma。
+# 数据库及快照目录 /var/lib/kumoma 设置为 0700，属主属组为 kumoma:kumoma。
+# 私密配置 /opt/kumoma/backend/.env 由服务账号读取（0600）。本文件在 http 块内加载。
+map $uri $kumoma_referrer {
+    default strict-origin-when-cross-origin;
+    ~^/studio(/|$) no-referrer;
+}
+map $uri $kumoma_frame {
+    default "";
+    ~^/studio(/|$) DENY;
+}
+map $uri $kumoma_download {
+    default "";
+    ~*\.pdf$ attachment;
+}
+# 先观察 HTML 策略，保持本地脚本、图床、试玩和视频可用。暂不向外部端点上报。
+map $sent_http_content_type $kumoma_observe {
+    default "";
+    ~^text/html "default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' https:; frame-src 'self' https:; frame-ancestors 'self'";
+}
 server {
     listen 80;
     server_name example.com;
@@ -20,6 +38,12 @@ server {
     gzip_types text/css application/javascript application/json application/xml application/rss+xml image/svg+xml;
     # 预览 URL 和跨页 Referer 可能包含未公开稿件的 slug。默认不记录站点访问明细。
     access_log off;
+    proxy_hide_header X-Content-Type-Options;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy $kumoma_referrer always;
+    add_header X-Frame-Options $kumoma_frame always;
+    add_header Content-Security-Policy-Report-Only $kumoma_observe always;
 
     # 阅读器发现的稳定地址。上游不可用时只在此路径回退到 Astro 生成的静态订阅。
     location = /rss.xml {
@@ -57,18 +81,30 @@ server {
             proxy_read_timeout 180s;
         }
     }
+    # 自行声明 add_header 的 location 不继承外层头，分别补齐。
     location = /studio/editor-assets.json {
         try_files $uri =404;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Referrer-Policy no-referrer always;
+        add_header X-Frame-Options DENY always;
         add_header Cache-Control "no-store" always;
     }
     location ^~ /uploads/ {
         alias /var/www/kumoma/uploads/;
         autoindex off;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header Referrer-Policy strict-origin-when-cross-origin always;
         add_header X-Content-Type-Options nosniff always;
+        add_header Content-Disposition $kumoma_download always;
         add_header Content-Security-Policy "default-src 'none'; img-src 'self'; media-src 'self'; object-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'" always;
+        add_header Content-Security-Policy "sandbox" always;
     }
     location ^~ /_astro/ {
         try_files $uri =404;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Referrer-Policy strict-origin-when-cross-origin always;
         add_header Cache-Control "public, max-age=31536000, immutable";
     }
     location / {

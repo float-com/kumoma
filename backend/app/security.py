@@ -80,7 +80,7 @@ def ip_hash(request: Request) -> str:
             address = str(ip.ipv4_mapped or IPv6Network((ip, 64), strict=False))
         except ValueError:
             pass  # 非 IP 的本地测试客户端沿用原始标识。
-    secret = request.app.state.settings.secret.encode()
+    secret = request.app.state.settings.visitor_key.encode()
     return hmac.digest(secret, b"visitor:" + address.encode(), "sha256").hex()
 
 
@@ -97,7 +97,7 @@ def like_visitor(request: Request) -> str:
         return ip_hash(request)
     if not re.fullmatch(r"[a-f0-9]{32}", visitor):
         raise HTTPException(400, "点赞标识无效")
-    secret = request.app.state.settings.secret.encode()
+    secret = request.app.state.settings.visitor_key.encode()
     return hmac.digest(secret, b"like:" + visitor.encode(), "sha256").hex()
 
 

@@ -639,6 +639,7 @@
 }
 #reading {
   position: fixed;
+  pointer-events: none;
   inset: 0 0 auto 0;
   transform: scaleX(0);
   transform-origin: left;
@@ -1249,8 +1250,7 @@
   font-weight: 600;
   min-width: 0;
 }
-.conversation :is(input, textarea),
-.studio :is(input:not([type='checkbox'], [type='file']), textarea, select) {
+.conversation :is(input, textarea) {
   min-width: 0;
   width: 100%;
   padding: 11px 13px;

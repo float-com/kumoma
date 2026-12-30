@@ -51,6 +51,10 @@ class RequestLimits:
                 headers["X-Content-Type-Options"] = "nosniff"
                 if scope["path"].startswith("/api/"):
                     headers["Cache-Control"] = "no-store"
+                elif scope["path"].startswith("/uploads/"):
+                    headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
+                    if scope["path"].lower().endswith(".pdf"):
+                        headers["Content-Disposition"] = "attachment"
             await send(message)
 
         headers = Headers(scope=scope)

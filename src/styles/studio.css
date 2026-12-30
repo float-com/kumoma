@@ -10,6 +10,16 @@
 .studio [hidden] {
   display: none !important;
 }
+:where(.studio) :is(input:not([type='checkbox'], [type='file']), textarea, select) {
+  min-width: 0;
+  width: 100%;
+  padding: 11px 13px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  color: var(--text-primary);
+  font: 400 14px/1.55 var(--sans);
+}
 .gate {
   max-width: 942px;
   margin: clamp(30px, 9vh, 116px) auto;

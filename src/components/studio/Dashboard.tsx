@@ -6,7 +6,7 @@ import { api, ApiError, errorText, type SiteNow } from '../../lib/api'
 import { useRemote } from '../../lib/remote'
 import { notify } from '../../lib/feedback'
 import Visits from './Visits'
-import { useFormRevision } from './useFormRevision'
+import { useFormRevision, useSessionGuard } from './useFormRevision'
 
 type Props = { token: string; setDirty: (dirty: boolean) => void }
 
@@ -16,11 +16,12 @@ function NowEditor({ token, setDirty }: Props) {
   const [failure, setFailure] = useState('')
   const [conflict, setConflict] = useState(false)
   const now = { ...site.now, ...data }
-  const { changed, checkpoint } = useFormRevision(token, setDirty)
+  const { changed, checkpoint, session } = useFormRevision(token, setDirty, () => setBusy(false))
 
   async function readLatest() {
     if (busy) return
     const current = checkpoint()
+    const sameSession = session()
     setBusy(true)
     try {
       const latest = await api<Partial<SiteNow>>('/api/site-now')
@@ -32,7 +33,7 @@ function NowEditor({ token, setDirty }: Props) {
     } catch (e) {
       if (current()) setFailure(errorText(e))
     } finally {
-      setBusy(false)
+      if (sameSession()) setBusy(false)
     }
   }
 
@@ -40,6 +41,7 @@ function NowEditor({ token, setDirty }: Props) {
     event.preventDefault()
     if (busy || !data || conflict) return
     const current = checkpoint()
+    const sameSession = session()
     const form = new FormData(event.currentTarget)
     const body = {
       expected_updated_at: data.updated_at ?? null,
@@ -58,10 +60,17 @@ function NowEditor({ token, setDirty }: Props) {
       setData(saved)
       setDirty(false)
       notify('补给站已更新', 'note', '首页已同步最新近况。')
-      if (typeof BroadcastChannel !== 'undefined') {
-        const channel = new BroadcastChannel('kumoma-site-now')
-        channel.postMessage('refresh')
-        channel.close()
+      try {
+        if (typeof BroadcastChannel !== 'undefined') {
+          const channel = new BroadcastChannel('kumoma-site-now')
+          try {
+            channel.postMessage('refresh')
+          } finally {
+            channel.close()
+          }
+        }
+      } catch {
+        // 近况已经保存，首页仍可通过轮询刷新。
       }
     } catch (e) {
       if (current()) {
@@ -69,7 +78,7 @@ function NowEditor({ token, setDirty }: Props) {
         setConflict(e instanceof ApiError && e.status === 409)
       }
     } finally {
-      setBusy(false)
+      if (sameSession()) setBusy(false)
     }
   }
 
@@ -163,8 +172,10 @@ function Backup({ token }: Pick<Props, 'token'>) {
   })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const session = useSessionGuard(token, () => setBusy(false))
   async function download() {
     if (busy) return
+    const current = session()
     setBusy(true)
     setError('')
     try {
@@ -173,6 +184,7 @@ function Backup({ token }: Pick<Props, 'token'>) {
         zip: true,
         timeout: 180000,
       })
+      if (!current()) return
       const link = document.createElement('a')
       const url = URL.createObjectURL(blob)
       link.href = url
@@ -190,9 +202,9 @@ function Backup({ token }: Pick<Props, 'token'>) {
       }
       notify('备份包已生成', 'note', filename)
     } catch (e) {
-      setError(errorText(e))
+      if (current()) setError(errorText(e))
     } finally {
-      setBusy(false)
+      if (current()) setBusy(false)
     }
   }
   return (
