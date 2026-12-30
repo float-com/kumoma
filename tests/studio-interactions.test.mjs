@@ -142,6 +142,62 @@ test('保存抢焦后错误条缩小视口，只滚回原本可见的单光标�
   }
 })
 
+test('Q02 首次报错后输入一个字符，视口增高应记住新插入点，第二次报错仍能显露末行', async (t) => {
+  let resize
+  const env = {
+    ResizeObserver: class {
+      constructor(fn) { resize = fn }
+      observe() {}
+      disconnect() {}
+    },
+    document: { querySelector: () => null },
+  }
+  for (const [key, value] of Object.entries(env)) {
+    const old = Object.getOwnPropertyDescriptor(globalThis, key)
+    Object.defineProperty(globalThis, key, { value, configurable: true })
+    t.after(() => old ? Object.defineProperty(globalThis, key, old) : delete globalThis[key])
+  }
+  for (const method of ['按钮', '快捷键', '翻阅前文', '输入法', '选区']) {
+    const panes = new EventTarget()
+    const scroller = Object.assign(new EventTarget(), {
+      clientHeight: 520, clientWidth: 390,
+      closest: (selector) => selector === '.writing-area' ? panes : null,
+      getBoundingClientRect: () => ({ top: 0, bottom: scroller.clientHeight }),
+    })
+    const main = { head: 35, empty: true }
+    const actions = []
+    const view = {
+      scrollDOM: scroller, state: { selection: { main, ranges: [main] } }, hasFocus: true,
+      coordsAtPos: () => ({ top: 480, bottom: 499 }),
+      requestMeasure(req) { const result = req.read(); req.write?.(result) },
+      dispatch: (action) => actions.push(action.effects.value.range.head),
+    }
+    const tracker = trackVisibleCaret(view)
+    tracker.remember()
+    view.hasFocus = false
+    scroller.clientHeight = 430
+    resize()
+    await Promise.resolve()
+    assert.deepEqual(actions, [35])
+    view.hasFocus = true
+    main.head++
+    scroller.clientHeight = 520
+    tracker.remember() // CodeMirror 的首次测量早于 ResizeObserver。
+    resize()
+    await Promise.resolve()
+    if (method === '翻阅前文') fire(panes, 'wheel')
+    if (method === '输入法') view.composing = true
+    if (method === '选区') main.empty = false
+    view.hasFocus = method === '快捷键'
+    scroller.clientHeight = 430
+    resize()
+    await Promise.resolve()
+    assert.deepEqual(actions, ['按钮', '快捷键'].includes(method) ? [35, 36] : [35], method)
+    assert.equal(view.hasFocus, method === '快捷键')
+    tracker.destroy()
+  }
+})
+
 test('弹窗仅在主指针从遮罩按下、在同一遮罩完成点击时关闭', () => {
   const dialog = new EventTarget()
   const controller = new AbortController()

@@ -36,12 +36,15 @@ export function trackVisibleCaret(view: EditorView) {
   }
   const observer = new ResizeObserver(() => {
     if (!resized()) return
+    const grew = scroller.clientHeight > height
     const shrankWhileBlurred = !view.hasFocus && scroller.clientHeight < height
     width = scroller.clientWidth
     height = scroller.clientHeight
     const head = visible
     if (head === null || head !== caret()) {
       visible = null
+      // 输入首字清除错误条时，尺寸变化可能让上一轮测量跳过新插入点。
+      if (grew && view.hasFocus) remember()
       return
     }
     const eligible = () => (view.hasFocus || shrankWhileBlurred) && head === caret() && visible === head

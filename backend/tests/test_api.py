@@ -2064,14 +2064,31 @@ class Notifications(unittest.IsolatedAsyncioTestCase):
                 writer.write.assert_called_once()
                 writer.close.assert_called_once()
 
-            async def slow(*args, **kwargs):
-                await asyncio.sleep(2)
+            # 不让线程池排队或首址的实际调度耗时决定能否尝试次址。
+            with patch("asyncio.to_thread", return_value=context.return_value):
+                connection.reset_mock()
+                writer.reset_mock()
+                connection.side_effect = [TimeoutError(), (reader, writer)]
+                await webhook.send(url, {})
+                self.assertEqual(connection.await_count, 2)
+                self.assertEqual([call.args[0] for call in connection.await_args_list], ["1.1.1.1", "8.8.8.8"])
+                writer.write.assert_called_once()
+                writer.drain.assert_awaited_once()
+                writer.close.assert_called_once()
 
-            connection.reset_mock()
-            connection.side_effect = slow
-            with patch.object(webhook, "TIMEOUT", 0.12), self.assertLogs("app.webhook", "WARNING"):
-                await asyncio.wait_for(webhook.deliver(url, {}), timeout=1)
-            self.assertEqual(connection.await_count, 2)
+                async def stalled(*args, **kwargs):
+                    await asyncio.Event().wait()
+
+                connection.reset_mock()
+                writer.reset_mock()
+                connection.side_effect = stalled
+                with (patch.object(webhook, "TIMEOUT", 0.12),
+                      patch("asyncio.timeout", wraps=asyncio.timeout) as budget,
+                      self.assertLogs("app.webhook", "WARNING") as messages):
+                    await asyncio.wait_for(webhook.deliver(url, {}), timeout=1)
+                self.assertEqual(budget.call_args_list[0].args, (0.12,))
+                self.assertIn("TimeoutError", messages.output[0])
+                writer.write.assert_not_called()
 
     async def test_webhook_rejects_private_and_mixed_dns(self):
         loop = asyncio.get_running_loop()

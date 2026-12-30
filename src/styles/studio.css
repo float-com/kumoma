@@ -50,6 +50,17 @@
     url('/images/placeholders/cloudlight.svg') center / cover;
   opacity: 0.68;
 }
+[data-theme='dark'] .gate-landscape::before {
+  background-image:
+    linear-gradient(
+      180deg,
+      var(--bg-canvas),
+      rgb(26 21 18 / 78%) 42%,
+      rgb(26 21 18 / 65%) 73%,
+      rgb(26 21 18 / 32%)
+    ),
+    url('/images/placeholders/cloudlight.svg');
+}
 .gate-landscape [lang] {
   font: 600 14px var(--serif);
   letter-spacing: 0.45em;

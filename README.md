@@ -18,7 +18,7 @@
   <img src="https://img.shields.io/badge/SQLite-WAL_8_Tables-003b57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite WAL" />
   <img src="https://img.shields.io/badge/CodeMirror_6-公开页_0_B-c87d32?style=flat-square" alt="CodeMirror 6 公开页 0 B" />
   <img src="https://img.shields.io/badge/KaTeX-按需_0_B-8b6d3c?style=flat-square" alt="KaTeX 按需 0 B" />
-  <img src="https://img.shields.io/badge/Tests-576_Passing-2e7d32?style=flat-square" alt="576 项自动化测试通过" />
+  <img src="https://img.shields.io/badge/Tests-582_Passing-2e7d32?style=flat-square" alt="582 项自动化测试通过" />
   <img src="https://img.shields.io/badge/Release_Drills-11_Passing-5d4037?style=flat-square" alt="11 项 Linux 发布演练通过" />
 </p>
 
@@ -55,7 +55,7 @@
 | **🎛️ 五标签可视 CMS × 实时观测台** | 登录 `/studio/` 即可零代码管理 **文章库单行筛选与专栏书架 · 作品集与演示视频 · 素材画廊 · 在线简历与原版 PDF · 留言图床与备份**；内置每 **15 秒自动同步**的实时站点观测台（30 日交互面积图、KPI 环比、热门进度榜与最新互动速览）。 |
 | **⚡ 2 核 4 GB 极致轻量化** | Astro 5.18 静态公开层 + React 19 Islands，**20 个公开入口**及未登录写作台对 CodeMirror 6、KaTeX 与 5 大管理面板初始引入均为 **0 B**；静态中文字体减重 ~40%；单 Worker FastAPI + SQLite WAL（8 张业务表），常驻内存仅 **35–60 MB**，单 CTE 观测台查询中位数 `< 1 ms`。 |
 | **🛡️ 生产级安全与并发防御** | ASGI 网关前置 JWT 鉴权（未授权零读体）；撤回令牌入库前限流门控与 `JWT / VISITOR` 双密钥隔离；修订号乐观锁 + 409 字段差异对照；图床**两阶段 `deleting` 并发锁** + `original_url` 全引用守护（`409 MEDIA_IN_USE` 防误删）；升级前 SQLite 在线热快照（近 5 份轮转）与失败原子回滚。 |
-| **☁️ 双引擎图床 × 576 项自动化测试** | 本机 WebP 优化与动图隐私校验开箱即用，支持 **腾讯云 COS 私有桶 + CDN**（30 MiB MP4/WebM 预签名直传与 Range 前 12 字节魔数核验）。GitHub Actions CI 全覆盖 **576 项**前后端自动化测试与 **11 项** Linux 双身份原子发布演练。 |
+| **☁️ 双引擎图床 × 582 项自动化测试** | 本机 WebP 优化与动图隐私校验开箱即用，支持 **腾讯云 COS 私有桶 + CDN**（30 MiB MP4/WebM 预签名直传与 Range 前 12 字节魔数核验）。GitHub Actions CI 全覆盖 **582 项**前后端自动化测试与 **11 项** Linux 双身份原子发布演练。 |
 
 ---
 
@@ -190,12 +190,12 @@ flowchart LR
 | 指标项 | 实测结果 |
 | --- | --- |
 | **前端静态与岛屿** | Astro **5.18.2**（`output: 'static'`）+ React **19** Islands + Tailwind CSS **4** + Lucide + Framer Motion，共 **20 个公开 HTML 入口** |
-| **CodeMirror 6 体积** | 原始 `327,653 B` / gzip **`108,048 B`**（≤ `160,000 B` 硬预算），**20 个公开页与未登录写作台初始引入 0 B** |
+| **CodeMirror 6 体积** | 原始 `327,691 B` / gzip **`108,060 B`**（≤ `160,000 B` 硬预算），**20 个公开页与未登录写作台初始引入 0 B** |
 | **KaTeX 与语法高亮** | KaTeX JS 原始 `262,574 B` / gzip **`78,261 B`**，CSS gzip `8,095 B`，**公开页与未登录写作台初始引入 0 B**；原生支持 TS / Java / C++ / C / Go / Python / Rust 等 |
 | **可视 CMS 模块** | 专栏书架、作品集、素材库、在线简历与观测台按需拆包，公开页与未登录写作台初始引入均为 **0 B** |
 | **后端与数据库** | Python **3.12** + FastAPI + 单 Worker Uvicorn + SQLite WAL（**8 张业务表**、外键约束、常驻内存 **35–60 MB**，单 CTE 统计中位数 `< 1 ms`） |
 | **代码量与测试占比** | `f6143a1` 基线共计 **55,677 行**手工代码（核心工程 `40,461` 行：前端 `35,205` + 后端 `3,875` + 运维脚本 `1,381`；测试 `15,216` 行，**测试占比 27.3%**；追踪 `335` 个文件） |
-| **自动化测试与巡检** | 前端 **`367`** + 后端 **`209`** = **`576` 项自动化测试全通过**，另有 **`11` 项 Linux 双身份发布演练**；产物硬巡检 **`654` 个站内地址** 0 缺失 |
+| **自动化测试与巡检** | 前端 **`373`** + 后端 **`209`** = **`582` 项自动化测试全通过**，另有 **`11` 项 Linux 双身份发布演练**；产物硬巡检 **`654` 个站内地址** 0 缺失 |
 
 <details>
 <summary><strong>展开查看：仓库目录结构总览</strong></summary>
@@ -220,7 +220,7 @@ kumoma/
 ├── public/              # 静态图片、A4 矢量示例 resume.pdf、原创配乐 komorebi.m4a、动态大厅视频、H5 Demo
 ├── deploy/              # Linux systemd、Nginx/Caddy 安全模板、release.sh 热快照与 Windows 原子发布脚本
 ├── scripts/             # dev:full 联动启动、产物硬校验 verify-dist、CSDN 迁移脚本
-└── tests/               # 367 项前端单测与 11 项 Linux 双身份发布演练脚本
+└── tests/               # 373 项前端单测与 11 项 Linux 双身份发布演练脚本
 ```
 
 </details>
@@ -270,13 +270,13 @@ npm run dev:full
 npm run check                                                        # Astro 与 TypeScript 类型检查（0 错误/警告）
 npm run build                                                        # 构建静态产物、独立搜索索引、RSS 与站点地图
 npm run verify                                                       # 产物硬巡检：654 地址、大小写、CodeMirror/KaTeX/CMS 0 B 门禁
-npm test                                                             # 367 项前端自动化测试，Linux 额外执行 11 项发布演练
+npm test                                                             # 373 项前端自动化测试，Linux 额外执行 11 项发布演练
 Push-Location backend
 & .\.venv\Scripts\python.exe -B -m unittest discover -s tests -v     # 209 项隔离后端与并发安全测试
 Pop-Location
 ```
 
-推送至 `main` 时，[GitHub Actions](.github/workflows/ci.yml) 会自动执行完整构建、产物巡检、**576 项**前后端测试及 Linux 发布演练。
+推送至 `main` 时，[GitHub Actions](.github/workflows/ci.yml) 会自动执行完整构建、产物巡检、**582 项**前后端测试及 Linux 发布演练。
 
 ---
 

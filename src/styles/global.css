@@ -1359,6 +1359,16 @@ html:has(dialog[open]) {
     padding: 12px;
   }
 }
+@media (max-width: 640px) {
+  .controls .icon-button {
+    width: 36px;
+    height: 36px;
+  }
+  /* 320–359px 仅收紧按键提示内边距，避免最后一个按钮独占第三行。 */
+  .controls kbd {
+    padding-inline: clamp(3px, 10vw - 29px, 7px);
+  }
+}
 @media (max-width: 440px) {
   .footer {
     gap: 9px;

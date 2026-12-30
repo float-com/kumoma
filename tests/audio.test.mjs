@@ -1,11 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mount, mockGlobals, walk, text } from './helpers/components.mjs'
+import { unmount } from './helpers/draft-hooks.mjs'
 import { expandedQuery, audioPolicy } from '../src/lib/audioPolicy.ts'
 
 const { default: AudioCapsule } = await import('../src/components/layout/AudioCapsule.tsx')
+const { default: AssetLightbox } = await import('../src/components/assets/AssetLightbox.tsx')
 
-function player(t, path = '/', responses = [], arrival) {
+function player(t, path = '/', responses = [], arrival, panel = null) {
   const store = new Map(),
     history = [],
     warnings = []
@@ -118,6 +120,7 @@ function player(t, path = '/', responses = [], arrival) {
   const view = mount(() => {
     const policy = audioPolicy(path, false, false)
     const result = AudioCapsule({ initialQuiet: policy.quiet, initialCompact: policy.compact })
+    if (panel) result.props.ref.current = panel
     audio = walk(result).find((n) => n.type === 'audio').props
     audio.ref.current = media
     walk(result).find((n) => n.props.className === 'waveform').props.ref.current = { querySelectorAll: () => [] }
@@ -168,6 +171,164 @@ function player(t, path = '/', responses = [], arrival) {
     },
   }
 }
+
+test('Q01 仅避让主文章库删除键和叶签，跳过未渲染行后才读取布局', (t) => {
+  const props = new Map()
+  const panel = {
+    offsetHeight: 54, offsetWidth: 54, querySelector: () => ({ querySelector: () => null }),
+    style: { setProperty: (key, value) => props.set(key, value) },
+    toggleAttribute() {},
+  }
+  mockGlobals(t, {
+    ResizeObserver: class { observe() {} disconnect() {} },
+    getComputedStyle: () => ({ marginLeft: '0', marginRight: '10', marginTop: '0', marginBottom: '10' }),
+  })
+  const { frames } = player(t, '/studio/', [], undefined, panel)
+  document.documentElement = { clientWidth: 390 }
+  window.innerHeight = 844
+  const skipped = {
+    checkVisibility(options) { assert.equal(options.contentVisibilityAuto, true); return false },
+    get offsetWidth() { assert.fail('屏外未渲染行不可读宽度') },
+  }
+  const target = {
+    offsetWidth: 32, closest: () => null,
+    getBoundingClientRect: () => ({ left: 340, right: 372, top: 790, bottom: 822 }),
+  }
+  for (const selector of ['.library-panel .library-list .row-remove', '[data-leaf-relay]']) {
+    document.querySelectorAll = (query) => {
+      const selectors = query.split(',')
+      assert.ok(selectors.includes(selector))
+      assert.ok(!selectors.includes('.library-list .row-remove'))
+      return [skipped, target]
+    }
+    window.dispatchEvent(new Event('scroll'))
+    frames.shift()()
+    assert.equal(props.get('--dock-lift'), '52px')
+    document.querySelectorAll = () => []
+    window.dispatchEvent(new Event('scroll'))
+    frames.shift()()
+    assert.equal(props.get('--dock-lift'), '0px')
+  }
+})
+
+function preview(id, active) {
+  document.dispatchEvent(new CustomEvent('kumoma:preview-audio', { detail: { id, active } }))
+}
+
+test('Q03 试听的播放、暂停、播完、错误和卸载都使用同一实例标识', (t) => {
+  const events = []
+  mockGlobals(t, { document: new EventTarget() })
+  document.addEventListener('kumoma:preview-audio', (e) => events.push(e.detail))
+  const asset = { id: 'wind', image: '/cover.svg', file: '/wind.m4a' }
+  const el = { pause() {} }
+  const view = mount(() => {
+    const result = AssetLightbox({ asset, close() {} })
+    walk(result).find((n) => n.type === 'audio').props.ref.current = el
+    return result
+  })
+  for (const stop of ['onPause', 'onEnded', 'onError', 'unmount']) {
+    view.find((n) => n.type === 'audio').onPlay()
+    if (stop === 'unmount') unmount()
+    else view.find((n) => n.type === 'audio')[stop]()
+  }
+  assert.deepEqual(events.map((e) => e.active), [true, false, true, false, true, false, true, false])
+  assert.ok(events.every((e) => typeof e.id === 'string' && e.id && e.id === events[0].id))
+})
+
+test('Q03 多个试听按标识去重，最后一个结束才恢复增益，始终不再调用 play', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { view, media, history, route } = player(t, '/assets/')
+  await view.flush()
+  preview('a', true)
+  preview('a', true)
+  preview('b', true)
+  assert.deepEqual(history.at(-1), ['gain', 0, 1.09])
+  t.mock.timers.tick(120)
+  assert.equal(media.muted, true)
+  assert.equal(media.paused, false)
+  assert.equal(view.find((n) => n.props.className === 'music-switch cut')['aria-label'], '关闭音乐')
+  preview('a', false)
+  preview('a', false)
+  assert.equal(media.muted, true)
+  preview('b', false)
+  assert.equal(media.muted, false)
+  assert.deepEqual(history.at(-1), ['gain', 0.45, 1.8])
+  preview('c', true)
+  route('/blog/')
+  t.mock.timers.tick(120)
+  assert.equal(media.muted, false)
+  assert.deepEqual(history.at(-1), ['gain', 0.45, 1.8])
+  assert.equal(history.filter((entry) => entry === 'play').length, 1)
+})
+
+test('Q03 主动关闭、原本暂停或静音、原生暂停、切入静默页都不能由试听唤醒', async (t) => {
+  const { view, media, history, press, store, route } = player(t, '/assets/')
+  await view.flush()
+  media.muted = true
+  const count = history.length
+  preview('a', true)
+  preview('a', false)
+  assert.equal(media.muted, true)
+  assert.equal(history.length, count)
+  media.muted = false
+  preview('a', true)
+  press()
+  preview('a', false)
+  preview('b', true)
+  preview('b', false)
+  assert.equal(media.paused, true)
+  assert.equal(store.get('kumoma-music-off'), '1')
+  assert.equal(history.filter((entry) => entry === 'play').length, 1)
+  press()
+  await view.flush()
+  assert.equal(media.muted, false)
+  preview('a', true)
+  media.pause()
+  preview('a', false)
+  assert.equal(media.paused, true)
+  assert.deepEqual(history.at(-1), ['gain', 0, 1.09])
+  press()
+  await view.flush()
+  preview('b', true)
+  route('/resume/')
+  preview('b', false)
+  assert.deepEqual(history.at(-1), ['gain', 0, 1.09])
+  assert.equal(history.filter((entry) => entry === 'play').length, 3)
+  press()
+})
+
+test('Q03 原生音量回退路径也能在试听中压低并恢复，关停后仍保持关闭', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { view, media, ctx, frames, history, press } = player(t, '/studio/')
+  ctx.state = 'suspended'
+  ctx.resume = async () => { throw Error('blocked') }
+  press()
+  await view.flush()
+  const tick = () => frames.splice(0).forEach((fn) => fn?.(performance.now() + 1000))
+  tick()
+  assert.equal(media.volume, 0.45)
+  preview('a', true)
+  tick()
+  t.mock.timers.tick(120)
+  assert.equal(media.volume, 0)
+  assert.equal(media.muted, true)
+  preview('a', false)
+  preview('b', true) // 在上一段恢复的第一帧之前立刻切换试听。
+  tick()
+  t.mock.timers.tick(120)
+  assert.equal(media.volume, 0)
+  assert.equal(media.muted, true)
+  preview('b', false)
+  tick()
+  assert.equal(media.volume, 0.45)
+  assert.equal(media.muted, false)
+  preview('b', true)
+  press()
+  preview('b', false)
+  tick()
+  assert.equal(media.paused, true)
+  assert.deepEqual(history, ['play'])
+})
 
 test('晚于跳过手势挂载时不开启音乐，下一次正常手势仍可播放', async (t) => {
   const { view, history, point, media } = player(t, '/', [], Promise.resolve(false))

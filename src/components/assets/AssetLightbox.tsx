@@ -1,14 +1,34 @@
 import { Download } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { notify } from '../../lib/feedback'
 import { imageReferrerPolicy } from '../../lib/mediaPolicy'
 import type { AssetItem } from '../../lib/showcase'
 import Dialog from '../layout/Dialog'
 
+let previewSequence = 0
+
+function announcePreview(id: string, active: boolean) {
+  globalThis.document?.dispatchEvent(new CustomEvent('kumoma:preview-audio', { detail: { id, active } }))
+}
+
 export default function AssetLightbox({ asset, close }: { asset: AssetItem; close: () => void }) {
   const audio = useRef<HTMLAudioElement>(null)
+  const [previewId] = useState(() => 'preview-' + ++previewSequence)
   const [playing, setPlaying] = useState(false)
   const isAudio = asset.file && (asset.category === '音频' || /\.(?:mp3|wav|m4a|ogg)(?:[?#]|$)/i.test(asset.file))
+  function preview(active: boolean) {
+    setPlaying(active)
+    announcePreview(previewId, active)
+  }
+  useEffect(() => {
+    const el = audio.current
+    if (!el) return
+    return () => {
+      el.pause()
+      announcePreview(previewId, false)
+    }
+  }, [previewId, asset.file])
+
   function toggleAudio() {
     const el = audio.current
     if (!el) return
@@ -32,9 +52,10 @@ export default function AssetLightbox({ asset, close }: { asset: AssetItem; clos
           data-music-control=""
           preload="metadata"
           src={asset.file}
-          onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
-          onEnded={() => setPlaying(false)}
+          onPlay={() => preview(true)}
+          onPause={() => preview(false)}
+          onEnded={() => preview(false)}
+          onError={() => preview(false)}
         />
       )}
       <div className="light-foot">

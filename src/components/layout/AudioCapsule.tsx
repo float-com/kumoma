@@ -15,6 +15,7 @@ import { notify } from '../../lib/feedback'
 const offKey = 'kumoma-music-off'
 const volume = 0.45
 const fadeTime = 800
+const duckTime = 90 // 为原生静音回调预留调度时间，整体控制在 120ms 内。
 
 function rememberOff(off: boolean) {
   try {
@@ -72,6 +73,8 @@ const actions = [
   '.stats-rankings ol',
   '.dashboard-backup button',
   '.writer-actions button',
+  '.library-panel .library-list .row-remove',
+  '[data-leaf-relay]',
   '.footer > a',
   '.withdraw-paper',
   '.withdraw-reply',
@@ -102,7 +105,12 @@ function useSafePosition(prefersCompact: boolean) {
       const height = panel.offsetHeight
       const width = height + (prefersCompact ? 0 : drawer.offsetWidth)
       const boxes = [...document.querySelectorAll<HTMLElement>(actions)]
-        .filter((node) => node.offsetWidth && !node.closest('dialog, [inert], [hidden]'))
+        .filter(
+          (node) =>
+            node.checkVisibility?.({ contentVisibilityAuto: true }) !== false &&
+            node.offsetWidth &&
+            !node.closest('dialog, [inert], [hidden]'),
+        )
         .map((node) => node.getBoundingClientRect())
       const next = audioDock(
         boxes,
@@ -201,6 +209,9 @@ export default function AudioCapsule({
   const userOff = useRef(false)
   const mediaFailed = useRef(false)
   const fade = useRef(0)
+  const previews = useRef(new Set<string>())
+  const duckedByPreview = useRef(false)
+  const duckTimer = useRef(0)
   const playingRef = useRef(false)
   const [playing, setPlaying] = useState(false)
   const [sound, setSound] = useState(false)
@@ -209,6 +220,7 @@ export default function AudioCapsule({
   const dock = useShortcut(playing)
 
   function setPlayingState(next: boolean) {
+    if (!next && duckedByPreview.current) clearDuck()
     playingRef.current = next
     setPlaying(next)
   }
@@ -280,6 +292,51 @@ export default function AudioCapsule({
     fade.current = requestAnimationFrame(ramp)
   }
 
+  // 试听只接管自己压低的音量。暂停、关闭和换页都要撤销尚未结束的渐变。
+  function clearDuck() {
+    window.clearTimeout(duckTimer.current)
+    cancelAnimationFrame(fade.current)
+    duckedByPreview.current = false
+    if (audio.current) audio.current.muted = false
+  }
+
+  function syncPreview() {
+    const el = audio.current
+    if (!el || !playingRef.current || userOff.current || el.paused) return
+    if (!previews.current.size) {
+      if (!duckedByPreview.current || quiet.current) return
+      // 与原生淡入首帧同步，避免同帧切换试听时把上次压低的零音量当成用户静音。
+      if (!gain.current && el.volume === 0) el.volume = 0.01
+      clearDuck()
+      fadeIn(el, playId.current)
+      return
+    }
+    if (duckedByPreview.current || el.muted || el.volume === 0) return
+    duckedByPreview.current = true
+    cancelAnimationFrame(fade.current)
+    const output = gain.current
+    if (output) {
+      const now = output.context.currentTime
+      output.gain.cancelScheduledValues(now)
+      output.gain.setValueAtTime(output.gain.value, now)
+      output.gain.linearRampToValueAtTime(0, now + duckTime / 1000)
+    } else {
+      const start = performance.now()
+      const initial = el.volume
+      const ramp = (now: number) => {
+        const t = Math.max(0, Math.min(1, (now - start) / duckTime))
+        el.volume = initial * (1 - t)
+        if (t < 1) fade.current = requestAnimationFrame(ramp)
+      }
+      fade.current = requestAnimationFrame(ramp)
+    }
+    duckTimer.current = window.setTimeout(() => {
+      cancelAnimationFrame(fade.current)
+      if (!output) el.volume = 0
+      el.muted = true
+    }, duckTime)
+  }
+
   async function start(source: 'probe' | 'gesture' | 'manual' | 'native') {
     const el = audio.current
     if (!el) return
@@ -324,6 +381,7 @@ export default function AudioCapsule({
         userOff.current = false
         rememberOff(false)
       }
+      if (previews.current.size) syncPreview()
     } catch (error) {
       if (id !== playId.current) return
       // 只有浏览器策略拒播可以等待下一次手势。坏链或解码失败由用户手动重试。
@@ -411,7 +469,22 @@ export default function AudioCapsule({
     }
 
     const routeOptions = { signal: routes.signal }
-    document.addEventListener('astro:before-swap', (event) => sync(event.to.pathname), routeOptions)
+    function onPreview(event: Event) {
+      const { id, active } = (event as CustomEvent<{ id: string; active: boolean }>).detail
+      if (active) previews.current.add(id)
+      else if (!previews.current.delete(id)) return
+      syncPreview()
+    }
+    document.addEventListener('kumoma:preview-audio', onPreview, routeOptions)
+    document.addEventListener(
+      'astro:before-swap',
+      (event) => {
+        sync(event.to.pathname)
+        previews.current.clear()
+        syncPreview()
+      },
+      routeOptions,
+    )
     document.addEventListener('astro:after-swap', () => sync(location.pathname), routeOptions)
     window.addEventListener(
       'pagehide',
@@ -497,6 +570,8 @@ export default function AudioCapsule({
     return () => {
       routes.abort()
       first.abort()
+      previews.current.clear()
+      window.clearTimeout(duckTimer.current)
       playId.current++
       pending.current = null
       cancelAnimationFrame(fade.current)
