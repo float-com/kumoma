@@ -717,12 +717,20 @@
 .post-neighbors div:last-child {
   text-align: right;
 }
+.post-neighbors a {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 5px;
+  max-width: 100%;
+}
+.post-neighbors div:last-child a {
+  align-items: flex-end;
+}
 .post-neighbors small {
   display: flex;
   gap: 6px;
   align-items: center;
   color: var(--tea);
-  margin-bottom: 5px;
 }
 .post-neighbors div:last-child small {
   justify-content: flex-end;
@@ -738,6 +746,10 @@
   z-index: 12;
 }
 @media (max-width: 940px), (max-width: 1024px) and (orientation: portrait) {
+  /* 键盘回到代码复制等控件时，为正文内的吸顶目录和书签留出空间。 */
+  .article-body .prose :is(a, button, summary, input, [tabindex]) {
+    scroll-margin-top: 56px;
+  }
   .article-grid {
     grid-template-columns: minmax(0, 1fr);
   }

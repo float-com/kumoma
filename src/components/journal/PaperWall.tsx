@@ -92,7 +92,31 @@ export default function PaperWall({ embedded = false }: { embedded?: boolean }) 
   const [localUnreadable, setLocalUnreadable] = useState(false)
   const loading = !ready || (!data && !offline)
   const empty = !loading && !offline && !localUnreadable && !visible.length && !mine.length
+  const reserve = embedded && loading && !mine.length
   const wall = useRef<HTMLUListElement>(null)
+  // 只在关于页首次加载时记住更新前的滚动位置。首轮请求结束（含失败）后不再跟随。
+  const pinned = useRef<boolean | null>(false)
+  useLayoutEffect(() => {
+    if (!embedded || pinned.current === null) return
+    const page = document.scrollingElement
+    if (!page) return
+    if (loading) {
+      const track = () => {
+        pinned.current = page.scrollHeight - page.clientHeight - page.scrollTop <= 8
+      }
+      track()
+      window.addEventListener('scroll', track, { passive: true })
+      return () => window.removeEventListener('scroll', track)
+    }
+
+    const wasPinned = pinned.current
+    pinned.current = null
+    if (!wasPinned || offline || !data || mine.length || localUnreadable) return
+    if (document.activeElement?.closest('.embedded-desk') || window.getSelection()?.toString()) return
+    const top = page.scrollHeight - page.clientHeight
+    if (top > page.scrollTop) window.scrollTo({ top, behavior: 'instant' })
+  }, [embedded, loading, data, offline, mine.length, localUnreadable])
+
   useEffect(() => {
     function read() {
       try {
@@ -230,12 +254,12 @@ export default function PaperWall({ embedded = false }: { embedded?: boolean }) 
           {localUnreadable && <span>无法读取本机纸笺，请检查存储权限或本地数据。</span>}
         </span>
       </div>
-      {empty && (
-        <div className="pinned-note paper-invite">
+      {(empty || reserve) && (
+        <div className={`pinned-note paper-invite${reserve ? ' paper-loading' : ''}`} aria-hidden={reserve}>
           <article className="paper cut">
             <strong className="note-mood">
               <Leaf size={16} />
-              {isPersonal ? '等你挂上第一张纸笺' : '示例 · Kumo 的邀请'}
+              {reserve ? '等风捎来纸笺…' : isPersonal ? '等你挂上第一张纸笺' : '示例 · Kumo 的邀请'}
             </strong>
             <p>茶还温着，风铃也在等你。今天有什么小事，想和路过的人分享吗？</p>
           </article>
@@ -284,8 +308,14 @@ export default function PaperWall({ embedded = false }: { embedded?: boolean }) 
                   : '本机预览中。已保存的纸笺不会上传。'
               : '写下问候、交流想法或申请友链。投递后实时展示，请勿填写私人信息。'}
           </p>
-          {!offline && data && (
-            <button type="button" disabled={sending} className="mode-switch" onClick={switchMode}>
+          {!offline && (data || embedded) && (
+            <button
+              type="button"
+              disabled={sending || !data}
+              aria-hidden={!data || undefined}
+              className="mode-switch"
+              onClick={switchMode}
+            >
               {local ? '切回公开留言' : '仅在本机预览'}
             </button>
           )}

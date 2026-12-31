@@ -434,6 +434,12 @@ th {
 .paper-embedded .wall-head {
   margin-top: 22px;
 }
+.paper-embedded .paper-loading {
+  opacity: 0.65;
+}
+.embedded-desk .mode-switch[aria-hidden='true'] {
+  visibility: hidden;
+}
 .embedded-desk {
   margin-top: 22px;
   padding: 24px 0 4px;

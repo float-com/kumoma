@@ -73,6 +73,87 @@ test('公开纸笺在确认空墙后才显示一张邀请，真实留言出现�
   assert.doesNotMatch(read(), /Kumo 的邀请/)
 })
 
+function pendingWall(t, { embedded = true, local = false, gap = 0 } = {}) {
+  t.after(unmount)
+  const { queue, storage } = setup(t)
+  const first = Promise.withResolvers()
+  queue.push(() => first.promise)
+  if (local)
+    storage.set('kumoma-guestbook', JSON.stringify([
+      { id: 'a', name: '风', mood: '晴朗', message: '问好', date: '2026-11-02' },
+    ]))
+  const page = { scrollHeight: 3200, clientHeight: 800, scrollTop: 2400 - gap }
+  const moves = []
+  document.scrollingElement = page
+  window.getSelection = () => ''
+  window.scrollTo = (options) => moves.push(options)
+  const view = mount(() => PaperWall({ embedded }))
+  view.draw()
+  return { view, first, queue, page, moves }
+}
+
+test('R02 关于页加载时预留卡片与切换位，首次成功才展示邀请并恢复贴底', async (t) => {
+  const { view, first, queue, page, moves } = pendingWall(t, { gap: 8 })
+  assert.doesNotMatch(text(view.draw()), /公开 0|Kumo 的邀请/)
+  assert.ok(view.find((n) => n.props.className?.includes('paper-loading')))
+  assert.equal(view.button('仅在本机预览').disabled, true)
+  page.scrollHeight += 118
+  first.resolve(ok([]))
+  await view.flush()
+  assert.deepEqual(moves, [{ top: 2518, behavior: 'instant' }])
+  assert.match(text(view.draw()), /Kumo 的邀请/)
+  assert.ok(!view.find((n) => n.props.className?.includes('paper-loading')))
+  assert.equal(view.button('仅在本机预览').disabled, false)
+  view.button('仅在本机预览').onClick()
+  assert.ok(view.button('切回公开留言'))
+  page.scrollHeight += 200
+  queue.push(ok([]))
+  document.dispatchEvent(new Event('visibilitychange'))
+  await view.flush()
+  assert.equal(moves.length, 1)
+})
+
+test('R02 等待期间滚到底部，新留言返回后以新文档高度补偿一次', async (t) => {
+  const { first, view, page, moves } = pendingWall(t, { gap: 760 })
+  page.scrollTop = 2400
+  window.dispatchEvent(new Event('scroll'))
+  page.scrollHeight += 265
+  first.resolve(ok([{ id: 1, nickname: '茶', mood: '晴朗', content: '你好', created_at: '2026-12-01' }]))
+  await view.flush()
+  assert.deepEqual(moves, [{ top: 2665, behavior: 'instant' }])
+})
+
+for (const why of ['上滚离开', '差 9px', '表单聚焦', '正在选字', '已有本机纸笺', '独立纸笺墙', '503 后重试']) {
+  test('R02 不抢滚动位置 · ' + why, async (t) => {
+    const { view, first, queue, page, moves } = pendingWall(t, {
+      gap: why === '差 9px' ? 9 : 0,
+      embedded: why !== '独立纸笺墙',
+      local: why === '已有本机纸笺',
+    })
+    if (why === '上滚离开') {
+      page.scrollTop -= 620
+      window.dispatchEvent(new Event('scroll'))
+    }
+    if (why === '表单聚焦') document.activeElement = { closest: (s) => s === '.embedded-desk' }
+    if (why === '正在选字') window.getSelection = () => '这段先留着'
+    if (why === '已有本机纸笺' || why === '独立纸笺墙')
+      assert.ok(!view.find((n) => n.props.className?.includes('paper-loading')))
+    page.scrollHeight += 120
+    first.resolve(why === '503 后重试' ? fail() : ok([]))
+    await view.flush()
+    if (why === '503 后重试') {
+      page.scrollTop = page.scrollHeight - page.clientHeight
+      window.dispatchEvent(new Event('scroll'))
+      page.scrollHeight += 100
+      queue.push(ok([]))
+      await view.button('重新连接').onClick()
+      await view.flush()
+      assert.ok(view.button('切回公开留言'))
+    }
+    assert.deepEqual(moves, [])
+  })
+}
+
 test('读取失败、本机内容和本地数据不可读均不误报空墙，删除最后一张后恢复邀请', async (t) => {
   const { queue, storage } = setup(t)
   queue.push(fail(), ok([]))

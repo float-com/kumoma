@@ -172,16 +172,18 @@ export default function OnlineReader({ posts }: { posts: Listing[] }) {
               )}
             </div>
           )}
-          <div className="reading-tools">
-            <Contents
-              items={headings}
-              online
-              article={restricted ? undefined : { slug: post.slug, title: post.title }}
-            />
-            {!restricted && post.series && <span data-series-position="" />}
+          <div className="article-body">
+            <div className="reading-tools">
+              <Contents
+                items={headings}
+                online
+                article={restricted ? undefined : { slug: post.slug, title: post.title }}
+              />
+              {!restricted && post.series && <span data-series-position="" />}
+            </div>
+            {(post.summary || post.cover) && <ArticleIntro post={post} />}
+            <MarkdownView text={post.content_md} preset={post.style_preset} headings={setHeadings} />
           </div>
-          {(post.summary || post.cover) && <ArticleIntro post={post} />}
-          <MarkdownView text={post.content_md} preset={post.style_preset} headings={setHeadings} />
           {!restricted && post.series && <SeriesLinks series={post.series} slug={post.slug} posts={posts} />}
           {related.length > 0 && (
             <section className="related-works">

@@ -315,6 +315,20 @@ body:has(.audio-capsule[data-playing='true']) .supply-track i {
   padding-bottom: calc(max(18px, env(safe-area-inset-bottom)) + 74px);
   flex-wrap: wrap;
 }
+/* 把上下留白各让出 9px 给链接，保留唱片停靠位与设备安全区。 */
+@media (max-width: 820px), (max-height: 460px) {
+  .footer {
+    padding-top: 14px;
+    padding-bottom: calc(max(18px, env(safe-area-inset-bottom)) + 65px);
+  }
+  .footer > a {
+    min-height: 36px;
+  }
+  .footer > a[href='#top'] {
+    min-width: 28px;
+    justify-content: center;
+  }
+}
 html {
   scroll-padding-bottom: 94px;
 }
