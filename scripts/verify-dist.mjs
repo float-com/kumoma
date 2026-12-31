@@ -5,6 +5,7 @@ import { resolve, sep } from 'node:path'
 import { checkBlogTree } from '../src/lib/staticBlog.ts'
 import { checkEditorBudget, checkRegistry, hasAsset, linkedChunks, scanDocument } from './static-audit.mjs'
 import { navigation } from '../src/config/site.ts'
+import { columnCovers } from '../src/config/columnCovers.ts'
 import { parseKumomaMode } from '../src/config/mode.ts'
 import { navigationEntries } from '../src/lib/searchIndex.ts'
 import { resume } from '../src/config/resume.ts'
@@ -79,6 +80,19 @@ if (
 
 // 入口和静默态必须存在于静态 HTML，避免依赖 React 加载后才生效。
 for (const [, href] of navigation) paths.set(href, '主导航')
+if (columnCovers.length !== 15 || new Set(columnCovers.map(({ id }) => id)).size !== 15)
+  throw Error('Kumo 封面库必须登记 15 个独立场景')
+let coverBytes = 0
+for (const { id, src } of columnCovers) {
+  if (src !== `/images/columns/kumo/${id}.webp`) throw Error('Kumo 封面路径不符 ' + src)
+  const image = await readFile(resolve(root, src.slice(1)))
+  if (image.toString('ascii', 0, 4) !== 'RIFF' || image.toString('ascii', 8, 12) !== 'WEBP' ||
+      image.readUInt32LE(4) + 8 !== image.length || !image.equals(await readFile(resolve('public', src.slice(1)))))
+    throw Error('专栏封面格式或构建副本不符 ' + src)
+  coverBytes += image.length
+  paths.set(src, 'Kumo 专栏封面库')
+}
+console.log(`Kumo 封面 ${columnCovers.length} 张，${coverBytes} B，均与原图一致。`)
 for (const [key, url] of Object.entries(footerSheets)) paths.set(url, '页脚画布 · ' + key)
 const heroResume = home.match(/<a\b[^>]*\bhero-resume\b[^>]*>[\s\S]*?<\/a>/)?.[0]
 if (!heroResume?.includes('href="/resume/"') || !heroResume.includes('在线简历'))

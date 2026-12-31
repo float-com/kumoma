@@ -92,7 +92,13 @@ export default function BlogFilter({ posts: staticPosts }: { posts: Post[] }) {
         books={books}
         loading={loading || settings.loading}
         category={category}
-        select={(name) => update(name, selectedTags)}
+        select={(name) => {
+          // 初次选书支持组合筛选；换书或退出聚焦时，清除上一个专栏内的筛选。
+          if (category && category !== name) {
+            setQuery('')
+            update(name, [])
+          } else update(name, selectedTags)
+        }}
       >
         {privateEntries.length > 0 && (
           <button
@@ -125,13 +131,13 @@ export default function BlogFilter({ posts: staticPosts }: { posts: Post[] }) {
           selected={selectedTags}
           toggle={(tag) => update(category, toggleTag(selectedTags, tag))}
         />
-        {posts.length > 1 && (
+        {scoped.length > 1 && (
           <button
             type="button"
             className="more random-post-btn"
             title="随机挑一篇文章阅读"
             onClick={async () => {
-              const pool = results.length ? results : posts
+              const pool = results.length ? results : scoped
               const pick = pool[Math.floor(Math.random() * pool.length)]
               if (!pick) return
               try {

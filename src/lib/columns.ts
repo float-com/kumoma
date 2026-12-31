@@ -1,4 +1,5 @@
 import { columnsOf } from './articles.ts'
+import { columnCovers, type ColumnCoverPreset } from '../config/columnCovers.ts'
 
 export const themes = { tea: '焙茶', sage: '青瓷', walnut: '胡桃', amber: '琥珀', indigo: '靛青' }
 export type Theme = keyof typeof themes
@@ -21,9 +22,52 @@ type Source = {
   status?: string
 }
 
-export function defaultColumn(name: string): Column {
+function nameSeed(name: string) {
   let seed = 0
   for (const ch of name) seed = (Math.imul(seed, 31) + ch.codePointAt(0)!) >>> 0
+  return seed
+}
+
+// 英文按单词边界匹配，避免 JavaScript 误中 Java、Daily 误中 AI。
+// 同时命中时优先更具体的词组，例如「网络安全」优先于「网络」。
+export function matchColumnCover(name: string) {
+  const text = name.normalize('NFKC').trim().toLowerCase()
+  let match: ColumnCoverPreset | undefined
+  let length = 0
+  for (const cover of columnCovers) {
+    for (const keyword of cover.keywords) {
+      if (keyword.length <= length) continue
+      const word = keyword.toLowerCase()
+      for (let at = text.indexOf(word); at >= 0; at = text.indexOf(word, at + 1)) {
+        if (/^[a-z]/.test(word) && /[a-z]/.test(text[at - 1] ?? '')) continue
+        if (/[a-z]$/.test(word) && /[a-z]/.test(text[at + word.length] ?? '')) continue
+        match = cover
+        length = word.length
+        break
+      }
+    }
+  }
+  return match
+}
+
+export function recommendColumnCover(name: string, usedCovers: Iterable<string> = []) {
+  return matchColumnCover(name) ?? fallbackColumnCover(name, usedCovers)
+}
+
+export function fallbackColumnCover(name: string, usedCovers: Iterable<string>) {
+  const used = new Set(Array.from(usedCovers, (src) => src.split(/[?#]/, 1)[0]))
+  const free = columnCovers.filter(({ src, id }) => !used.has(src) && !used.has(id))
+  // 一轮用完后允许复用。批量配图中遇到重复主题，仍优先回到该主题。
+  if (!free.length) {
+    const match = matchColumnCover(name)
+    if (match) return match
+  }
+  const pool = free.length ? free : columnCovers
+  return pool[nameSeed(name.trim().normalize('NFKC').toLowerCase()) % pool.length]
+}
+
+export function defaultColumn(name: string): Column {
+  const seed = nameSeed(name)
   const palette = Object.keys(themes) as Theme[]
   return {
     name,

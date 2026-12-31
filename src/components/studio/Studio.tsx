@@ -27,12 +27,21 @@ const SettingsDesk = lazy(() => import('./SettingsDesk').catch(unavailable))
 const ColumnDesk = lazy(() => import('./ColumnDesk').catch(unavailable))
 const Dashboard = lazy(() => import('./Dashboard').catch(unavailable))
 const key = 'kumoma-studio-session'
+const customizeKey = 'kumoma-studio-customize-folded'
 const tabs = [
   { label: '文章管理', icon: Feather },
   { label: '作品与素材', icon: FolderOpen },
   { label: '在线简历', icon: FileUser },
   { label: '互动与图床', icon: Library },
   { label: '看板 & 备份', icon: ChartNoAxesCombined },
+]
+const shortcuts = [
+  { label: '首页推荐作品', tab: 1, sub: 0 },
+  { label: '管理素材画廊', tab: 1, sub: 1 },
+  { label: '更新在线简历', tab: 2 },
+  { label: '更换专栏封面', tab: 0, sub: 1 },
+  { label: '修改当前近况', tab: 4, focusNow: true },
+  { label: '管理图床文件', tab: 3, sub: 2 },
 ]
 
 export default function Studio() {
@@ -44,6 +53,14 @@ export default function Studio() {
   const [library, setLibrary] = useState(0)
   const [catalog, setCatalog] = useState(0)
   const [community, setCommunity] = useState(0)
+  const [nowFocus, setNowFocus] = useState(0)
+  const [folded, setFolded] = useState(() => {
+    try {
+      return localStorage.getItem(customizeKey) === '1'
+    } catch {
+      return false
+    }
+  })
   const [dirty, setDirty] = useState(false)
   const [nowDirty, setNowDirty] = useState(false)
   const [noteDirty, setNoteDirty] = useState(false)
@@ -83,32 +100,46 @@ export default function Studio() {
   const [expired, setExpired] = useState(false)
   const passwordField = useRef<HTMLInputElement>(null)
 
+  function toggleCustomize() {
+    setFolded(!folded)
+    try {
+      localStorage.setItem(customizeKey, folded ? '0' : '1')
+    } catch {
+      // 存储不可用时仍能在本页收起向导。
+    }
+  }
+
   function clearSettings() {
     setWorksDirty(false)
     setAssetsDirty(false)
     setResumeDirty(false)
     setColumnsDirty(false)
     setNowDirty(false)
+    setNowFocus(0)
     setUploading(false)
     setSaving(false)
   }
-  function switchTo(next: number, sub = false, discussion = false) {
-    const current = sub ? subTab : tab
-    if (
-      current === next ||
-      !confirmSwitch({
-        ...changes,
-        article: tab === 0 && library === 0 && changes.article,
-        note: writingNote && changes.note,
-      })
-    )
-      return
-    clearSettings()
-    if (discussion) setCommunity(1)
-    if (!sub) setTab(next)
-    else if (tab === 0) setLibrary(next)
-    else if (tab === 1) setCatalog(next)
-    else setCommunity(next)
+
+  // 直接切到最终分区，避免主、子标签分两步切换导致重复确认或误卸载。
+  function switchTo(next: number, sub?: number, focusNow = false) {
+    if (next !== tab || (sub !== undefined && sub !== subTab)) {
+      if (
+        !confirmSwitch({
+          ...changes,
+          article: tab === 0 && library === 0 && changes.article,
+          note: writingNote && changes.note,
+        })
+      )
+        return
+      clearSettings()
+      setTab(next)
+      if (sub !== undefined) {
+        if (next === 0) setLibrary(sub)
+        else if (next === 1) setCatalog(sub)
+        else if (next === 3) setCommunity(sub)
+      }
+    }
+    if (focusNow) setNowFocus((request) => request + 1)
   }
 
   function clear() {
@@ -295,6 +326,31 @@ export default function Studio() {
               退出
             </button>
           </header>
+          <nav className="desk-customize" aria-label="站点装修">
+            <button
+              type="button"
+              className="customize-toggle"
+              aria-expanded={!folded}
+              aria-controls="customize-actions"
+              onClick={toggleCustomize}
+            >
+              站点装修 <span>· CUSTOMIZE</span>
+            </button>
+            <div id="customize-actions" hidden={folded}>
+              {shortcuts.map(({ label, tab: next, sub, focusNow }) => (
+                <button
+                  type="button"
+                  key={label}
+                  disabled={saving}
+                  aria-current={tab === next && (sub === undefined || sub === subTab) ? 'location' : undefined}
+                  onClick={() => switchTo(next, sub, focusNow)}
+                >
+                  {label}
+                </button>
+              ))}
+              <a href="/" target="_blank" rel="noopener">查看站点效果 ↗</a>
+            </div>
+          </nav>
           {subTabs && (
             <div className="desk-subtabs" role="group" aria-label={tabs[tab].label + '分区'}>
               {subTabs.map((label, i) => (
@@ -303,7 +359,7 @@ export default function Studio() {
                   key={label}
                   aria-pressed={subTab === i}
                   disabled={saving}
-                  onClick={() => switchTo(i, true)}
+                  onClick={() => switchTo(tab, i)}
                 >
                   {label}
                 </button>
@@ -363,7 +419,8 @@ export default function Studio() {
                 token={token}
                 setDirty={setNowDirty}
                 active={!expired && !navigating}
-                openDiscussion={() => switchTo(3, false, true)}
+                focusRequest={nowFocus}
+                openDiscussion={() => switchTo(3, 1)}
               />
             </Suspense>
           )}

@@ -67,6 +67,11 @@
   align-items: center;
   gap: 8px;
 }
+@media (max-width: 940px) {
+  .reader-switches {
+    display: none;
+  }
+}
 [data-toc-slot] {
   display: none;
 }

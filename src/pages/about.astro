@@ -10,26 +10,6 @@ import CodeLabel from '../components/layout/CodeLabel.astro'
 import WindChime from '../components/journal/WindChime.astro'
 import PaperWall from '../components/journal/PaperWall'
 import '../styles/journal.css'
-
-const stackRowA = [
-  ['Python', 'amber'],
-  ['FastAPI', 'sage'],
-  ['Java', 'amber'],
-  ['Spring Boot', 'sage'],
-  ['C++ / STL', 'gold'],
-  ['SQLite WAL', 'sage'],
-  ['Linux / Nginx', 'gold'],
-] as const
-
-const stackRowB = [
-  ['Astro 5', 'amber'],
-  ['React 19', 'gold'],
-  ['TypeScript', 'sage'],
-  ['Tailwind CSS', 'amber'],
-  ['Canvas 2D', 'gold'],
-  ['Godot', 'sage'],
-  ['Git / CI', 'amber'],
-] as const
 ---
 
 <BaseLayout title="关于">
@@ -84,26 +64,18 @@ const stackRowB = [
         <a class="more" href={site.links.repository}>浏览本站源代码<ArrowUpRight size={16} /></a>
       </div>
       <div class="marquee-shell" aria-label="常用技术栈">
-        <div class="marquee-track">
-          {
-            [...stackRowA, ...stackRowA].map(([name, tone], i) => (
-              <span class={`marquee-pill tone-${tone}`} aria-hidden={i >= stackRowA.length ? 'true' : undefined}>
-                <i></i>
-                {name}
-              </span>
-            ))
-          }
-        </div>
-        <div class="marquee-track reverse">
-          {
-            [...stackRowB, ...stackRowB].map(([name, tone], i) => (
-              <span class={`marquee-pill tone-${tone}`} aria-hidden={i >= stackRowB.length ? 'true' : undefined}>
-                <i></i>
-                {name}
-              </span>
-            ))
-          }
-        </div>
+        {
+          site.techStack.map((row, index) => (
+            <div class:list={['marquee-track', { reverse: index === 1 }]}>
+              {[...row, ...row].map(([name, tone], i) => (
+                <span class={`marquee-pill tone-${tone}`} aria-hidden={i >= row.length ? 'true' : undefined}>
+                  <i></i>
+                  {name}
+                </span>
+              ))}
+            </div>
+          ))
+        }
       </div>
     </section>
     <section class="panel col-span-full">

@@ -9,16 +9,21 @@ export const heroStage = {
   nightPoster: mediaBase + '/images/hero/kumo-hero-night-poster.webp',
 }
 
+type StackRow = readonly (readonly [label: string, tone: 'amber' | 'sage' | 'gold'])[]
+
 // 个人资料为示例。发布前把 url 改为实际站点根地址，RSS 和站点地图将自动使用它。
 export const site = {
+  // 站点标识与公开域名
   name: '云隙',
   brand: 'KUMOMA',
   subtitle: '雲間の光',
   url: 'https://example.com',
+  // 作者名片 · 首页与关于页共用
   nickname: '云隙',
   slogan: '写几行代码，画一片会发光的云。',
   bio: '用 Python 和 Java 写服务，用 C++ 练算法。也做独立游戏，画一点像素画。',
   tags: ['独立游戏', '算法竞赛', '全栈开发'],
+  // 看板角色与对白
   character: '/images/avatar/kumo.webp', // 留空时自动切换到内置的矢量纸偶
   stage: '/images/placeholders/cloudlight.svg',
   avatar: '/images/avatar/kumo-icon.webp',
@@ -57,6 +62,7 @@ export const site = {
     '树影轻轻摇晃，时间在这里好像变慢了一点点。',
     '别忘了抬头看天，今晚的星星也许比昨天更亮。',
   ],
+  // 公开联系方式、项目仓库与订阅介绍
   links: {
     github: 'https://github.com/float-com',
     repository: 'https://github.com/float-com/kumoma',
@@ -68,6 +74,7 @@ export const site = {
     title: '云隙 · KUMOMA 技术博客',
     description: '来自云隙（KUMOMA）的Python、Java、C++ 与独立游戏开发手记。',
   },
+  // 服务节点与补给站初始值，在线近况由写作台维护
   healthCheckUrl: '/api/health',
   node: { cpu: '2 核', memory: '4 GB', stack: ['Python', 'FastAPI', 'SQLite'] },
   now: {
@@ -80,6 +87,17 @@ export const site = {
     bgm: '云隙晨光',
     audio: '/audio/komorebi.m4a',
   },
+  // 关于页 · 技术栈上下两排、技能雷达与开发足迹
+  techStack: [
+    [
+      ['Python', 'amber'], ['FastAPI', 'sage'], ['Java', 'amber'], ['Spring Boot', 'sage'],
+      ['C++ / STL', 'gold'], ['SQLite WAL', 'sage'], ['Linux / Nginx', 'gold'],
+    ],
+    [
+      ['Astro 5', 'amber'], ['React 19', 'gold'], ['TypeScript', 'sage'], ['Tailwind CSS', 'amber'],
+      ['Canvas 2D', 'gold'], ['Godot', 'sage'], ['Git / CI', 'amber'],
+    ],
+  ] as const satisfies readonly [StackRow, StackRow],
   // 六条轴，前五条为核心技能，最后一条为自定义维度。数值范围 0–100。
   skills: [
     { name: 'Python', value: 90 },

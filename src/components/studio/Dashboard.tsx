@@ -1,5 +1,5 @@
 import '../../styles/studio-dashboard.css'
-import { useState, type SubmitEvent } from 'react'
+import { useEffect, useRef, useState, type SubmitEvent } from 'react'
 import { Archive, ArrowUpRight, Download, Save, Star } from 'lucide-react'
 import { site } from '../../config/site'
 import { api, ApiError, errorText, type SiteNow } from '../../lib/api'
@@ -8,15 +8,33 @@ import { notify } from '../../lib/feedback'
 import Visits from './Visits'
 import { useFormRevision, useSessionGuard } from './useFormRevision'
 
-type Props = { token: string; setDirty: (dirty: boolean) => void }
+type Props = {
+  token: string
+  setDirty: (dirty: boolean) => void
+  active: boolean
+  focusRequest: number
+}
 
-function NowEditor({ token, setDirty }: Props) {
+function NowEditor({ token, setDirty, active, focusRequest }: Props) {
   const { data, error, reload, setData } = useRemote<Partial<SiteNow>>('/api/site-now')
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')
   const [conflict, setConflict] = useState(false)
   const now = { ...site.now, ...data }
   const { changed, checkpoint, session } = useFormRevision(token, setDirty, () => setBusy(false))
+  const panel = useRef<HTMLElement>(null)
+  const focused = useRef(0)
+
+  // 等待懒加载和近况读取完成。每次主动跳转只定位一次，保存和重新渲染不抢焦点。
+  useEffect(() => {
+    if (!active || !focusRequest || focused.current === focusRequest || busy || (!data && !error)) return
+    panel.current?.scrollIntoView({ block: 'start', behavior: 'instant' })
+    const input = panel.current?.querySelector<HTMLInputElement>('input[name="focus"]')
+    if (input) {
+      focused.current = focusRequest
+      input.focus({ preventScroll: true })
+    }
+  }, [active, focusRequest, busy, data, error])
 
   async function readLatest() {
     if (busy) return
@@ -83,7 +101,7 @@ function NowEditor({ token, setDirty }: Props) {
   }
 
   return (
-    <section className="panel dashboard-now">
+    <section ref={panel} className="panel dashboard-now">
       <div className="section-head">
         <h2>
           <Star size={20} />
@@ -247,7 +265,7 @@ function Backup({ token }: Pick<Props, 'token'>) {
   )
 }
 
-export default function Dashboard(props: Props & { active: boolean; openDiscussion: () => void }) {
+export default function Dashboard(props: Props & { openDiscussion: () => void }) {
   return (
     <div className="dashboard">
       <Visits token={props.token} active={props.active} openDiscussion={props.openDiscussion} />

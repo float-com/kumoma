@@ -191,6 +191,73 @@
   color: var(--tea);
   background: var(--bg-surface);
 }
+.desk-customize {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: -8px 0 20px;
+  padding: 4px;
+  border-left: 2px solid var(--accent-gold);
+  background: linear-gradient(105deg, var(--tint), var(--bg-surface));
+  color: var(--step);
+  font-size: 13px;
+}
+[data-studio-focus] .desk-customize {
+  display: none;
+}
+.desk-customize :is(button, a) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 8px;
+  min-height: 36px;
+  border-radius: 5px;
+}
+.customize-toggle {
+  color: var(--tea);
+  font-weight: 700;
+  gap: 7px;
+}
+.customize-toggle span {
+  font: 600 11px var(--mono);
+  letter-spacing: 0.06em;
+}
+.customize-toggle::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.customize-toggle[aria-expanded='true']::after {
+  transform: rotate(225deg);
+}
+#customize-actions {
+  flex: 1 1 720px;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+}
+.desk-customize :is(button, a):hover,
+.desk-customize [aria-current] {
+  color: var(--tea);
+  background: var(--skylight);
+}
+@media (max-width: 820px) {
+  #customize-actions {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  #customize-actions a {
+    grid-column: 1 / -1;
+    border-top: 1px dashed var(--border-line);
+  }
+  .desk-customize :is(button, a) {
+    min-height: 40px;
+    padding-inline: 4px;
+  }
+}
 .desk-subtabs {
   display: flex;
   flex-wrap: wrap;
@@ -211,6 +278,37 @@
 }
 .desk-subtabs button:hover {
   background: var(--tint);
+}
+@media (max-height: 460px) and (min-width: 821px) {
+  /* 手机横屏保留一行捷径，让分区首行操作仍在首屏。 */
+  .desk-header {
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .desk-customize {
+    flex-wrap: nowrap;
+    gap: 4px;
+    margin-bottom: 10px;
+    font-size: 12px;
+  }
+  .customize-toggle {
+    flex: none;
+  }
+  .customize-toggle span {
+    display: none;
+  }
+  .desk-customize :is(button, a) {
+    padding-inline: 3px;
+  }
+  .desk-subtabs {
+    margin-bottom: 10px;
+  }
+}
+@media (max-height: 460px) {
+  /* 向导下方的图床操作正好靠近横屏右下角，给悬浮唱片留出触控空间。 */
+  .media-desk .file-label {
+    margin-inline-end: 54px;
+  }
 }
 .moderation-lists,
 .note-desk,

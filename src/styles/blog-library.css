@@ -1,6 +1,6 @@
 .shelf-top,
 .shelf-top h2,
-.shelf-banner,
+.shelf-actions,
 .tag-matches,
 .tag-bar {
   display: flex;
@@ -73,29 +73,58 @@
   padding-block: 8px 14px;
 }
 .shelf-banner {
-  margin-top: 10px;
-  padding: 12px 16px;
-  background: var(--tint);
-  border-left: 3px solid var(--accent-gold);
-  border-radius: 2px 7px 7px 2px;
-  font-size: 14px;
-  gap: 14px;
+  display: grid;
+  grid-template-columns: clamp(124px, 11vw, 158px) minmax(0, 1fr);
+  align-items: center;
+  gap: 10px clamp(22px, 2vw, 32px);
+  padding: 18px 24px;
+  margin-bottom: 14px;
   overflow-wrap: anywhere;
+  background:
+    linear-gradient(105deg, color-mix(in srgb, var(--ink) 14%, transparent), transparent 48%),
+    var(--bg-surface);
+  border: 1px solid var(--border-line);
+  border-left: 5px solid var(--ink);
+  border-radius: 5px 14px 6px 5px;
+  box-shadow: 0 2px var(--bg-surface), 0 3px var(--border-line);
 }
 .shelf-banner .column-cover {
-  flex: none;
-  width: 40px;
+  width: 100%;
+  grid-row: 1 / 4;
+  box-shadow: -3px 0 var(--ink), 0 5px 12px var(--shade);
 }
-.shelf-banner strong {
-  color: var(--tea);
-}
-.shelf-banner p {
+.shelf-caption {
+  align-self: end;
   color: var(--step);
   font-size: 13px;
 }
-.shelf-banner button {
-  margin-left: auto;
-  flex: none;
+.shelf-caption h2 {
+  color: var(--text-primary);
+  font: 700 clamp(22px, 2vw, 30px)/1.35 var(--serif);
+  margin-block: 5px;
+}
+.shelf-banner p {
+  max-width: 50em;
+  color: var(--text-body);
+  font-size: 15px;
+  line-height: 1.7;
+  white-space: pre-line;
+}
+.shelf-actions {
+  align-self: start;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
+.shelf-banner .shelf-switch {
+  border: 1px solid color-mix(in srgb, var(--ink) 44%, var(--border-line));
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ink) 9%, var(--bg-surface));
+  color: var(--text-primary);
+  padding-inline: 12px;
+}
+.shelf-banner .shelf-switch:is(:hover, [aria-expanded='true']) {
+  border-color: var(--accent-gold);
+  color: var(--tea);
 }
 .blog-tools {
   position: relative;
@@ -181,7 +210,7 @@
   white-space: nowrap;
   min-height: 36px;
 }
-:is(.tag-more, .shelf-toggle)[aria-expanded='true'] svg {
+:is(.tag-more, .shelf-toggle, .shelf-switch)[aria-expanded='true'] svg {
   transform: rotate(180deg);
 }
 .tag-popover {
@@ -279,20 +308,27 @@
   .shelf-top h2 {
     font-size: 16px;
   }
-  .shelf-own {
+  .shelf-top .shelf-own {
     margin-left: auto;
   }
   .shelf-banner {
-    display: grid;
-    grid-template-columns: 32px minmax(0, 1fr) auto;
-    padding: 8px;
-    gap: 9px;
+    grid-template-columns: clamp(96px, 27vw, 124px) minmax(0, 1fr);
+    padding: 14px 14px 12px 17px;
+    gap: 10px 15px;
   }
   .shelf-banner .column-cover {
-    width: 32px;
+    grid-row: auto;
+  }
+  .shelf-caption {
+    align-self: center;
+  }
+  .shelf-banner p,
+  .shelf-actions {
+    grid-column: 1 / -1;
+    font-size: 14px;
   }
   .shelf-banner button {
-    font-size: 12px;
+    min-height: 40px;
   }
   .blog-tools {
     margin: 5px 0 8px;

@@ -7,9 +7,12 @@ type Props = { books: Volume[]; category: string; select: (name: string) => void
 
 export default function Bookshelf({ books, category, select, children, loading }: Props) {
   const [expanded, setExpanded] = useState(false)
+  const [switching, setSwitching] = useState(false)
   const strip = useRef<HTMLDivElement>(null)
-  const current = books.find((book) => book.name === category)
+  const shelf = useRef<HTMLElement>(null)
   const index = books.findIndex((book) => book.name === category)
+  const current = books[index]
+  const focus = category ? current ?? defaultColumn(category) : null
   const first = books[0]?.name
   const initial = useRef({ first, settled: false, manual: false })
   const start = useRef<{ id: number; x: number; y: number } | null>(null)
@@ -28,20 +31,29 @@ export default function Bookshelf({ books, category, select, children, loading }
   }, [first, category, loading])
   useEffect(() => {
     if (typeof window === 'undefined') return
-    const restore = () => { initial.current.manual = true }
+    const restore = () => {
+      initial.current.manual = true
+      setSwitching(false)
+    }
     window.addEventListener('popstate', restore)
     return () => window.removeEventListener('popstate', restore)
   }, [])
   useEffect(() => {
-    if (index < 0 || !strip.current) return
+    if (!switching || index < 0 || !strip.current) return
     const rail = strip.current
-    if (rail.scrollWidth <= rail.clientWidth) {
-      if (index >= 4) setExpanded(true)
-      return
-    }
+    if (rail.scrollWidth <= rail.clientWidth) return
     const active = rail.querySelector<HTMLElement>('[aria-pressed="true"]')
     if (active) rail.scrollLeft += active.getBoundingClientRect().left - rail.getBoundingClientRect().left - 2
-  }, [index])
+  }, [index, switching])
+  function choose(name: string) {
+    setSwitching(false)
+    select(name)
+    // 从长书架底部选书时，折叠前先让书架起点回到视口，避免直接落在文章列表中间。
+    const section = shelf.current
+    if (section && section.getBoundingClientRect().top < 0) {
+      section.scrollIntoView({ block: 'start', behavior: 'instant' })
+    }
+  }
   function volume(book: Volume, i: number) {
     return (
       <button
@@ -52,36 +64,74 @@ export default function Bookshelf({ books, category, select, children, loading }
         aria-label={book.name + ' · ' + book.count + ' 篇'}
         title={book.name + ' · ' + description(book)}
         aria-pressed={book.name === category}
-        onClick={() => select(book.name)}
+        onClick={() => choose(book.name)}
       >
         <VolumeLabel book={book} number={i + 1} />
       </button>
     )
   }
   return (
-    <section className="bookshelf" aria-label="专栏书架">
-      <div className="shelf-top">
-        <h2>
-          <BookOpen size={17} />
-          专栏书架
-        </h2>
-        <button type="button" className="shelf-reset" aria-pressed={!category} onClick={() => select('')}>
-          全部文章
-        </button>
-        {children}
-        {books.length > 4 && (
-          <button
-            className="more shelf-toggle"
-            type="button"
-            aria-expanded={expanded}
-            aria-controls="shelf-rest"
-            onClick={() => setExpanded(!expanded)}
-          >
-            {expanded ? '收起专栏' : '全部专栏 (' + books.length + ')'} <ChevronDown size={16} />
+    <section ref={shelf} className="bookshelf" aria-label="专栏书架">
+      {focus ? (
+        <div className="shelf-banner" data-ink={focus.theme}>
+          <ColumnCover book={focus} />
+          <div className="shelf-caption">
+            <div className="volume-meta">
+              <BookOpen size={15} aria-hidden="true" />
+              {current ? 'VOL. ' + String(index + 1).padStart(2, '0') : '专栏'}
+              <span className="volume-count">{current?.count ?? 0} 篇</span>
+            </div>
+            <h2>{category}</h2>
+            {current?.latest && (
+              <span>
+                最近更新 <time dateTime={current.latest}>{current.latest}</time>
+              </span>
+            )}
+          </div>
+          <p>{current ? description(current) : loading ? '正在翻开专栏…' : '当前没有可阅读的文章。'}</p>
+          <div className="shelf-actions">
+            {books.length > 0 && (
+              <button
+                className="more shelf-switch"
+                type="button"
+                aria-expanded={switching}
+                onClick={() => setSwitching(!switching)}
+              >
+                切换专栏
+                <ChevronDown size={16} aria-hidden="true" />
+              </button>
+            )}
+            <button className="more shelf-return" type="button" onClick={() => choose('')}>
+              <ArrowLeft size={14} aria-hidden="true" />
+              返回全部文章
+            </button>
+            {children}
+          </div>
+        </div>
+      ) : (
+        <div className="shelf-top">
+          <h2>
+            <BookOpen size={17} />
+            专栏书架
+          </h2>
+          <button type="button" className="shelf-reset" aria-pressed="true" onClick={() => select('')}>
+            全部文章
           </button>
-        )}
-      </div>
-      {books.length > 0 && (
+          {children}
+          {books.length > 4 && (
+            <button
+              className="more shelf-toggle"
+              type="button"
+              aria-expanded={expanded}
+              aria-controls="shelf-rest"
+              onClick={() => setExpanded(!expanded)}
+            >
+              {expanded ? '收起专栏' : '全部专栏 (' + books.length + ')'} <ChevronDown size={16} />
+            </button>
+          )}
+        </div>
+      )}
+      {books.length > 0 && (!focus || switching) && (
         <div
           ref={strip}
           className="shelf-rail"
@@ -109,25 +159,10 @@ export default function Bookshelf({ books, category, select, children, loading }
         >
           <div className="shelf-row">{books.slice(0, 4).map(volume)}</div>
           {books.length > 4 && (
-            <div id="shelf-rest" className="shelf-fold" data-expanded={expanded}>
+            <div id="shelf-rest" className="shelf-fold" data-expanded={!!focus || expanded}>
               <div className="shelf-row">{books.slice(4).map((book, i) => volume(book, i + 4))}</div>
             </div>
           )}
-        </div>
-      )}
-      {category && (
-        <div className="shelf-banner">
-          <ColumnCover book={current ?? defaultColumn(category)} />
-          <div>
-            <strong>
-              {category} · {current?.count ?? 0} 篇
-            </strong>
-            {current && <p>{description(current)}</p>}
-          </div>
-          <button className="more" type="button" onClick={() => select('')}>
-            <ArrowLeft size={14} />
-            返回全部文章
-          </button>
         </div>
       )}
     </section>
