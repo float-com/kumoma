@@ -2,13 +2,15 @@
 import BaseLayout from '../layouts/BaseLayout.astro'
 import ResumeLive from '../components/ResumeLive'
 import { resume } from '../config/resume'
+import { isDemo } from '../config/mode'
 import { experienceLinks } from '../lib/resume'
 import { projects } from '../config/projects'
 import '../styles/resume.css'
 
 // 静态模板在构建时校验关联项目。线上作品由客户端按当前版本匹配。
-for (const item of resume.experiences) experienceLinks(item,projects)
+if (isDemo) for (const item of resume.experiences) experienceLinks(item, projects)
+const description = isDemo ? resume.name + ' · ' + resume.headline + '。' + resume.intro : '云隙在线简历与项目经历'
 ---
-<BaseLayout title="在线简历" description={resume.name + ' · ' + resume.headline + '。' + resume.intro}>
+<BaseLayout title="在线简历" description={description}>
   <ResumeLive client:load />
 </BaseLayout>

@@ -354,6 +354,7 @@ const phases = [
 
 <script>
   import { onPage } from '../../lib/page'
+  import { isPersonal } from '../../config/mode'
 
   onPage((signal) => {
     const rail = document.querySelector<HTMLElement>('[data-moon-rail]')
@@ -363,7 +364,7 @@ const phases = [
     const steps = [...rail.querySelectorAll<HTMLElement>('.moon-step')]
     const label = labelEl
     const codes: Record<string, string> = {
-      works: '作品 · 拾果',
+      works: isPersonal ? '作品 · 陈列' : '作品 · 拾果',
       assets: '素材 · 画廊',
       blog: '技术 · 手记',
       notes: '碎语 · 拾光',
@@ -374,7 +375,7 @@ const phases = [
     }
     const sections = [
       ['.hero', '云隙 · 初见'],
-      ['.game', '秋日 · 拾果'],
+      ['.game', isPersonal ? '作品 · 精选' : '秋日 · 拾果'],
       ['.vault', '素材 · 画廊'],
       ['.archive', '手记 · 归档'],
     ]

@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import { BookmarkCheck, BookmarkPlus, ChevronDown, List } from 'lucide-react'
+import Dialog from '../layout/Dialog'
 import type { Heading } from '../../lib/markdown'
 import { fragmentText } from '../../lib/headingAnchors'
 import { readUrl } from '../../lib/articles'
@@ -7,6 +9,42 @@ import { readBookmark, removeBookmark, saveBookmark, watchBookmark, type Bookmar
 import { notify } from '../../lib/feedback'
 
 const compactReading = '(max-width: 940px), (max-width: 1024px) and (orientation: portrait)'
+
+// 静态文的顶栏由 Astro 输出，在线文则在解析完正文后才有目录。
+// 两者都由同一份章节状态驱动，断点变化时收回抽屉，不监听逐像素 resize。
+function useWideOutline(enabled: boolean, details: RefObject<HTMLDetailsElement | null>) {
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
+  const [sidebar, setSidebar] = useState(false)
+  const [expanded, setExpanded] = useState(false)
+  useEffect(() => {
+    if (!enabled) {
+      setSlot(null)
+      setExpanded(false)
+      return
+    }
+    const target = document.querySelector?.<HTMLElement>('[data-toc-slot]')
+    if (!target) return
+    const wide = document.querySelector<HTMLButtonElement>('[data-wide-reading]')
+    const desktop = matchMedia('(min-width: 941px)')
+    const large = matchMedia('(min-width: 1600px)')
+    function reset() {
+      if (large.matches && details.current) details.current.open = true
+      setSlot(desktop.matches ? target : null)
+      setSidebar(large.matches)
+      setExpanded(large.matches)
+    }
+    reset()
+    wide?.addEventListener('click', reset)
+    desktop.addEventListener('change', reset)
+    large.addEventListener('change', reset)
+    return () => {
+      wide?.removeEventListener('click', reset)
+      desktop.removeEventListener('change', reset)
+      large.removeEventListener('change', reset)
+    }
+  }, [enabled, details])
+  return { slot, sidebar, expanded, setExpanded }
+}
 
 // 只在进页或跨越断点时改变默认状态，普通 resize 不打断读者手动展开的目录。
 export function useReadingDetails(enabled = true) {
@@ -88,6 +126,8 @@ export default function Contents({ items, online = false, article }: Props) {
   const slug = article?.slug
   const saved = !!slug && bookmark?.slug === slug
   const ref = useReadingDetails(items.length > 0)
+  const { slot, sidebar, expanded, setExpanded } = useWideOutline(items.length > 0, ref)
+  const drawer = !!slot && !sidebar && expanded
   const destination = useRef<Destination>({ id: '', moving: false })
   const follow = useRef<((id: string, clicked?: boolean) => void) | null>(null)
   useEffect(() => {
@@ -240,32 +280,70 @@ export default function Contents({ items, online = false, article }: Props) {
     </button>
   )
   if (!items.length) return button ?? null
+  const links = items.map((item) => (
+    <a
+      key={item.id}
+      className={(item.sub ? 'sub ' : '') + (active === item.id ? 'active' : '')}
+      aria-current={active === item.id ? 'location' : undefined}
+      href={'#' + item.id}
+      onClick={(event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !follow.current) return
+        event.preventDefault?.()
+        if (drawer) {
+          // 先释放原生模态焦点和滚动锁，再按正文实测位置平滑定位。
+          event.currentTarget.closest('dialog')?.close()
+          setExpanded(false)
+        } else if (ref.current && matchMedia(compactReading).matches) {
+          ref.current.open = false
+        }
+        follow.current(item.id, true)
+      }}
+    >
+      {item.text}
+    </a>
+  ))
   return (
-    <div className="toc-rail">
+    <div className="toc-rail" data-sidebar={sidebar && expanded}>
+      {slot && createPortal(
+        <button
+          type="button"
+          className="wide-toggle"
+          data-toc-toggle=""
+          aria-haspopup={sidebar ? undefined : 'dialog'}
+          aria-expanded={expanded}
+          onClick={(event) => {
+            // Safari 用鼠标按按钮时不一定聚焦，先指定原生 dialog 的焦点归还位置。
+            if (!sidebar) event.currentTarget.focus({ preventScroll: true })
+            if (sidebar && ref.current) ref.current.open = true
+            setExpanded(!expanded)
+          }}
+        >
+          <List size={15} aria-hidden />
+          {sidebar ? (expanded ? '收起目录' : '展开目录') : '目录'}
+        </button>,
+        slot,
+      )}
+      {drawer && (
+        <Dialog title="文章目录" variant="toc-drawer" close={() => setExpanded(false)}>
+          <nav className="toc" aria-label="跳转至章节">{links}</nav>
+          {button}
+        </Dialog>
+      )}
       <div className="reading-stack">
         <details className="panel toc" ref={ref}>
-          <summary>
+          <summary
+            onClick={(event) => {
+              if (!sidebar || !event.currentTarget.closest('[data-wide="true"]')) return
+              event.preventDefault()
+              setExpanded(false)
+              slot?.querySelector('button')?.focus({ preventScroll: true })
+            }}
+          >
             <List size={17} />
             文章目录
             <ChevronDown size={15} />
           </summary>
-          {items.map((item) => (
-            <a
-              key={item.id}
-              className={(item.sub ? 'sub ' : '') + (active === item.id ? 'active' : '')}
-              aria-current={active === item.id ? 'location' : undefined}
-              href={'#' + item.id}
-              onClick={(event) => {
-                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !follow.current)
-                  return
-                event.preventDefault?.()
-                if (ref.current && matchMedia(compactReading).matches) ref.current.open = false
-                follow.current(item.id, true)
-              }}
-            >
-              {item.text}
-            </a>
-          ))}
+          {!drawer && links}
         </details>
         {button}
       </div>

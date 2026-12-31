@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { ArrowUpRight } from 'lucide-react'
 import { demoProps } from '../../config/projects'
+import { isPersonal } from '../../config/mode'
+import RemoteNotice from '../layout/RemoteNotice'
 import { mergeWorks, workCategory, workTitle, type WorksData } from '../../lib/showcase'
 import { useRemote } from '../../lib/remote'
 import { imageReferrerPolicy } from '../../lib/mediaPolicy'
@@ -8,10 +10,12 @@ import CredentialsCopy from './CredentialsCopy'
 import PlayableConsoleModal from './PlayableConsoleModal'
 
 export default function WorkFilterGrid() {
-  const { data } = useRemote<WorksData>('/api/works')
-  const projects = mergeWorks(data)
+  const remote = useRemote<WorksData>('/api/works')
+  const projects = mergeWorks(remote.data)
   const categories = [...new Set(projects.map(workCategory))]
   const [choice, setFilter] = useState('')
+  if (isPersonal && !projects.length)
+    return <RemoteNotice remote={remote} label="作品集">作品正在整理中，欢迎稍后再来。</RemoteNotice>
   const filter = categories.includes(choice) ? choice : ''
   const list = projects.filter((p) => !filter || workCategory(p) === filter)
   return (

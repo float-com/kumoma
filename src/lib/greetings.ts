@@ -13,6 +13,7 @@ export type Expression = keyof typeof expressions
 
 export const answers = {
   play: { text: '篮子放在茶屋前啦。接住十二颗胡桃，就够装一篮。', face: 'wink' },
+  break: { text: '嘘……偷偷休息一下吧。小胡桃好像又把秋天的果子弄丢了，要不要帮它捡回来呀？', face: 'wink' },
   recent: { text: '我给这篇手记夹了一片叶子。要看看吗？', face: 'reading' },
   resume: { text: '我把这片银杏夹在上次那页了。要接着读，还是去玩一局？', face: 'happy' },
 } as const

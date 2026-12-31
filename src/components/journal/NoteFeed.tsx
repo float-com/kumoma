@@ -3,12 +3,14 @@ import { imageReferrerPolicy } from '../../lib/mediaPolicy'
 import { useState } from 'react'
 import { ArrowUpRight, Coffee, Leaf, Radio, Sun } from 'lucide-react'
 import { notes, type Note } from '../../config/notes'
+import { isPersonal } from '../../config/mode'
+import RemoteNotice from '../layout/RemoteNotice'
 import type { OnlineNote } from '../../lib/api'
 import { useRemote } from '../../lib/remote'
 
 const moodIcons = [Sun, Leaf, Radio, Coffee]
 function useNotes(poll = 0) {
-  const { data, error, reload } = useRemote<OnlineNote[]>('/api/notes', undefined, poll)
+  const { data, error, reload, loading } = useRemote<OnlineNote[]>('/api/notes', undefined, poll)
   const remote: Note[] = (data || []).map((n) => ({
     ...n,
     id: 'note-' + n.id,
@@ -16,17 +18,20 @@ function useNotes(poll = 0) {
     image: n.image ?? undefined,
     link: n.link ?? undefined,
   }))
+  const items = isPersonal ? remote : [...remote, ...notes]
   return {
-    items: [...remote, ...notes].sort((a, b) => siteInstant(b.date).getTime() - siteInstant(a.date).getTime()),
+    items: items.sort((a, b) => siteInstant(b.date).getTime() - siteInstant(a.date).getTime()),
+    loading,
     error,
     reload,
   }
 }
 
 export function LatestNote() {
-  const {
-    items: [latest],
-  } = useNotes()
+  const feed = useNotes()
+  const [latest] = feed.items
+  if (isPersonal && !latest)
+    return <RemoteNotice compact remote={feed} label="碎碎念">新的碎碎念还在酝酿。</RemoteNotice>
   if (!latest) return null
   const date = siteDateTime(latest.date)
   return (
@@ -41,8 +46,11 @@ export function LatestNote() {
 }
 
 export default function NoteFeed() {
-  const { items, error, reload } = useNotes(45000)
+  const feed = useNotes(45000)
+  const { items, error, reload } = feed
   const [filter, setFilter] = useState('')
+  if (isPersonal && !items.length)
+    return <RemoteNotice remote={feed} label="碎碎念">下一条随记还在酝酿。</RemoteNotice>
   const tags = ['', ...new Set(items.map((n) => n.tag).filter(Boolean))]
   const active = tags.includes(filter) ? filter : ''
   const visible = items.filter((n) => !active || n.tag === active)

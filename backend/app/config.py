@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+from typing import Literal
 from urllib.parse import urlsplit
 
 from dotenv import dotenv_values
@@ -52,6 +53,7 @@ class Settings:
     cos_prefix: str = "blog"
     metrics_enabled: bool = True
     visitor_secret: str = field(default="", repr=False)
+    mode: Literal["demo", "personal"] = "demo"
 
     @property
     def visitor_key(self) -> str:
@@ -59,6 +61,8 @@ class Settings:
         return self.visitor_secret or self.secret
 
     def __post_init__(self):
+        if self.mode not in {"demo", "personal"}:
+            raise ValueError("KUMOMA_MODE 仅支持 demo 或 personal")
         if self.site_url:
             site_origin_url(self.site_url)
         if self.media_storage not in {"local", "cos"}:
@@ -106,6 +110,7 @@ class Settings:
             raise ValueError("KUMOMA_CORS_ORIGINS 请填写完整来源，或留空使用同源代理。")
         manifest = env.get("KUMOMA_STATIC_MANIFEST")
         return cls(
+            mode=env.get("KUMOMA_MODE", "demo"),
             password=password,
             secret=secret or secrets.token_urlsafe(48),
             visitor_secret=visitor_secret,

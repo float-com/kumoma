@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { Trophy, Medal, Gamepad2, FileBadge, ArrowUpRight } from 'lucide-react'
 import { resume } from '../../config/resume'
+import { isDemo, isPersonal } from '../../config/mode'
 import { certificateImage, type ResumeData, type Snapshot } from '../../lib/showcase'
 import { imageReferrerPolicy } from '../../lib/mediaPolicy'
 import { useRemote } from '../../lib/remote'
 import Dialog from '../layout/Dialog'
+import RemoteNotice from '../layout/RemoteNotice'
 import '../../styles/honors.css'
 
 const emblems = { trophy: Trophy, medal: Medal, game: Gamepad2 }
@@ -68,8 +70,10 @@ export function Honors({
 }
 
 export function AboutHonors() {
-  const { data } = useRemote<Snapshot<ResumeData>>('/api/resume')
-  const sample = !data?.configured && resume.sample
+  const remote = useRemote<Snapshot<ResumeData>>('/api/resume')
+  const { data } = remote
+  const sample = isDemo && !data?.configured && resume.sample
+  const awards = data?.configured ? data.awards : isDemo ? resume.awards : []
   return (
     <>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 mt-3 mb-5">
@@ -79,7 +83,11 @@ export function AboutHonors() {
           <ArrowUpRight size={16} />
         </a>
       </div>
-      <Honors compact awards={data?.configured ? data.awards : resume.awards} sample={sample} />
+      {isPersonal && !awards.length ? (
+        <RemoteNotice remote={remote} label="竞赛与荣誉">尚未公布竞赛与荣誉记录。</RemoteNotice>
+      ) : (
+        <Honors compact awards={awards} sample={sample} />
+      )}
     </>
   )
 }

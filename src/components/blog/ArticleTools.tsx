@@ -2,7 +2,7 @@ import { ArrowLeft, Copy, Maximize2, Minimize2 } from 'lucide-react'
 import { site } from '../../config/site'
 import { copyText } from '../../lib/feedback'
 
-// 静态页仅服务端渲染这两块标记，交互由 BlogLayout 绑定。在线阅读器由 React 驱动。
+// 两个阅读器共用一个目录按钮挂点，由已有 Contents 岛管理目录和书签。
 export function ArticleTopbar({
   hasToc,
   wide = false,
@@ -19,18 +19,21 @@ export function ArticleTopbar({
         返回技术博客
       </a>
       {hasToc && (
-        <button
-          type="button"
-          className="wide-toggle"
-          aria-pressed={wide}
-          title="切换宽屏专注阅读"
-          data-wide-reading=""
-          onClick={toggle}
-        >
-          <Maximize2 size={14} className="icon-expand" />
-          <Minimize2 size={14} className="icon-restore" />
-          <span>{wide ? '退出宽屏' : '宽屏阅读'}</span>
-        </button>
+        <div className="reader-switches">
+          <button
+            type="button"
+            className="wide-toggle"
+            aria-pressed={wide}
+            title="切换宽屏专注阅读"
+            data-wide-reading=""
+            onClick={toggle}
+          >
+            <Maximize2 size={14} className="icon-expand" />
+            <Minimize2 size={14} className="icon-restore" />
+            <span>{wide ? '退出宽屏' : '宽屏阅读'}</span>
+          </button>
+          <span data-toc-slot="" />
+        </div>
       )}
     </div>
   )

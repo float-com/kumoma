@@ -1,6 +1,6 @@
 ---
 import { ArrowUpRight, BookmarkMinus, LockKeyhole } from 'lucide-react'
-import { achievements, keepsakes } from '../../config/achievements'
+import { achievements, keepsakes, publicAchievements } from '../../config/achievements'
 import CodeLabel from '../layout/CodeLabel.astro'
 
 // 三层印版共用轮廓。未收集时只印线稿，解锁后填上纸色与局部套色。
@@ -35,6 +35,11 @@ const plates = {
     color: 'M27 6H51L50 14H28ZM36 29L39 37L48 38L41 44L43 53L36 48L28 53L30 44L23 38L32 37Z',
     lines: 'M25 19H53M24 23Q42 26 54 22M52 44V53M48 49H56M52 30V36M49 33H55M62 7V17M57 12H67',
   },
+  slacker: {
+    paper: 'M32 55C12 59 4 43 7 26C9 12 24 10 29 19C35 32 18 34 19 24C13 30 21 41 30 38ZM30 55C24 48 27 38 35 33L33 21L36 8Q44 9 46 16L53 8L56 19Q61 22 62 27L69 30Q68 37 56 38L56 53L46 59H28Q24 55 30 55Z',
+    color: 'M29 50C12 54 6 38 11 25Q13 15 23 17Q30 19 27 25Q25 28 23 25C15 16 9 40 28 43ZM38 18L38 13L42 17ZM44 44Q50 37 58 39Q67 40 65 49C64 55 59 57 56 61Q45 58 44 50Z',
+    lines: 'M37 30Q40 36 51 36M54 25h.8m-.4-1v2M63 29l4 2M39 40Q48 41 48 46Q46 50 38 46M33 55Q34 49 40 50L45 55Q49 55 48 58M53 44Q50 51 56 58Q62 48 58 43M54 39Q53 35 57 34',
+  },
 }
 ---
 
@@ -45,7 +50,8 @@ const plates = {
       <h2 id="badges-title">云隙银杏手账</h2>
     </div>
     <span class="badge-count" aria-live="polite" aria-atomic="true">
-      已收集 <b>0</b> / {achievements.length}
+      已收集 <b>0</b> / {publicAchievements.length}
+      <span data-secret-count hidden>+ 1 隐藏</span>
     </span>
   </header>
   <div class="album">
@@ -56,20 +62,25 @@ const plates = {
           achievements.map((a, index) => {
             const plate = plates[a.id]
             const item = keepsakes[a.id]
+            const secret = 'hidden' in a && a.hidden
             return (
-              <li data-badge={a.id}>
+              <li data-badge={a.id} class:list={{ mystery: secret }}>
                 <div class="badge-imprint" aria-hidden="true">
                   <svg viewBox="0 0 78 68" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    {secret && (
+                      <path class="clue" d="M30 62Q40 57 39 47C32 35 9 38 8 24Q6 17 15 18Q15 8 25 11Q34 4 37 16L40 28L43 14Q47 6 54 11Q64 9 64 18Q73 19 69 26C65 37 49 34 39 47ZM16 21Q28 25 39 47Q49 26 62 21M26 16Q37 32 39 47Q42 30 53 16" />
+                    )}
                     <path class="ink-paper" d={plate.paper} />
                     <path class="ink-color" d={plate.color} />
-                    <path d={plate.lines} stroke-width="1.9" />
+                    <path class="ink-lines" d={plate.lines} stroke-width="1.9" />
                   </svg>
                   <LockKeyhole className="badge-lock" size={14} />
                 </div>
                 <div class="badge-text">
-                  <strong>{a.name}</strong>
+                  {secret && <strong class="clue">？？？</strong>}
+                  <strong class="badge-name">{a.name}</strong>
                   <span class="keepsake"><span class="sr-only">已收集</span>{item.name}</span>
-                  <span class="badge-index"><span class="sr-only">待收集</span>NO. 0{index + 1}</span>
+                  {!secret && <span class="badge-index"><span class="sr-only">待收集</span>NO. 0{index + 1}</span>}
                   <small class="badge-hint">{a.hint}</small>
                   <small class="badge-quote">「{item.quote}」</small>
                 </div>
@@ -128,10 +139,12 @@ const plates = {
     const cabinet = document.querySelector('.badge-cabinet')
     if (!cabinet) return
     const count = cabinet.querySelector('.badge-count b')!
+    const secret = cabinet.querySelector<HTMLElement>('[data-secret-count]')!
     const items = cabinet.querySelectorAll<HTMLElement>('[data-badge]')
     function update() {
       const earned = badges()
-      count.textContent = String(earned.size)
+      secret.hidden = !earned.has('slacker')
+      count.textContent = String(earned.size - (secret.hidden ? 0 : 1))
       for (const item of items) item.classList.toggle('earned', earned.has(item.dataset.badge as AchievementId))
     }
     update()
@@ -193,6 +206,9 @@ const plates = {
   }
   .badge-count b {
     font: 700 27px var(--condensed);
+    color: var(--tea);
+  }
+  [data-secret-count] {
     color: var(--tea);
   }
   .album {
@@ -347,6 +363,8 @@ const plates = {
     text-wrap: balance;
   }
   .earned :global(.badge-lock),
+  .earned .clue,
+  .mystery:not(.earned) :is(.ink-paper, .ink-color, .ink-lines, .badge-name),
   .earned :is(.badge-index, .badge-hint),
   li:not(.earned) :is(.keepsake, .badge-quote) {
     display: none;
@@ -479,6 +497,10 @@ const plates = {
     }
     .badge-count {
       font-size: 12px;
+      text-align: right;
+    }
+    [data-secret-count]:not([hidden]) {
+      display: block;
     }
     .leaf-note {
       width: 94%;
@@ -487,5 +509,19 @@ const plates = {
     .bookmark-actions .btn {
       padding-inline: 14px;
     }
+  }
+  .badges li.mystery {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    text-align: left;
+    padding: 8px 14px;
+    grid-column: 1 / -1;
+  }
+  .mystery .badge-imprint {
+    margin: 0;
+    flex: none;
   }
 </style>

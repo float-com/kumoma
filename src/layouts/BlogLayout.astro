@@ -31,15 +31,17 @@ interface Props {
   relatedPosts?: PostSummary[]
 }
 const { post, headings, previous, next, relatedPosts = [] } = Astro.props
-const hasToc = headings.some((heading) => heading.depth === 2 || heading.depth === 3)
+const toc = headings
+  .filter((h) => h.depth === 2 || h.depth === 3)
+  .map((h) => ({ id: h.slug, text: h.text, sub: h.depth === 3 }))
 const { title, summary, date, category, tags, words, minutes } = postInfo(post)
 const { originalUrl, migratedFrom, cover, updatedDate } = post.data
 ---
 
 <BaseLayout title={title} description={summary} image={cover}>
   <ReadingProgress slot="reading-progress" />
-  <ArticleTopbar hasToc={hasToc} />
-  <div class="article-grid" data-article-grid>
+  <ArticleTopbar hasToc={toc.length > 0} />
+  <div class="article-grid" data-article-grid="static" data-wide="false">
     <article class="article panel">
       <header class="article-heading">
         <div class="tags">
@@ -68,7 +70,7 @@ const { originalUrl, migratedFrom, cover, updatedDate } = post.data
         )
       }
       <div class="reading-tools">
-        <TocSidebar headings={headings} slug={post.id} title={title} />
+        <TocSidebar items={toc} slug={post.id} title={title} />
         {post.data.series && <span data-series-position></span>}
       </div>
       <div class="prose" data-zoom data-static-post={post.id}>
@@ -142,7 +144,7 @@ const { originalUrl, migratedFrom, cover, updatedDate } = post.data
   import { copyText } from '../lib/feedback'
 
   onPage((signal) => {
-    const grid = document.querySelector<HTMLElement>('[data-article-grid]')
+    const grid = document.querySelector<HTMLElement>('[data-article-grid="static"]')
     if (!grid) return
     const wideBtn = document.querySelector<HTMLButtonElement>('[data-wide-reading]')
     if (wideBtn) {

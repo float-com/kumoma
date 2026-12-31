@@ -128,6 +128,9 @@ def registry(settings: Settings) -> list[dict] | None:
     built = ROOT.parent / "dist/static-posts.json"
     if settings.manifest:
         entries = json.loads(settings.manifest.read_text("utf-8"))
+    elif settings.mode == "personal":
+        # 无构建产物时也必须同步空清单，清除旧版静态登记，不动在线正文。
+        entries = json.loads(built.read_text("utf-8")) if built.is_file() else []
     elif settings.sources and settings.sources.is_dir():
         entries = [
             {

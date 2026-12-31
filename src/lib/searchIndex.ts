@@ -1,4 +1,4 @@
-import { navigation, site } from '../config/site'
+import { navigation, site } from '../config/site.ts'
 
 export type SearchItem = { title: string; type: string; keywords: string; href: string }
 

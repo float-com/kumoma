@@ -5,6 +5,8 @@ import type { PostSummary } from '../../lib/api'
 import { mergePosts, type Listing } from '../../lib/articles'
 import { copyText } from '../../lib/feedback'
 import PostList from './PostList'
+import { isPersonal } from '../../config/mode'
+import RemoteNotice from '../layout/RemoteNotice'
 
 const readers = [
   ['Follow', '选择添加订阅，粘贴地址，确认关注云隙。'],
@@ -13,7 +15,8 @@ const readers = [
 ]
 
 export default function RssChannel({ posts }: { posts: Listing[] }) {
-  const { data, error } = useRemote<PostSummary[]>('/api/posts')
+  const remote = useRemote<PostSummary[]>('/api/posts')
+  const { data, error } = remote
   const articles = mergePosts(posts, data)
   const [origin, setOrigin] = useState('')
   const [copied, setCopied] = useState(false)
@@ -58,7 +61,7 @@ export default function RssChannel({ posts }: { posts: Listing[] }) {
         <div className="feed-foot">
           <span className={'status cut' + (data && !error ? ' online' : '')} role="status">
             <i />
-            {error ? '静态归档' : data ? '动态更新' : '读取中'}
+            {error ? (isPersonal ? '暂时离线' : '静态归档') : data ? '动态更新' : '读取中'}
           </span>
           <a href={path} target="_blank" rel="noopener" className="more">
             <FileCode2 size={15} />
@@ -88,9 +91,11 @@ export default function RssChannel({ posts }: { posts: Listing[] }) {
           <h2>最新手记</h2>
           <span className="mono">{articles.length} 篇 · 按发布时间排列</span>
         </div>
-        {error && <p className="sync-info">暂时无法连接在线文库，当前展示静态归档。</p>}
+        {!isPersonal && error && <p className="sync-info">暂时无法连接在线文库，当前展示静态归档。</p>}
         {articles.length ? (
           <PostList posts={articles} />
+        ) : isPersonal ? (
+          <RemoteNotice remote={remote} label="在线文库">第一篇手记还在路上。</RemoteNotice>
         ) : (
           <p className="sync-info">第一篇手记还在路上。</p>
         )}

@@ -1,6 +1,7 @@
 import { projects, kinds, flagship, fullstack, type Project } from '../config/projects.ts'
 import { resume, type Resume } from '../config/resume.ts'
 import { resumePdf } from './resume.ts'
+import { isDemo, isPersonal } from '../config/mode.ts'
 import type { Asset } from '../config/assets'
 
 export type Snapshot<T> = T & {
@@ -116,12 +117,13 @@ export function mergeWorks(data?: WorksData): ListedWork[] {
   const shadowed = new Set([...(data?.hidden_static_slugs ?? []), ...items.map((w) => w.slug)])
   return [
     ...items.map((item) => ({ ...item, href: workUrl(item.slug) })),
-    ...projects.filter((p) => !shadowed.has(p.slug)).map(staticWork),
+    ...(isDemo ? projects.filter((p) => !shadowed.has(p.slug)).map(staticWork) : []),
   ]
 }
 
 export function mergeAssets(data: AssetsData | undefined, defaults: readonly Asset[]): AssetItem[] {
   const items = data?.items ?? []
+  if (isPersonal) return [...items]
   const shadowed = new Set([...(data?.hidden_static_ids ?? []), ...items.map((a) => a.id)])
   return [...items, ...defaults.filter((a) => !shadowed.has(a.id)).map((a) => ({ ...a, file: a.file || '' }))]
 }
@@ -129,13 +131,16 @@ export function mergeAssets(data: AssetsData | undefined, defaults: readonly Ass
 export function homeWorks(data?: WorksData, all = mergeWorks(data)) {
   const find = (slug?: string) => all.find((w) => w.slug === slug)
   const pinned = find(data?.secondary_slug)
-  const main = find(data?.featured_slug) ?? find(flagship.slug) ?? all.find((w) => w !== pinned) ?? all[0]
+  const main = find(data?.featured_slug) ?? (isDemo ? find(flagship?.slug) : undefined)
+    ?? all.find((w) => w !== pinned) ?? all[0]
   const rest = all.filter((w) => w.slug !== main?.slug)
-  const secondary = rest.find((w) => w === pinned) ?? rest.find((w) => w.slug === fullstack.slug) ?? rest[0]
+  const secondary = rest.find((w) => w === pinned)
+    ?? (isDemo ? rest.find((w) => w.slug === fullstack?.slug) : undefined) ?? rest[0]
   return { main, secondary }
 }
 
 export function resumeTools(pdf?: string, staticFile = resume.pdfUrl) {
+  if (isPersonal) return { download: pdf?.trim() || '', print: '打印简历', sample: false }
   const download = pdf?.trim() || resumePdf(staticFile)
   return { download: download || '/files/resume.pdf', print: '打印简历', sample: !download }
 }

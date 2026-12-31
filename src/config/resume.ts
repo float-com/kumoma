@@ -1,3 +1,5 @@
+import { isPersonal } from './mode.ts'
+
 // 将 PDF 按栏目填进这里。核实时间与名次后再将 sample 改成 false。
 export interface Experience {
   title: string
@@ -36,7 +38,11 @@ export interface Resume {
   timeline: { year: string; event: string }[]
 }
 
-export const resume: Resume = {
+export const resume: Resume = isPersonal ? {
+  sample: false, name: '', headline: '', intro: '', pdfUrl: '',
+  meta: { location: '', status: '', email: '', github: '' },
+  education: [], awards: [], skillGroups: [], experiences: [], timeline: [],
+} : {
   sample: true,
   name: '云隙',
   headline: '后端开发 / 独立游戏开发',

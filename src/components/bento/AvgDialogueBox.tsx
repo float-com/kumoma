@@ -4,10 +4,13 @@ import {
   Bookmark,
   BookOpen,
   ChevronsRight,
+  Coffee,
   Gamepad2,
   MessageCircleMore,
 } from 'lucide-react'
 import { site } from '../../config/site'
+import { isPersonal } from '../../config/mode'
+import { openEasterGame } from '../../lib/easterGame'
 import { useRemote } from '../../lib/remote'
 import { homeWorks, mergeWorks, workTitle, type WorksData } from '../../lib/showcase'
 import {
@@ -80,6 +83,7 @@ export default function AvgDialogueBox({ latestPost }: { latestPost?: LatestPost
     face: 'default',
   })
   const [asking, setAsking] = useState(false)
+  const [hasGame, setHasGame] = useState(!isPersonal)
   const trigger = useRef<HTMLButtonElement>(null)
   const previous = useRef(cue)
   const heard = useRef(new Set<string>())
@@ -180,6 +184,18 @@ export default function AvgDialogueBox({ latestPost }: { latestPost?: LatestPost
     if (reply === 'resume' && !bookmark) speak({ kind: 'question', ...askGreeting(new Date()) })
   }, [bookmark, reply, speak])
 
+  // 复用橱窗的公开目录信号，展开问句时不额外发起请求。
+  useEffect(() => {
+    if (!asking || isPersonal) return
+    const shelf = document.querySelector?.<HTMLElement>('.game[data-has-playable]')
+    if (!shelf) return
+    const sync = () => setHasGame(shelf.dataset.hasPlayable === 'true')
+    sync()
+    const observer = new MutationObserver(sync)
+    observer.observe(shelf, { attributes: true, attributeFilter: ['data-has-playable'] })
+    return () => observer.disconnect()
+  }, [asking])
+
   // 仅询问试玩时读取当前目录，不给首页和读书话题增加请求。
   const works = useRemote<WorksData>(reply === 'play' ? '/api/works' : '')
   const available = works.data
@@ -190,7 +206,7 @@ export default function AvgDialogueBox({ latestPost }: { latestPost?: LatestPost
   const game = list.find((work) => work.playable?.play)
   const pick = game ?? (available && homeWorks(available, list).main)
   const line = reply !== 'play' ? cue.text
-    : works.loading ? '让我翻翻今天的游戏卡带……'
+    : works.loading ? (hasGame ? '让我翻翻今天的游戏卡带……' : '让我翻翻今天的作品集……')
     : game ? answers.play.text
     : pick ? `今天想带你看看《${workTitle(pick)}》，要一起去吗？`
     : '来逛逛作品集吧，说不定会有新的发现。'
@@ -368,7 +384,7 @@ export default function AvgDialogueBox({ latestPost }: { latestPost?: LatestPost
             <div className="kumo-topics" role="group" aria-label="选择话题">
               <button type="button" aria-pressed={reply === 'play'} onClick={() => choose('play')}>
                 <Gamepad2 size={16} />
-                想玩一会
+                {hasGame ? '想玩一会' : '有什么推荐作品'}
               </button>
               <button type="button" aria-pressed={reply === 'recent'} onClick={() => choose('recent')}>
                 <BookOpen size={16} />
@@ -391,9 +407,18 @@ export default function AvgDialogueBox({ latestPost }: { latestPost?: LatestPost
                 <MessageCircleMore size={16} />
                 随便聊聊
               </button>
+              <button type="button" aria-pressed={reply === 'break'} onClick={() => choose('break')}>
+                <Coffee size={16} />
+                今天想摸鱼一下……
+              </button>
             </div>
             {reply && (
               <div className="kumo-reply">
+                {reply === 'break' && (
+                  <button type="button" className="btn primary cut" onClick={openEasterGame}>
+                    <Gamepad2 size={16} />开始摸鱼
+                  </button>
+                )}
                 {reply === 'play' && game?.playable ? (
                   <>
                     <a

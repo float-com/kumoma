@@ -20,10 +20,18 @@ export const achievements = [
     hint: '试着在 Kumo 的头像上敲几下。',
     detail: '听到了藏在云后的悄悄话。',
   },
+  {
+    id: 'slacker',
+    hidden: true,
+    name: '秋日摸鱼专家',
+    hint: '和窗边的向导聊聊，或去逗一逗落叶间的小松鼠。',
+    detail: '偶尔偷个懒，也能捡到秋天呢。',
+  },
 ] as const
 
 export type AchievementId = (typeof achievements)[number]['id']
 export const achievementKey = 'kumoma-achievements'
+export const publicAchievements = achievements.filter((badge) => !('hidden' in badge && badge.hidden))
 
 // 纪念笺跟随原来的成就 ID 解锁，无需为旧访客迁移或另存一份进度。
 export const keepsakes = {
@@ -33,4 +41,5 @@ export const keepsakes = {
   signal: { name: '小信封', quote: '收到。隔着云也能听见。' },
   light: { name: '卡带票根', quote: '把刚才的光收进口袋。' },
   knock: { name: '星星罐', quote: '再小声一点，它们快醒了。' },
+  slacker: { name: '秋日胡桃印', quote: '偶尔偷个懒，也能捡到秋天呢。' },
 } as const satisfies Record<AchievementId, { name: string; quote: string }>

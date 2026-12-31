@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { api, ApiError, errorText, type Media } from '../../lib/api'
+import { isPersonal } from '../../config/mode'
 import type { Snapshot } from '../../lib/showcase'
 import type { SettingKey, SettingsProps } from './studioTabs'
 import { uploadManaged, type UploadKind } from './mediaUpload'
@@ -121,12 +122,12 @@ export function useSiteSettings<T extends object>(
 
   async function save(reset = false) {
     if (!saved || !value || conflict) return false
-    if (
-      reset &&
-      (section !== 'resume' ||
-        !confirm('确定还原为默认示例？当前在线简历和未保存的修改会被替换，已上传文件保留在图床。'))
-    )
-      return false
+    if (reset) {
+      const prompt = isPersonal
+        ? '确定清空在线简历？已发布的简历将下架，未保存的修改会丢失，已上传文件保留在图床。'
+        : '确定还原为默认示例？当前在线简历和未保存的修改会被替换，已上传文件保留在图床。'
+      if (section !== 'resume' || !confirm(prompt)) return false
+    }
     return perform('save', async (signal) => {
       const body = { ...(reset ? { reset: true } : value), expected_updated_at: saved.version }
       const data = await api<ResponseData<T>>('/api/studio/' + section, { token, method: 'PUT', signal, body })
@@ -152,7 +153,9 @@ export function useSiteSettings<T extends object>(
       setMessage(
         updated
           ? `已保存，已同步更新 ${updated.resume} 条简历经历、${updated.posts} 篇关联文章。`
-          : reset ? '已还原为默认示例。' : '已保存，公开页面已更新。',
+          : reset
+            ? isPersonal ? '已清空在线简历。' : '已还原为默认示例。'
+            : '已保存，公开页面已更新。',
       )
     })
   }

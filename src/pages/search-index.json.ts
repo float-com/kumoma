@@ -1,9 +1,11 @@
 import { assets } from '../config/assets'
+import { isPersonal } from '../config/mode'
 import { projects, projectTitle } from '../config/projects'
 import { posts } from '../lib/blog'
 import { navigationEntries, type SearchItem } from '../lib/searchIndex'
 
 export async function GET() {
+  if (isPersonal) return Response.json(navigationEntries)
   const entries: SearchItem[] = [
     ...projects.map((p) => ({
       title: projectTitle(p),

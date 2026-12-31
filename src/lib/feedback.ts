@@ -5,6 +5,7 @@ export type Notice = {
   detail?: string
   kind: 'copy' | 'note' | 'warning' | 'achievement'
   merged?: boolean
+  secret?: boolean
 }
 
 export function notify(title: string, kind: Notice['kind'], detail?: string) {
@@ -67,11 +68,16 @@ export function watchAchievements(show: (notice: Notice, finished: () => void) =
       if (busy()) return
       const first = pending.values().next().value
       if (!first) return
+      const secret = pending.get('slacker')
       const notice =
         pending.size > 1
-          ? { title: `收下 ${pending.size} 枚徽章`, merged: true }
+          ? {
+              title: `收下 ${pending.size} 枚徽章`,
+              merged: true,
+              ...(secret && { detail: secret.name + ' · ' + secret.detail }),
+            }
           : { title: first.name, detail: first.detail }
-      dismiss = show({ ...notice, kind: 'achievement' }, () => {
+      dismiss = show({ ...notice, kind: 'achievement', ...(secret && { secret: true }) }, () => {
         pending.clear()
         dismiss = undefined
       })

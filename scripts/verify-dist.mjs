@@ -5,10 +5,19 @@ import { resolve, sep } from 'node:path'
 import { checkBlogTree } from '../src/lib/staticBlog.ts'
 import { checkEditorBudget, checkRegistry, hasAsset, linkedChunks, scanDocument } from './static-audit.mjs'
 import { navigation } from '../src/config/site.ts'
+import { parseKumomaMode } from '../src/config/mode.ts'
+import { navigationEntries } from '../src/lib/searchIndex.ts'
 import { resume } from '../src/config/resume.ts'
 import { resumePdf } from '../src/lib/resume.ts'
 import { footerSheets } from '../src/lib/footerSprites.ts'
 
+const metadata = JSON.parse(await readFile('.astro/kumoma-mode.json', 'utf8'))
+if (typeof metadata?.mode !== 'string') throw Error('构建缺少站点模式，请重新构建')
+const mode = parseKumomaMode(metadata.mode)
+if (process.env.PUBLIC_KUMOMA_MODE !== undefined && process.env.PUBLIC_KUMOMA_MODE !== mode)
+  throw Error('指定的站点模式与最近一次构建不符')
+console.log('构建模式 ' + mode)
+const personal = mode === 'personal'
 checkBlogTree('src/content/blog')
 const generated = new Map()
 const root = resolve('dist')
@@ -20,6 +29,19 @@ const paths = new Map()
 const files = await readdir(root, { recursive: true })
 const actualNames = new Set(files)
 const documents = files.filter((f) => /\.(html|css|svg)$/.test(f))
+if (personal) {
+  for (const name of files) {
+    const path = name.split(sep).join('/')
+    if (/^(blog|works)\/.+\.html$/.test(path) &&
+      !['blog/index.html', 'blog/read/index.html', 'works/index.html', 'works/view/index.html'].includes(path))
+      throw Error('个人站不应生成静态详情页 ' + path)
+    if (path === 'files/resume.pdf') throw Error('个人站不应包含默认简历附件')
+    if (!/\.(html|js|json|xml)$/.test(path) || path.startsWith('demos/')) continue
+    const body = await readFile(resolve(root, name), 'utf8')
+    const found = body.match(/示例大学|蓝桥杯 · C\+\+ 组|校园程序设计竞赛|杭州 · 可远程|kumoma_guest|kumoma-demo|hello@example\.com|茶笺手账|墨迹搬运工|像素匣|Rust 节点实验|ginkgo-breeze|秋日背包图标|云隙对话界面|独立游戏原型迭代中|\/files\/resume\.pdf/)
+    if (found) throw Error('个人站残留示例数据 ' + path + ' · ' + found[0])
+  }
+}
 for (const file of files) {
   if (/(^|[\\/])(?:CODEX[^\\/]*_PROMPT\.md|backend|[^\\/]*\.db(?:-wal|-shm)?|\.env[^\\/]*)$/i.test(file)) {
     throw Error(`构建目录中有不应公开的文件 ${file}`)
@@ -27,6 +49,7 @@ for (const file of files) {
 }
 for (const pathname of [
   '/index.html',
+  '/demos/xiaohutao/index.html',
   '/guestbook/',
   '/notes/',
   '/studio/',
@@ -61,7 +84,7 @@ const heroResume = home.match(/<a\b[^>]*\bhero-resume\b[^>]*>[\s\S]*?<\/a>/)?.[0
 if (!heroResume?.includes('href="/resume/"') || !heroResume.includes('在线简历'))
   throw Error('首页 Hero 缺少在线简历按钮')
 const cv = await readFile(resolve(root, 'resume/index.html'), 'utf8')
-for (const id of ['education', 'honors', 'skills', 'projects', 'timeline']) {
+for (const id of personal ? [] : ['education', 'honors', 'skills', 'projects', 'timeline']) {
   if (!cv.includes(`<section id="${id}"`) || !cv.includes(`href="#${id}"`))
     throw Error('简历目录链接或栏目缺失 ' + id)
 }
@@ -70,16 +93,18 @@ if (
   !player.includes('data-compact="true"') ||
   !player.includes('data-playing="false"') ||
   cv.includes('点击任意处播放') ||
-  !cv.includes('data-print-resume')
+  (!personal && !cv.includes('data-print-resume'))
 )
   throw Error('请检查简历首屏的静默、折叠及打印入口')
 const sample = '/files/resume.pdf'
 const pdf = resumePdf(resume.pdfUrl) || sample
 const download = cv.match(/<a\b[^>]*data-download-resume[^>]*>/)?.[0]
-if (!download?.includes(`href="${pdf}"`) || !download.includes(' download') ||
-  !cv.includes('保存 PDF') || !cv.includes('打印简历'))
+if (personal && (download || !cv.includes('data-content-state="loading"')))
+  throw Error('个人站简历应等待在线数据，无默认下载')
+if (!personal && (!download?.includes(`href="${pdf}"`) || !download.includes(' download') ||
+  !cv.includes('保存 PDF') || !cv.includes('打印简历')))
   throw Error('简历保存或打印入口与配置不一致')
-for (const path of new Set([sample, pdf])) {
+for (const path of personal ? [] : new Set([sample, pdf])) {
   const file = await readFile(resolve(root, '.' + path))
   if (file.toString('ascii', 0, 5) !== '%PDF-' || !file.subarray(-1024).includes('%%EOF'))
     throw Error('简历 PDF 缺失或文件不完整 ' + path)
@@ -88,11 +113,17 @@ for (const path of new Set([sample, pdf])) {
 const workView = await readFile(resolve(root, 'works/view/index.html'), 'utf8')
 if (!/name="robots" content="noindex,nofollow"/.test(workView) || !workView.includes('OnlineWorkView'))
   throw Error('在线作品入口缺少 noindex 或动态详情组件')
-for (const file of files.filter((name) => /sitemap.*\.xml$/.test(name))) {
-  if ((await readFile(resolve(root, file), 'utf8')).includes('/works/view/'))
+const sitemaps = files.filter((name) => /sitemap.*\.xml$/.test(name))
+if (!sitemaps.some((name) => /sitemap-\d+\.xml$/.test(name))) throw Error('缺少站点地图')
+for (const file of sitemaps) {
+  const xml = await readFile(resolve(root, file), 'utf8')
+  if (personal && /\/(?:works|blog)\/[^<\s]/.test(xml)) throw Error('个人站地图残留详情链接 ' + file)
+  if (xml.includes('/works/view/'))
     throw Error('在线作品入口不应进入站点地图')
 }
 const feed = await readFile(resolve(root, 'rss.xml'), 'utf8')
+if (personal && (!/<channel>[\s\S]*<\/channel>/.test(feed) || /<item\b|\/(?:works|blog)\/[^<\s]/.test(feed)))
+  throw Error('个人站静态 RSS 应仅含空频道')
 if (
   files.includes('rss.xsl') ||
   /xml-stylesheet|rss\.xsl/i.test(feed) ||
@@ -223,6 +254,8 @@ console.log(
 
 const search = JSON.parse(await readFile(resolve(root, 'search-index.json'), 'utf8'))
 if (!Array.isArray(search)) throw Error('search-index.json 必须是搜索条目数组')
+if (personal && JSON.stringify(search) !== JSON.stringify(navigationEntries))
+  throw Error('个人站静态搜索只能包含导航')
 const indexed = new Set()
 for (const [i, item] of search.entries()) {
   const source = `search-index.json[${i}]`
@@ -247,6 +280,7 @@ if (
   throw Error('search-index.json 缺少在线简历或搜索关键词')
 
 const registry = JSON.parse(await readFile(resolve(root, 'static-posts.json'), 'utf8'))
+if (personal && (!Array.isArray(registry) || registry.length !== 0)) throw Error('个人站静态登记必须为空')
 for (const slug of checkRegistry(registry, generated)) {
   const path = `/blog/${slug}/`
   if (!indexed.has(path)) throw Error('search-index.json 缺少静态文章 ' + path)

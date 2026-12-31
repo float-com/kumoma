@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { navigate } from 'astro:transitions/client'
 import { Search, Shuffle } from 'lucide-react'
+import { isDemo, isPersonal } from '../../config/mode'
 import { useRemote, useStudioPreview } from '../../lib/remote'
 import { useLiveSetting } from '../../lib/useLiveSetting'
 import { columnsOf, readUrl, mergePosts, filterPosts } from '../../lib/articles'
@@ -11,11 +12,13 @@ import type { EditorEntry, PostSummary } from '../../lib/api'
 import PostList, { type Post } from './PostList'
 import Bookshelf from './Bookshelf'
 import TagPicker from './TagPicker'
+import RemoteNotice from '../layout/RemoteNotice'
 
 const batch = 30
 
 export default function BlogFilter({ posts: staticPosts }: { posts: Post[] }) {
-  const { data, error, reload, loading } = useRemote<PostSummary[]>('/api/posts')
+  const remote = useRemote<PostSummary[]>('/api/posts')
+  const { data, error, reload, loading } = remote
   const settings = useLiveSetting<Shelf>('columns')
   const studio = useStudioPreview<EditorEntry[]>('/api/studio/posts')
   const privateEntries = useMemo(
@@ -55,6 +58,7 @@ export default function BlogFilter({ posts: staticPosts }: { posts: Post[] }) {
   const scoped = useMemo(() => (category ? filterPosts(posts, category, [], '') : posts), [posts, category])
   const counts = useMemo(() => tagCounts(scoped, selectedTags), [scoped, selectedTags])
   const results = filterPosts(scoped, '', selectedTags, query)
+  const noPosts = isPersonal && !posts.length
 
   function switchView(own = false) {
     setPrivateOnly(own)
@@ -152,7 +156,7 @@ export default function BlogFilter({ posts: staticPosts }: { posts: Post[] }) {
           </button>
         </div>
       )}
-      {error && (
+      {isDemo && error && (
         <p className="sync-info">
           在线文章暂时无法同步，静态文章仍可阅读。{' '}
           <button type="button" onClick={reload}>
@@ -161,7 +165,11 @@ export default function BlogFilter({ posts: staticPosts }: { posts: Post[] }) {
         </p>
       )}
       <section className="panel blog-results">
-        <PostList posts={results.slice(0, shown)} />
+        {noPosts ? (
+          <RemoteNotice remote={remote} label="公开文章">还没有公开文章，稍后再来看看吧。</RemoteNotice>
+        ) : (
+          <PostList posts={results.slice(0, shown)} />
+        )}
         {results.length > shown && (
           <div className="blog-more">
             <button className="btn outline" type="button" onClick={() => setShown(shown + batch)}>
@@ -172,7 +180,7 @@ export default function BlogFilter({ posts: staticPosts }: { posts: Post[] }) {
             </button>
           </div>
         )}
-        {!results.length && (
+        {!noPosts && !results.length && (
           <div className="empty">
             没有匹配的文章。
             <button

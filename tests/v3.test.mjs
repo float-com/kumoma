@@ -4,7 +4,7 @@ import { readUrl, validSlug } from '../src/lib/articles.ts'
 import { importMarkdown, parseMarkdown } from '../src/lib/importMarkdown.ts'
 import { greeting, secretLine } from '../src/lib/greetings.ts'
 import { uploadSummary } from '../src/lib/api.ts'
-import { achievements } from '../src/config/achievements.ts'
+import { achievements, publicAchievements } from '../src/config/achievements.ts'
 import { bilibiliPlayer, localVideo } from '../src/lib/video.ts'
 import { projects } from '../src/config/projects.ts'
 import { stat } from 'node:fs/promises'
@@ -111,7 +111,8 @@ test('Kumo 六段本地问候无缝衔接，隐藏台词和第六枚徽章独立
   for (let hour = 0; hour < 24; hour++)
     assert.equal(greeting(hour), all[starts.findLastIndex((start) => hour >= start)])
   assert(!all.includes(secretLine))
-  assert.equal(achievements.length, 6)
+  assert.equal(publicAchievements.length, 6)
+  assert.equal(achievements.length, 7)
   assert.equal(achievements.find((a) => a.id === 'knock').name, '轻叩云扉')
 })
 

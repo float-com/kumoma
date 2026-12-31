@@ -1,13 +1,16 @@
 import { useEffect, useState, useMemo } from 'react'
 import { ZoomIn } from 'lucide-react'
 import { assets as defaults } from '../../config/assets'
+import { isPersonal } from '../../config/mode'
+import RemoteNotice from '../layout/RemoteNotice'
 import { mergeAssets, type AssetsData } from '../../lib/showcase'
 import { useRemote } from '../../lib/remote'
 import { imageReferrerPolicy } from '../../lib/mediaPolicy'
 import AssetLightbox from './AssetLightbox'
 
 export default function AssetGallery() {
-  const { data } = useRemote<AssetsData>('/api/assets')
+  const remote = useRemote<AssetsData>('/api/assets')
+  const { data } = remote
   const assets = useMemo(() => mergeAssets(data, defaults), [data])
   const categories = [...new Set(assets.map((a) => a.category))]
   const [choice, setFilter] = useState('')
@@ -26,6 +29,8 @@ export default function AssetGallery() {
     addEventListener('hashchange', sync)
     return () => removeEventListener('hashchange', sync)
   }, [])
+  if (isPersonal && !assets.length)
+    return <RemoteNotice remote={remote} label="素材库">素材正在整理中，欢迎稍后再来。</RemoteNotice>
   return (
     <>
       <div className="filters" role="group" aria-label="素材分类">

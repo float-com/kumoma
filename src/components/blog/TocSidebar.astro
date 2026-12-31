@@ -1,15 +1,12 @@
 ---
-import type { MarkdownHeading } from 'astro'
+import type { Heading } from '../../lib/markdown'
 import Contents from './Contents'
 interface Props {
-  headings: MarkdownHeading[]
+  items: Heading[]
   slug: string
   title: string
 }
-const { headings, slug, title } = Astro.props
-const items = headings
-  .filter((h) => h.depth === 2 || h.depth === 3)
-  .map((h) => ({ id: h.slug, text: h.text, sub: h.depth === 3 }))
+const { items, slug, title } = Astro.props
 ---
 
 <Contents client:load items={items} article={{ slug, title }} />

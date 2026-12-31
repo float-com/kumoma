@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { ArrowUpRight, RefreshCw, Save } from 'lucide-react'
 import { defaultResume, type ResumeData, type WorksData, type AssetsData } from '../../lib/showcase'
 import { siteDateTime } from '../../lib/siteDate'
+import { isPersonal } from '../../config/mode'
 import type { SettingsProps } from './studioTabs'
 import { useSiteSettings } from './useSiteSettings'
 import CatalogDesk from './CatalogDesk'
@@ -54,7 +55,7 @@ export default function SettingsDesk(props: SettingsProps) {
                 ? '尚未载入'
                 : state.configured
                   ? '线上版本 · ' + siteDateTime(state.version || '')
-                  : '正在使用默认示例'}
+                  : isPersonal ? '尚未发布' : '正在使用默认示例'}
           </p>
         </div>
         <div className="settings-actions">
@@ -69,7 +70,7 @@ export default function SettingsDesk(props: SettingsProps) {
               disabled={!value || !!job || conflict}
               onClick={() => void save(true)}
             >
-              还原为默认示例
+              {isPersonal ? '清空在线简历' : '还原为默认示例'}
             </button>
           )}
           <button

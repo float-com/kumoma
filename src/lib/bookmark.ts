@@ -1,4 +1,5 @@
 import { readUrl, validSlug } from './articles.ts'
+import { isDemo } from '../config/mode.ts'
 
 export type Bookmark = {
   slug: string
@@ -28,8 +29,9 @@ function valid(value: unknown): value is Bookmark {
   const [base, fragment, extra] = href.split('#')
   if (extra !== undefined) return false
   const online = base === readUrl(slug) || base === '/blog/read/?slug=' + slug
-  const local =
-    slug !== 'read' && (base === '/blog/' + slug + '/' || base === '/blog/' + encodeURIComponent(slug) + '/')
+  // 同源切换到个人站后，旧演示书签的详情页已不存在。保留原存储，切回时仍可读。
+  const local = isDemo && slug !== 'read' &&
+    (base === '/blog/' + slug + '/' || base === '/blog/' + encodeURIComponent(slug) + '/')
   if (!online && !local) return false
   if (headingId === undefined) return fragment === undefined && headingText === undefined
   return (

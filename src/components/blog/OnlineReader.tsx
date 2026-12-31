@@ -130,7 +130,7 @@ export default function OnlineReader({ posts }: { posts: Listing[] }) {
   return (
     <>
       <ArticleTopbar hasToc={headings.length > 0} wide={wide} toggle={() => setWide((on) => !on)} />
-      <div className="article-grid" data-wide={wide && headings.length > 0}>
+      <div className="article-grid" data-article-grid="online" data-wide={wide && headings.length > 0}>
         <article className="article panel" data-preset={post.style_preset}>
           {restricted && (
             <aside className="studio-preview-banner">

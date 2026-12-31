@@ -45,7 +45,7 @@ const portals = [
           ))
         }
       </div>
-      <CopyValue client:visible email label="邮箱" text={site.links.email} />
+      {site.links.email && <CopyValue client:visible email label="邮箱" text={site.links.email} />}
     </section>
     <section class="panel archive">
       <CodeLabel code="ACT.05 // JOURNAL" />

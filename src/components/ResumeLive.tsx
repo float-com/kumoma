@@ -16,6 +16,7 @@ import {
 
 import { useEffect, useRef, useState } from 'react'
 import { useRemote } from '../lib/remote'
+import { isDemo, isPersonal } from '../config/mode'
 import { resume, skillLevels } from '../config/resume'
 import { demoProps } from '../config/projects'
 import { useLiveSetting } from '../lib/useLiveSetting'
@@ -33,6 +34,7 @@ import { copyText, unlock, notify } from '../lib/feedback'
 import { imageReferrerPolicy } from '../lib/mediaPolicy'
 import PlayableConsoleModal from './works/PlayableConsoleModal'
 import { Honors } from './bento/Honors'
+import RemoteNotice from './layout/RemoteNotice'
 
 const sections = [
   ['education', '教育背景'],
@@ -42,12 +44,15 @@ const sections = [
   ['timeline', '开发足迹'],
 ]
 
-const example = defaultResume()
+const example = isDemo ? defaultResume() : undefined
 const linkTarget = (url: string) => /^https?:\/\//i.test(url) ? '_blank' : undefined
 
 export default function ResumeLive() {
-  const { data, error, reload, loading } = useLiveSetting<Snapshot<ResumeData>>('resume')
-  const { data: works } = useRemote<WorksData>('/api/works')
+  const remote = useLiveSetting<Snapshot<ResumeData>>('resume')
+  const { data, error, reload, loading } = remote
+  const works = useRemote<WorksData>('/api/works')
+  const [saving, setSaving] = useState(false)
+  const lock = useRef(false)
   useEffect(() => {
     const opened = new Set<HTMLDetailsElement>()
     function before() {
@@ -69,6 +74,22 @@ export default function ResumeLive() {
     }
   }, [])
   const live = data?.configured ? data : undefined
+  const profile = live ?? example
+  if (!profile || (isPersonal && error)) {
+    return (
+      <div className="resume-wrap">
+        <section className="panel">
+          <div className="section-head">
+            <h1 className="resume-label"><FileUser size={15} />在线简历</h1>
+            <a className="more" href="/about/">关于我<ArrowUpRight size={16} /></a>
+          </div>
+          <RemoteNotice remote={remote} label="在线简历">
+            简历尚未发布，先去<a className="more" href="/works/">看看作品集 ↗</a>
+          </RemoteNotice>
+        </section>
+      </div>
+    )
+  }
   const {
     name,
     headline,
@@ -79,14 +100,12 @@ export default function ResumeLive() {
     experiences,
     timeline,
     awards,
-  } = live ?? example
+  } = profile
   const actions = resumeTools(live?.pdf_url)
   const pdf = actions.download
   const filename = resumeName(name)
-  const [saving, setSaving] = useState(false)
-  const lock = useRef(false)
   async function download() {
-    if (loading || lock.current) return
+    if (!pdf || loading || lock.current) return
     lock.current = true
     setSaving(true)
     try {
@@ -100,7 +119,8 @@ export default function ResumeLive() {
       setSaving(false)
     }
   }
-  const list = mergeWorks(works)
+  const list = mergeWorks(works.data)
+  const sample = isDemo && !live && resume.sample
   return (
     <div className="resume-wrap">
       <div className="resume-toolbar">
@@ -109,35 +129,43 @@ export default function ResumeLive() {
           关于我
         </a>
         <div className="actions">
-          <a
-            className="btn primary cut"
-            href={pdf}
-            rel="noopener noreferrer"
-            download={filename}
-            data-download-resume=""
-            aria-disabled={loading || saving}
-            aria-busy={saving}
-            title={actions.sample ? '保存内置示例 PDF' : '保存 PDF 简历'}
-            referrerPolicy={imageReferrerPolicy(pdf)}
-            onClick={(e) => {
-              e.preventDefault()
-              void download()
-            }}
-          >
-            <Download size={16} />
-            {saving ? '正在保存…' : '保存 PDF'}
-          </a>
+          {pdf && (
+            <a
+              className="btn primary cut"
+              href={pdf}
+              rel="noopener noreferrer"
+              download={filename}
+              data-download-resume=""
+              aria-disabled={loading || saving}
+              aria-busy={saving}
+              title={isDemo && actions.sample ? '保存内置示例 PDF' : '保存 PDF 简历'}
+              referrerPolicy={imageReferrerPolicy(pdf)}
+              onClick={(e) => {
+                e.preventDefault()
+                void download()
+              }}
+            >
+              <Download size={16} />
+              {saving ? '正在保存…' : '保存 PDF'}
+            </a>
+          )}
           <button type="button" className="btn cut" data-print-resume="" onClick={() => window.print()}>
             <Printer size={16} />
             {actions.print}
           </button>
         </div>
-        {error && (
+        {isDemo && error && (
           <small className="resume-print-hint" role="status">
             在线简历暂时无法读取，当前展示示例资料。{' '}
             <button className="more" type="button" onClick={() => void reload()} disabled={loading}>
               {loading ? '读取中…' : '重新读取'}
             </button>
+          </small>
+        )}
+        {isPersonal && works.error && experiences.some((entry) => entry.project_slug) && (
+          <small className="resume-print-hint" role="status">
+            关联作品暂时离线。{' '}
+            <button className="more" type="button" onClick={works.reload} disabled={works.loading}>重试</button>
           </small>
         )}
       </div>
@@ -146,7 +174,7 @@ export default function ResumeLive() {
           <div>
             <div className="resume-label">
               <FileUser size={15} /> 在线简历 <span aria-hidden="true">// KUMOMA</span>
-              {!live && resume.sample && <small>示例资料</small>}
+              {sample && <small>示例资料</small>}
             </div>
             <div className="resume-name">
               <h1 id="resume-name">{name}</h1>
@@ -221,7 +249,7 @@ export default function ResumeLive() {
               <h2>
                 <span>02</span>竞赛与荣誉
               </h2>
-              <Honors awards={awards} sample={!live && resume.sample} />
+              <Honors awards={awards} sample={sample} />
             </section>
           </div>
           <section id="skills">

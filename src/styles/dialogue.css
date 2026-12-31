@@ -149,6 +149,14 @@
     justify-content: center;
   }
 }
+@container (max-width: 320px) {
+  .kumo-topics button svg {
+    display: none;
+  }
+  .kumo-topics button {
+    font-size: 12px;
+  }
+}
 @container (max-width: 290px) {
   .dialogue .ask-kumo::after {
     display: none;

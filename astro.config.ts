@@ -1,11 +1,17 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import type { Plugin } from 'vite'
+import { loadEnv, type Plugin } from 'vite'
 import { defineConfig } from 'astro/config'
 import react from '@astrojs/react'
 import sitemap from '@astrojs/sitemap'
 import tailwindcss from '@tailwindcss/vite'
 import { site } from './src/config/site'
+import { parseKumomaMode } from './src/config/mode'
+
+// Astro 配置先于应用环境加载。只读取公开的模式键，前后两次打包统一内联。
+const mode = parseKumomaMode(
+  loadEnv(process.env.NODE_ENV ?? 'production', process.cwd(), 'PUBLIC_KUMOMA_MODE').PUBLIC_KUMOMA_MODE,
+)
 
 // 在 Rollup 仍知道模块来源时记录依赖关系，避免靠压缩后的变量名猜测。
 // 只保存相对文件名和包名，清单留在 .astro，不进入公开目录。
@@ -54,9 +60,28 @@ export default defineConfig({
   output: 'static',
   integrations: [
     react(),
+    {
+      name: 'kumoma-site-mode',
+      hooks: {
+        'astro:build:done'({ dir }) {
+          // Astro 默认复制 public。只排除构建输出里的演示附件，保留独立彩蛋游戏。
+          if (mode === 'personal') {
+            const examples = [
+              'files/resume.pdf', 'videos/xiaohutao.webm',
+              'images/demos/autumn.webp', 'images/demos/forest.webp', 'images/demos/harvest.webp',
+              ...['architecture', 'hud', 'ledger', 'music', 'pixels', 'porter']
+                .map((name) => `images/placeholders/${name}.svg`),
+            ]
+            for (const file of examples) rmSync(new URL(file, dir), { force: true })
+          }
+          writeFileSync('.astro/kumoma-mode.json', JSON.stringify({ mode }))
+        },
+      },
+    },
     sitemap({ filter: (page) => !['/studio/', '/blog/read/', '/works/view/'].includes(new URL(page).pathname) }),
   ],
   vite: {
+    define: { 'import.meta.env.PUBLIC_KUMOMA_MODE': JSON.stringify(mode) },
     server: {
       proxy: {
         // 动态 RSS 根据原请求的 Host 生成指向前端的文章链接。

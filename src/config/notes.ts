@@ -1,3 +1,5 @@
+import { isPersonal } from './mode.ts'
+
 export interface Note {
   id: string
   date: string
@@ -9,7 +11,7 @@ export interface Note {
 }
 
 // 示例动态。日期使用 ISO 格式，时间轴与首页都取最新一条。
-const entries: Note[] = [
+const entries: Note[] = isPersonal ? [] : [
   {
     id: 'ginkgo-breeze',
     date: '2026-12-18T16:42:00+08:00',

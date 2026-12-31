@@ -1,4 +1,5 @@
 import { site, character } from './site'
+import { isPersonal } from './mode.ts'
 
 export const categories = ['立绘插画', 'UI 组件', '贴图像素', '音频'] as const
 export interface Asset {
@@ -12,7 +13,7 @@ export interface Asset {
   file?: string
 }
 
-export const assets: Asset[] = [
+export const assets: Asset[] = isPersonal ? [] : [
   {
     id: 'kumo',
     name: site.speaker,

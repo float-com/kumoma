@@ -48,7 +48,7 @@ const stackRowB = [
       </header>
       <p class="directions">{site.tags.join(' · ')}</p>
       <p class="author-intro">{site.bio}</p>
-      <h3>开发足迹</h3>
+      {site.timeline.length > 0 ? <h3>开发足迹</h3> : <a class="more" href="/works/">浏览作品集 <ArrowUpRight size={15} /></a>}
       <ol>
         {
           site.timeline.map(([year, name, text]) => (

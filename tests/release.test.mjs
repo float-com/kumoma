@@ -86,7 +86,7 @@ test('两次指定 --site 构建，静态 RSS 的频道、条目和 GUID 随站�
   })
   for (const child of ['pages', 'lib', 'config']) await mkdir(join(dir, 'src', child), { recursive: true })
   await writeFile(join(dir, 'package.json'), '{"type":"module","private":true}')
-  for (const file of ['src/pages/rss.xml.ts', 'src/config/site.ts']) await copyFile(file, join(dir, file))
+  for (const file of ['src/pages/rss.xml.ts', 'src/config/site.ts', 'src/config/mode.ts']) await copyFile(file, join(dir, file))
   await writeFile(
     join(dir, 'src/lib/blog.ts'),
     `

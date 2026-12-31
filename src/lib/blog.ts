@@ -1,8 +1,10 @@
 import { siteDate } from './siteDate.ts'
+import { isPersonal } from '../config/mode'
 import { words as countWords } from './articles'
 import { getCollection, type CollectionEntry } from 'astro:content'
 
 export async function posts() {
+  if (isPersonal) return []
   return (
     await getCollection('blog', ({ data }) => !data.draft && (!data.status || data.status === 'published'))
   ).sort((a, b) => b.data.pubDate.getTime() - a.data.pubDate.getTime())

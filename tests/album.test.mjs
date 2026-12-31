@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
-import { achievements, achievementKey, keepsakes } from '../src/config/achievements.ts'
+import { achievements, achievementKey, keepsakes, publicAchievements } from '../src/config/achievements.ts'
 import { readBookmark, removeBookmark, saveBookmark, watchBookmark } from '../src/lib/bookmark.ts'
 import { mockGlobals } from './helpers/components.mjs'
 
@@ -43,23 +43,25 @@ test('银杏手账继承旧六枚成就，同步新解锁与其他标签的进�
   const { local } = setup(t, '/about/')
   const ids = ['arrival', 'wind', 'night', 'signal', 'light', 'knock']
   assert.equal(achievementKey, 'kumoma-achievements')
-  assert.deepEqual(achievements.map((a) => a.id), ids)
+  assert.deepEqual(publicAchievements.map((a) => a.id), ids)
+  assert.deepEqual(achievements.map((a) => a.id), [...ids, 'slacker'])
   assert.deepEqual(ids.map((id) => keepsakes[id].name), ['窗框小印', '对话笺', '灯下剪影', '小信封', '卡带票根', '星星罐'])
   assert.equal(new Set(ids.map((id) => keepsakes[id].quote)).size, 6)
 
   const old = JSON.stringify(['night', 'knock', 'signal', 'night', 'unknown'])
   local.set(achievementKey, old)
   const earned = new Set()
-  const items = ids.map((id) => ({
+  const items = [...ids, 'slacker'].map((id) => ({
     dataset: { badge: id },
     classList: { toggle: (_, enabled) => (enabled ? earned.add(id) : earned.delete(id)) },
   }))
   const remove = new EventTarget()
   const open = { removeAttribute(key) { delete this[key] } }
-  const title = {}, heading = {}, count = {}
+  const title = {}, heading = {}, count = {}, secret = {}
   const empty = { querySelector: () => ({ focus: () => { empty.focused = true } }) }
   const selectors = {
     '.badge-count b': count,
+    '[data-secret-count]': secret,
     '[data-bookmark-empty]': empty,
     '[data-bookmark-open]': open,
     '[data-bookmark-remove]': remove,
@@ -81,6 +83,12 @@ test('银杏手账继承旧六枚成就，同步新解锁与其他标签的进�
   window.dispatchEvent(Object.assign(new Event('storage'), { key: achievementKey }))
   assert.equal(count.textContent, '6')
   assert.deepEqual([...earned].sort(), [...ids].sort())
+  assert.equal(secret.hidden, true)
+  unlock('slacker')
+  assert.equal(secret.hidden, false)
+  assert.equal(count.textContent, '6')
+  assert.ok(earned.has('slacker'))
+  assert.deepEqual(JSON.parse(local.get(achievementKey)).sort(), [...ids, 'slacker'].sort())
   assert.equal(empty.hidden, false)
   const bookmark = {
     slug: 'rust-2c4g', title: '小服务器部署', href: '/blog/rust-2c4g/#部署',

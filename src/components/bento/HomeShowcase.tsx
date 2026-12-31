@@ -1,9 +1,12 @@
 import { ArrowUpRight, Download, Gamepad2, Play } from 'lucide-react'
 import { demoProps } from '../../config/projects'
 import { assets } from '../../config/assets'
+import { isPersonal } from '../../config/mode'
+import RemoteNotice from '../layout/RemoteNotice'
 import {
   homeWorks,
   mergeAssets,
+  mergeWorks,
   workTitle,
   workCategory,
   type WorksData,
@@ -96,15 +99,16 @@ function Cartridge({ work: w, brand }: { work: ListedWork; brand: string }) {
   )
 }
 
-// Astro 在构建时先输出完整的三张静态卡片。两张作品卡共享一次请求和同一版本。
+// 两张作品卡共享同一请求。个人站首屏等待真实数据，示例站保留构建时的静态卡片。
 export default function HomeShowcase({ brand }: { brand: string }) {
   const works = useRemote<WorksData>('/api/works')
   const vault = useRemote<AssetsData>('/api/assets')
-  const { main, secondary: w } = homeWorks(works.data)
+  const all = mergeWorks(works.data)
+  const { main, secondary: w } = homeWorks(works.data, all)
   const items = mergeAssets(vault.data, assets).slice(0, 4)
   return (
     <>
-      <section className="panel game">
+      <section className="panel game" data-has-playable={all.some((work) => !!work.playable?.play)}>
         <div className="section-head">
           <div className="code-label">
             <b>ACT.03</b>
@@ -116,7 +120,11 @@ export default function HomeShowcase({ brand }: { brand: string }) {
             <ArrowUpRight size={16} />
           </a>
         </div>
-        {main ? <Cartridge work={main} brand={brand} /> : <p>新作品正在整理中。</p>}
+        {main ? (
+          <Cartridge work={main} brand={brand} />
+        ) : isPersonal ? (
+          <RemoteNotice remote={works} label="精选作品">新作品正在整理中，欢迎稍后再来。</RemoteNotice>
+        ) : <p>新作品正在整理中。</p>}
       </section>
       <section className="panel third">
         <div className="code-label">
@@ -132,7 +140,7 @@ export default function HomeShowcase({ brand }: { brand: string }) {
             <h2>
               <a href={w.href}>{w.name}</a>
               <small>
-                {w.kind === 'fullstack' && w.href === '/works/tea-ledger/' ? '前后端分离' : workCategory(w)}
+                {!isPersonal && w.kind === 'fullstack' && w.href === '/works/tea-ledger/' ? '前后端分离' : workCategory(w)}
               </small>
             </h2>
             <div className="stack-tags">
@@ -151,6 +159,8 @@ export default function HomeShowcase({ brand }: { brand: string }) {
               <p className="secondary-summary">{w.summary}</p>
             )}
           </>
+        ) : isPersonal && !main ? (
+          <RemoteNotice remote={works} label="推荐作品">还没有推荐作品。</RemoteNotice>
         ) : (
           <h2>
             <a href="/works/">更多作品筹备中 · 进入作品集</a>
@@ -169,13 +179,17 @@ export default function HomeShowcase({ brand }: { brand: string }) {
             <ArrowUpRight size={16} />
           </a>
         </div>
-        <div className="thumbs">
-          {items.map((a) => (
-            <a key={a.id} data-tilt="" href={'/assets/#' + encodeURIComponent(a.id)} title={a.name}>
-              <img referrerPolicy={imageReferrerPolicy(a.image)} src={a.image} loading="lazy" alt={a.name} />
-            </a>
-          ))}
-        </div>
+        {isPersonal && !items.length ? (
+          <RemoteNotice remote={vault} label="素材画廊">新素材正在整理中。</RemoteNotice>
+        ) : (
+          <div className="thumbs">
+            {items.map((a) => (
+              <a key={a.id} data-tilt="" href={'/assets/#' + encodeURIComponent(a.id)} title={a.name}>
+                <img referrerPolicy={imageReferrerPolicy(a.image)} src={a.image} loading="lazy" alt={a.name} />
+              </a>
+            ))}
+          </div>
+        )}
       </section>
     </>
   )

@@ -1,11 +1,12 @@
 import { useEffect } from 'react'
 import { Code2, Disc3, Gamepad2, TvMinimal, Star } from 'lucide-react'
 import { site } from '../../config/site'
+import { isPersonal } from '../../config/mode'
 import type { SiteNow } from '../../lib/api'
 import { useRemote } from '../../lib/remote'
 
 export default function NowPlaying() {
-  const { data, reload, error } = useRemote<Partial<SiteNow>>('/api/site-now', undefined, 60000)
+  const { data, reload, error, loading } = useRemote<Partial<SiteNow>>('/api/site-now', undefined, 60000)
   useEffect(() => {
     try {
       if (typeof BroadcastChannel === 'undefined') return
@@ -24,6 +25,13 @@ export default function NowPlaying() {
     }
   }, [reload])
   const now = error ? site.now : { ...site.now, ...data }
+  if (isPersonal && !now.focus) return (
+    <div className="now-list" role="status">
+      <p>{error ? '暂时无法获取近况。' : loading ? '正在读取近况…' : '还没有更新近况，先听听今天的音乐吧。'}</p>
+      {error && <button className="more" onClick={() => void reload()}>重试</button>}
+      <div className="supply-track"><Disc3 />{site.now.bgm}</div>
+    </div>
+  )
   return (
     <div className="now-list">
       <div>

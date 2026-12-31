@@ -282,6 +282,14 @@ Pop-Location
 
 ## 🎨 改造成你的个人主页
 
+前后端默认使用 `demo`，保留示例文章、作品、素材和简历。正式站请同时切换两端。
+
+1. 在项目根目录的本地 `.env` 中设置 `PUBLIC_KUMOMA_MODE=personal`，或在构建进程设置同名环境变量。重启开发进程或重新执行 `npm run build` 和 `node scripts/verify-dist.mjs`。模式记录在 `.astro/kumoma-mode.json`。
+2. 在后端 `backend/.env` 中设置 `KUMOMA_MODE=personal`，让后端读取同一次构建的 `dist/static-posts.json`，再重启。显式指定的 `KUMOMA_STATIC_MANIFEST` 优先，切勿指向旧演示版清单。
+3. 从 `/studio/` 录入数据。个人模式只显示在线内容，初始静态 RSS 为空，部署时仍需将订阅请求代理给后端。未设置真实 PDF 时只提供打印。示例试玩保留为隐藏彩蛋。
+
+两个变量都只接受 `demo` 或 `personal`。切回演示版时请同步恢复两端、重新构建并重启服务，避免混用两套产物。切换模式不会删除在线稿件。
+
 仓库内置个人资料、作品、履历与演示账号均为示例数据。**正式部署前，请务必先在 [src/config/site.ts](src/config/site.ts) 中将 `url` 从 `https://example.com` 改为你的实际域名**，确保 RSS、站点地图与规范链接指向正确地址。
 
 ### 方式一：通过 `/studio/` 零代码可视化维护（推荐）

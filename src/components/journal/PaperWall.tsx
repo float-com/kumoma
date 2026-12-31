@@ -7,6 +7,7 @@ import { useRemote } from '../../lib/remote'
 import WebsiteField from '../layout/WebsiteField'
 import { notify } from '../../lib/feedback'
 import { useWithdrawal, type Created } from '../../lib/withdrawal'
+import { isPersonal } from '../../config/mode'
 
 const colors = { amber: '琥珀', sage: '青瓷', cream: '米纸' }
 type WallPaper = Paper & { style?: GuestPaper['paper_style']; pinned?: boolean; public?: boolean }
@@ -234,7 +235,7 @@ export default function PaperWall({ embedded = false }: { embedded?: boolean }) 
           <article className="paper cut">
             <strong className="note-mood">
               <Leaf size={16} />
-              示例 · Kumo 的邀请
+              {isPersonal ? '等你挂上第一张纸笺' : '示例 · Kumo 的邀请'}
             </strong>
             <p>茶还温着，风铃也在等你。今天有什么小事，想和路过的人分享吗？</p>
           </article>

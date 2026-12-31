@@ -38,6 +38,7 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
       aria-label="逗一逗小松鼠小胡桃" title="点我看看和小云隙的互动小剧场">
       <span class="sq-bubble" aria-hidden="true" data-sq-say>吱吱~</span>
     </button>
+    <button type="button" class="nut-offer" data-nut-offer>帮小胡桃捡果子 ↗</button>
   </div>
   <img src="/images/placeholders/seal.svg" width="33" height="33" alt={site.name + '印章'} />
   <span>© {new Date().getFullYear()} {site.name} · {site.brand}</span>
@@ -49,6 +50,7 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
 <script>
   import { onPage } from '../../lib/page'
   import { pickUpLeaf } from '../../lib/leafRelay'
+  import { nutInvitation } from '../../lib/easterGame'
   import { drawActor, footerSheets, pose, ready, spriteSheet, squirrelHitArea } from '../../lib/footerSprites'
 
   const strollLines = [
@@ -184,6 +186,7 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
     const say = bubbleEl
     const sqPal = sqBtnEl
     const sqSay = sqBubbleEl
+    const invite = nutInvitation(stage.querySelector<HTMLButtonElement>('[data-nut-offer]')!, signal)
     // 顶部多留一段透明画幅，跳跃时不会切掉头发，也不扩大点击区域。
     const bleed = 32
     canvas.style.height = 'calc(100% + ' + bleed + 'px)'
@@ -368,6 +371,7 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
         showSqBubble('吱吱！一二三！', 2100)
         showBubble('一起踩银杏叶哒哒哒~', 2500)
       }
+      return chosen
     }
 
     function bounds() {
@@ -1288,9 +1292,8 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
       'click',
       (e) => {
         e.stopPropagation()
-        if (!particlesOn()) return
         clearSkit()
-        startSkit(performance.now())
+        invite(startSkit(performance.now()) === 'gift')
         startLoop()
       },
       { signal },
@@ -1350,3 +1353,42 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
     })
   })
 </script>
+<style>
+  .nut-offer {
+    position: absolute;
+    z-index: 4;
+    left: clamp(4px, 14%, 190px);
+    top: -10px;
+    min-height: 40px;
+    padding: 5px 15px;
+    border: 1px solid var(--accent-gold);
+    border-radius: 99px;
+    color: var(--tea);
+    background: linear-gradient(115deg, var(--tint), var(--bg-surface));
+    box-shadow: 0 4px 12px var(--shade);
+    font: 700 13px/1.4 var(--serif);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .nut-offer:is([data-offered], :focus-visible) {
+    visibility: visible;
+    pointer-events: auto;
+    opacity: 1;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :global(:root:not([data-particles='off'])) .nut-offer {
+      transition: opacity 220ms, visibility 220ms;
+    }
+  }
+  @media (min-width: 701px) and (max-width: 780px) {
+    .nut-offer {
+      top: 8px;
+    }
+  }
+  @media (max-width: 700px) {
+    .nut-offer {
+      left: 4px;
+    }
+  }
+</style>

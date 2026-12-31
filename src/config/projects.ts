@@ -1,3 +1,5 @@
+import { isPersonal } from './mode.ts'
+
 export const kinds = { game: '游戏 Demo', rust: 'Rust 系统', fullstack: '全栈项目', tool: '个人工具' }
 export type Kind = keyof typeof kinds
 
@@ -36,7 +38,7 @@ export function demoProps(project: Project) {
   return { name: projectTitle(project), play: project.play, controls: project.controls }
 }
 
-export const projects: Project[] = [
+export const projects: Project[] = isPersonal ? [] : [
   {
     slug: 'xiaohutao',
     kind: 'game',
@@ -145,5 +147,5 @@ export const projects: Project[] = [
   },
 ]
 
-export const flagship = projects.find((p) => p.kind === 'game')!
-export const fullstack = projects.find((p) => p.kind === 'fullstack')!
+export const flagship = projects.find((p) => p.kind === 'game')
+export const fullstack = projects.find((p) => p.kind === 'fullstack')

@@ -1,3 +1,5 @@
+import { isPersonal } from './mode.ts'
+
 // 构建时可设置 PUBLIC_HERO_MEDIA_BASE=https://cdn.example.com，默认随静态站发布。
 const mediaBase = (import.meta.env?.PUBLIC_HERO_MEDIA_BASE ?? '').trim().replace(/\/+$/, '')
 export const heroStage = {
@@ -60,7 +62,7 @@ export const site = {
     repository: 'https://github.com/float-com/kumoma',
     bilibili: 'https://space.bilibili.com/',
     csdn: 'https://blog.csdn.net/',
-    email: 'hello@example.com',
+    email: isPersonal ? '' : 'hello@example.com',
   },
   rss: {
     title: '云隙 · KUMOMA 技术博客',
@@ -69,12 +71,12 @@ export const site = {
   healthCheckUrl: '/api/health',
   node: { cpu: '2 核', memory: '4 GB', stack: ['Python', 'FastAPI', 'SQLite'] },
   now: {
-    focus: '独立游戏原型迭代中',
-    progress: 75,
-    game: '星露谷物语',
-    gameProgress: 62,
-    anime: '葬送的芙莉莲',
-    stars: 5,
+    focus: isPersonal ? '' : '独立游戏原型迭代中',
+    progress: isPersonal ? 0 : 75,
+    game: isPersonal ? '' : '星露谷物语',
+    gameProgress: isPersonal ? 0 : 62,
+    anime: isPersonal ? '' : '葬送的芙莉莲',
+    stars: isPersonal ? 1 : 5,
     bgm: '云隙晨光',
     audio: '/audio/komorebi.m4a',
   },
@@ -87,7 +89,7 @@ export const site = {
     { name: '算法', value: 78 },
     { name: '写作', value: 72 },
   ],
-  timeline: [
+  timeline: isPersonal ? [] : [
     ['2026', '云隙初见', '把散落的开发笔记整理成册，也给游戏原型添了一个可以随时试玩的小窗口。'],
     ['2025', '后端与小服务器', '练习用 Python 和 Java 写接口，把 FastAPI 部署到双核服务器上。'],
     ['2024', '第一张像素地图', '从一个 16 × 16 的图块开始，练习把脑海里的场景画成能走进去的世界。'],

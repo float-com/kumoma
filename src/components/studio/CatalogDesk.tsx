@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { ArrowLeft, Eye, EyeOff, PencilLine, Plus, Star } from 'lucide-react'
 import { assets, categories } from '../../config/assets'
 import { projects } from '../../config/projects'
+import { isDemo, isPersonal } from '../../config/mode'
 import { validSlug } from '../../lib/articles'
 import { imageReferrerPolicy } from '../../lib/mediaPolicy'
 import {
@@ -649,7 +650,7 @@ export default function CatalogDesk({ value, original, edit, transfer, editor, o
           {works
             ? '在线作品按排列顺序展示。'
             : '首页画廊展示前 4 项，共有 ' + mergeAssets(value, assets).length + ' 项可见素材。'}
-          保存后生效，相同标识的在线条目优先显示。
+          {isPersonal ? '保存后生效。' : '保存后生效，相同标识的在线条目优先显示。'}
         </p>
         {!!value.items.length && (
           <div className="desk-fields catalog-search">
@@ -740,30 +741,32 @@ export default function CatalogDesk({ value, original, edit, transfer, editor, o
           </div>
         )}
       </section>
-      <section className="panel settings-card">
-        <h3>内置示例{name}</h3>
-        <div className="desk-defaults">
-          {defaults.map((p) => (
-            <article key={p.id} data-hidden={hidden.includes(p.id)}>
-              <img src={p.image} alt="" loading="lazy" referrerPolicy={imageReferrerPolicy(p.image)} />
-              <strong>{p.name}</strong>
-              <button type="button" className="more" onClick={() => toggle(p.id)}>
-                {hidden.includes(p.id) ? (
-                  <>
-                    <Eye size={15} />
-                    恢复示例
-                  </>
-                ) : (
-                  <>
-                    <EyeOff size={15} />
-                    隐藏示例
-                  </>
-                )}
-              </button>
-            </article>
-          ))}
-        </div>
-      </section>
+      {isDemo && (
+        <section className="panel settings-card">
+          <h3>内置示例{name}</h3>
+          <div className="desk-defaults">
+            {defaults.map((p) => (
+              <article key={p.id} data-hidden={hidden.includes(p.id)}>
+                <img src={p.image} alt="" loading="lazy" referrerPolicy={imageReferrerPolicy(p.image)} />
+                <strong>{p.name}</strong>
+                <button type="button" className="more" onClick={() => toggle(p.id)}>
+                  {hidden.includes(p.id) ? (
+                    <>
+                      <Eye size={15} />
+                      恢复示例
+                    </>
+                  ) : (
+                    <>
+                      <EyeOff size={15} />
+                      隐藏示例
+                    </>
+                  )}
+                </button>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
     </>
   )
 }

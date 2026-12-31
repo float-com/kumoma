@@ -2,6 +2,7 @@
 import { ArrowLeft, ArrowUpRight, Download } from 'lucide-react'
 import BaseLayout from '../../layouts/BaseLayout.astro'
 import { demoProps, projects, projectTitle, kinds, type Project } from '../../config/projects'
+import { isPersonal } from '../../config/mode'
 import PlayableConsoleModal from '../../components/works/PlayableConsoleModal'
 import DemoVideo from '../../components/works/DemoVideo.astro'
 import CredentialsCopy from '../../components/works/CredentialsCopy'
@@ -12,6 +13,7 @@ import { forProject } from '../../lib/series'
 import type { Post } from '../../components/blog/PostList'
 import JournalList from '../../components/blog/JournalList'
 export async function getStaticPaths() {
+  if (isPersonal) return []
   const journal = await posts()
   return projects.map((p) => ({
     params: { slug: p.slug },

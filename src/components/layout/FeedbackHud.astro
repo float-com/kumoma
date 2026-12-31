@@ -49,7 +49,7 @@ import { Award, CheckCheck, MailCheck, CircleAlert } from 'lucide-react'
   function reveal(hud: HTMLElement) {
     if (hud.showPopover && !hud.matches(':popover-open')) hud.showPopover()
   }
-  function show({ title, kind, detail, merged }: Notice, finished?: () => void) {
+  function show({ title, kind, detail, merged, secret }: Notice, finished?: () => void) {
     const hud = document.getElementById('feedback-hud')!
     const template = document.querySelector<HTMLTemplateElement>('#notification')!
     const card = template.content.firstElementChild!.cloneNode(true) as HTMLElement
@@ -60,6 +60,7 @@ import { Award, CheckCheck, MailCheck, CircleAlert } from 'lucide-react'
     card.dataset.title = title
     card.style.setProperty('--toast-time', time + 'ms')
     const heading = card.querySelector('strong')!
+    if (secret) card.querySelector('small')!.textContent = '隐藏成就解锁　//　SECRET'
     heading.textContent = title
     if (merged) {
       const link = document.createElement('a')
