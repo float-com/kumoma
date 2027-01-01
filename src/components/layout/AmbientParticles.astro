@@ -157,7 +157,6 @@ const veilStars = Array.from({ length: 8 }, (_, i) => ({
         transparent 75%
       );
     opacity: 0.65;
-    animation: ray-breathe 18s ease-in-out infinite alternate;
   }
   :global([data-theme='dark']) .komorebi-rays {
     background:
@@ -174,14 +173,6 @@ const veilStars = Array.from({ length: 8 }, (_, i) => ({
         transparent 74%
       );
     opacity: 0.52;
-  }
-  @keyframes ray-breathe {
-    from {
-      opacity: 0.36;
-    }
-    to {
-      opacity: 0.82;
-    }
   }
   .ginkgo-leaf {
     position: absolute;
@@ -275,7 +266,6 @@ const veilStars = Array.from({ length: 8 }, (_, i) => ({
   :global([data-particles='off']) .particles-veil {
     display: none;
   }
-  :global([data-tab-hidden='true']) .komorebi-rays,
   :global([data-tab-hidden='true']) .particles .ginkgo-leaf,
   :global([data-tab-hidden='true']) .particles .sun-mote,
   :global([data-tab-hidden='true']) .particles-veil .ginkgo-leaf,

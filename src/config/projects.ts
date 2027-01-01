@@ -54,17 +54,17 @@ export const projects: Project[] = isPersonal ? [] : [
     videoUrl: '/videos/xiaohutao.webm',
     download: '/demos/xiaohutao/index.html',
     controls: [
-      ['← → / A D', '左右移动'],
+      ['←→ / AD', '移动 · Shift 闪步'],
       ['触摸 / 鼠标', '按住拖动'],
       ['空格', '暂停或继续'],
-      ['R', '重新开始'],
+      ['R', '重开'],
     ],
     screenshots: [
       { src: '/images/demos/forest.webp', alt: '茶屋前的第一颗胡桃' },
       { src: '/images/demos/harvest.webp', alt: '秋日拾果 · 收集进度' },
     ],
     highlights: [
-      ['游玩目标', '接住 12 颗胡桃就能带着一整篮果实回家。漏接不扣分，随时可以重新开始。'],
+      ['游玩目标', '带着三颗心挑战最高分。漏接普通胡桃或碰到刺壳会失去一心，金果开启五秒双倍，暖茶松果能回血，满心时加分。连续接到 5、10、20 颗果实可提升倍率，按 Shift 或 ↓ 闪步。'],
       [
         '手感调整',
         '按键和触屏共享坐标，收集判定落在篮口附近。用经过的秒数驱动移动，让高刷新率屏幕也能保持同样的速度。',

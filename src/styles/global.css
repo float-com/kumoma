@@ -860,6 +860,9 @@ a.corner-link {
 .chibi-btn,
 .sq-btn {
   position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate3d(var(--hit-offset, 0px, 0px), 0);
   display: flex;
   justify-content: center;
   z-index: 2;
@@ -900,7 +903,6 @@ a.corner-link {
   border: 1px solid color-mix(in srgb, var(--accent-gold) 52%, var(--border-line));
   opacity: 0;
   pointer-events: none;
-  transition: opacity 200ms ease;
 }
 .sq-bubble {
   bottom: calc(100% + 2px);

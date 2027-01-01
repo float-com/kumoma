@@ -2,9 +2,11 @@
 const enabled = matchMedia('(hover: hover) and (pointer: fine)')
 const revealSelector =
   '.bento > .panel:not(.hero), .bento > astro-island > .panel, .gallery > .panel, .detail > .panel, .resume-section, .about-grid .panel, .timeline li'
+const surfaceSelector =
+  '.panel:not(.article, .toc, .blog-results, .about-guestbook, .paper-desk, .guest-discussion, .detail-body, .development-log, .studio, .studio *)'
 const tapSelector = '.btn, .topbar nav a, .more, .desk-tabs button, .mode-tabs button'
 const quietClickSelector =
-  'form, input, textarea, select, label, button, a, [role="button"], summary, [contenteditable], .cm-editor, .dialogue, .article, .prose, pre, code, dialog, canvas, .audio-capsule, .ginkgo-stage'
+  'form, input, textarea, select, label, button, a, [role="button"], summary, [contenteditable], .cm-editor, .dialogue, .article, .prose, pre, code, dialog, canvas, .audio-capsule, .ginkgo-stage, .footer'
 
 // 温润真诚、微带诗意的祝愿短词，不堆砌辞藻。
 const clickWords = [
@@ -34,6 +36,8 @@ const wordTones = ['gold', 'amber', 'sage', 'vermilion'] as const
 let panel: HTMLElement | null = null
 let tile: HTMLElement | null = null
 let sample: PointerEvent | undefined
+let lastX = 0
+let lastY = 0
 let frame = 0
 let revealObserver: IntersectionObserver | null = null
 let beamTimer = 0
@@ -68,7 +72,7 @@ function point(el: HTMLElement, e: PointerEvent) {
   const y = e.clientY - rect.top
   const nx = Math.max(-1, Math.min(1, (2 * x) / rect.width - 1))
   const ny = Math.max(-1, Math.min(1, (2 * y) / rect.height - 1))
-  el.dataset.lit = ''
+  if (el.dataset.lit === undefined) el.dataset.lit = ''
   el.style.setProperty('--mx', x.toFixed(1) + 'px')
   el.style.setProperty('--my', y.toFixed(1) + 'px')
   if (el === tile) {
@@ -93,8 +97,11 @@ function draw() {
     e.target.closest('dialog')
   )
     return clear()
-  const surface = e.target.closest<HTMLElement>('.panel:not(.article,.toc)')
+  const surface = e.target.closest<HTMLElement>(surfaceSelector)
   const card = e.target.closest<HTMLElement>('[data-tilt]')
+  if (panel === surface && tile === card && (e.clientX - lastX) ** 2 + (e.clientY - lastY) ** 2 < 4) return
+  lastX = e.clientX
+  lastY = e.clientY
   if (panel !== surface) reset(panel)
   if (tile !== card && tile !== panel) reset(tile)
   panel = surface

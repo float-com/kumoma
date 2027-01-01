@@ -3,10 +3,12 @@ import { ArrowLeft, BookOpen, ChevronDown } from 'lucide-react'
 import { defaultColumn, description, type Volume } from '../../lib/columns'
 import { ColumnCover, VolumeLabel } from './ColumnCover'
 
+const shelfKey = 'kumoma-shelf-expanded'
+
 type Props = { books: Volume[]; category: string; select: (name: string) => void; children?: ReactNode; loading?: boolean }
 
 export default function Bookshelf({ books, category, select, children, loading }: Props) {
-  const [expanded, setExpanded] = useState(false)
+  const [{ expanded, animate }, setFold] = useState({ expanded: false, animate: false })
   const [switching, setSwitching] = useState(false)
   const strip = useRef<HTMLDivElement>(null)
   const shelf = useRef<HTMLElement>(null)
@@ -16,6 +18,24 @@ export default function Bookshelf({ books, category, select, children, loading }
   const first = books[0]?.name
   const initial = useRef({ first, settled: false, manual: false })
   const start = useRef<{ id: number; x: number; y: number } | null>(null)
+  // 服务端与水合首帧保持一致。只在手动操作时播放展开动画、写入会话偏好。
+  useLayoutEffect(() => {
+    try {
+      if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem(shelfKey) === '1') {
+        setFold({ expanded: true, animate: false })
+      }
+    } catch {
+      // 浏览器限制存储时沿用默认收起状态。
+    }
+  }, [])
+  function toggleShelf() {
+    setFold({ expanded: !expanded, animate: true })
+    try {
+      if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(shelfKey, expanded ? '0' : '1')
+    } catch {
+      // 写入失败也不影响本页操作。
+    }
+  }
   useLayoutEffect(() => {
     const rail = strip.current
     const state = initial.current
@@ -124,7 +144,7 @@ export default function Bookshelf({ books, category, select, children, loading }
               type="button"
               aria-expanded={expanded}
               aria-controls="shelf-rest"
-              onClick={() => setExpanded(!expanded)}
+              onClick={toggleShelf}
             >
               {expanded ? '收起专栏' : '全部专栏 (' + books.length + ')'} <ChevronDown size={16} />
             </button>
@@ -159,7 +179,12 @@ export default function Bookshelf({ books, category, select, children, loading }
         >
           <div className="shelf-row">{books.slice(0, 4).map(volume)}</div>
           {books.length > 4 && (
-            <div id="shelf-rest" className="shelf-fold" data-expanded={!!focus || expanded}>
+            <div
+              id="shelf-rest"
+              className="shelf-fold"
+              data-expanded={!!focus || expanded}
+              style={animate ? undefined : { transition: 'none' }}
+            >
               <div className="shelf-row">{books.slice(4).map((book, i) => volume(book, i + 4))}</div>
             </div>
           )}

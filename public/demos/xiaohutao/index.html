@@ -36,20 +36,37 @@
         outline: none;
         cursor: ew-resize;
       }
-      button {
+      nav {
         position: absolute;
-        top: 4%;
-        right: 2.5%;
+        top: 3%;
+        right: 2%;
+        display: flex;
+        gap: 5px;
+      }
+      button {
+        min-width: 36px;
+        min-height: 36px;
         border: 1px solid var(--gold);
         background: var(--wood);
         color: var(--paper);
-        font: 700 clamp(10px, 2.1vw, 18px) system-ui;
-        padding: 0.48em 0.9em;
+        font: 700 clamp(11px, 2vw, 18px) system-ui;
+        padding: 0.52em 0.65em;
         border-radius: 6px;
         cursor: pointer;
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: #e39e4644;
+      }
+      #mute[aria-pressed='true'] {
+        color: var(--gold);
+        border-style: dashed;
+      }
+      button:focus-visible {
+        outline: 2px solid var(--paper);
       }
       output {
         position: absolute;
+        top: 0;
+        left: 0;
         clip-path: inset(50%);
         width: 1px;
         height: 1px;
@@ -63,21 +80,25 @@
         width="960"
         height="540"
         tabindex="0"
-        aria-label="小胡桃 · 秋日拾果记，拖动或用左右方向键移动，接住 12 颗胡桃。空格暂停，R 重来。"
+        aria-label="小胡桃 · 秋日拾果记，拖动或用左右方向键移动，接果、躲刺壳，漏接普通胡桃会失去一颗心。Shift 或下方向键冲刺，空格暂停，R 重来。"
       ></canvas>
       <output aria-live="polite"></output>
-      <button type="button">暂停</button>
+      <nav aria-label="游戏控制">
+        <button id="mute" type="button" aria-label="静音游戏音效">音效</button>
+        <button id="pause" type="button">暂停</button>
+      </nav>
     </main>
     <script>
       // 静态山景只绘制一次。用固定的逻辑分辨率处理按键、触摸和碰撞。
       const canvas = document.querySelector('canvas'),
-        button = document.querySelector('button')
+        button = document.querySelector('#pause'),
+        mute = document.querySelector('#mute')
       const output = document.querySelector('output'),
-        ctx = canvas.getContext('2d')
+        ctx = canvas.getContext('2d', { alpha: false })
       const landscape = document.createElement('canvas')
       landscape.width = 960
       landscape.height = 540
-      let c = landscape.getContext('2d')
+      let c = landscape.getContext('2d', { alpha: false })
       const ink = '#452817',
         paper = '#fff7dd',
         gold = '#ffca53',
@@ -147,8 +168,7 @@
         )
       }
       rect(0, 390, 960, 70, '#c8a46a')
-      for (let i = 0; i < 66; i++)
-        rect(random() * 960, 392 + random() * 55, 10 + random() * 56, 2, '#ffe09b')
+      for (let i = 0; i < 66; i++) rect(random() * 960, 392 + random() * 55, 10 + random() * 56, 2, '#ffe09b')
       // 林边的茶铺、屋瓦和两盏灯笼
       rect(716, 284, 210, 150, '#8b4823')
       for (let i = 0; i < 8; i++) rect(726 + i * 25, 310, 18, 84, '#ffd778')
@@ -235,156 +255,512 @@
         rect(-38, -30, 76, 7, gold)
         c.restore()
       }
-      function walnut(x, y, a) {
+      function glint(x, y, r) {
+        poly(
+          paper,
+          x,
+          y - r,
+          x + 2,
+          y - 2,
+          x + r,
+          y,
+          x + 2,
+          y + 2,
+          x,
+          y + r,
+          x - 2,
+          y + 2,
+          x - r,
+          y,
+          x - 2,
+          y - 2,
+        )
+      }
+      function fruit(kind, x, y, angle) {
         c.save()
         c.translate(x, y)
-        c.rotate(a)
-        oval(0, 0, 15, 17, ink)
-        oval(0, 0, 12, 14, '#de8133')
-        oval(-4, -2, 5, 10, '#ffca61')
-        poly(ink, 2, -15, -3, -5, 2, 5, 0, 15, 5, 5, 1, -4)
-        oval(6, -16, 7, 4, '#6c7d39')
+        const rare = kind === 'gold'
+        if (rare || kind === 'spike') {
+          const glow = c.createRadialGradient(0, 0, 8, 0, 0, 43)
+          glow.addColorStop(0, rare ? '#fff8b6' : '#d95021db')
+          glow.addColorStop(1, rare ? '#ffd04400' : '#c9401000')
+          oval(0, 0, 43, 43, glow)
+        }
+        if (kind === 'spike') {
+          // 紫褐栗壳与朱砂警示纹
+          c.save()
+          c.rotate(angle)
+          for (let i = 0; i < 10; i++) {
+            c.rotate(tau / 10)
+            poly('#392b32', -8, -14, 0, -31, 8, -14)
+            poly('#bb7854', -4, -16, 0, -26, 0, -16)
+          }
+          c.restore()
+          oval(0, 0, 17, 17, '#5c4047', 4)
+          oval(0, 0, 13, 13, '#aa3b19')
+          label('!', 0, 9, 26)
+        } else if (kind === 'tea') {
+          c.rotate(angle * 0.35)
+          oval(0, 2, 17, 21, '#824726', 3)
+          for (let j = 0; j < 3; j++)
+            for (let i = -1; i <= 1; i++)
+              oval(i * (8 - j), 11 - j * 8, 5, 6, j === 2 ? '#ffc36f' : '#df8836', 1)
+          oval(-10, -15, 12, 7, '#599481', 3)
+          oval(9, -17, 11, 9, '#8cbd83', 3)
+          oval(0, 1, 13, 13, '#2b6250')
+          rect(-8, -1, 16, 4, paper)
+          rect(-2, -7, 4, 16, paper)
+        } else {
+          if (rare) {
+            oval(0, 0, 25, 25, '#fffaca', 2)
+            const r = 8 + 4 * Math.sin(10 * t)
+            glint(-24, 15, r)
+            glint(23, -19, 16 - r)
+          }
+          c.rotate(angle)
+          oval(0, 0, 18, 20, ink)
+          oval(0, 0, 15, 17, rare ? '#ffbf12' : '#ce6521')
+          oval(-5, -2, 6, 11, rare ? '#fff594' : '#ffbf61')
+          poly(ink, 2, -17, -3, -5, 2, 5, 0, 17, 5, 5, 1, -4)
+          if (rare) {
+            poly('#b66d07', 0, -15, -14, -23, -9, -29, -2, -30, 0, -25, 4, -31, 12, -29, 15, -24)
+            poly(gold, 0, -15, -11, -23, -6, -27, 0, -22, 6, -28, 12, -24)
+          } else oval(7, -18, 8, 5, '#648045', 2)
+        }
         c.restore()
       }
+
+      const prefix = 'kumoma-harvest-'
+      function read(key) {
+        try {
+          const n = Number(localStorage.getItem(prefix + key))
+          return Number.isSafeInteger(n) && n > 0 ? n : 0
+        } catch {
+          return 0
+        }
+      }
+      function write(key, n) {
+        try {
+          localStorage.setItem(prefix + key, String(n))
+        } catch {}
+      }
+      let best = read('best'),
+        bestCombo = read('combo'),
+        muted = !!read('muted'),
+        audio
+      function armAudio() {
+        if (muted) return
+        try {
+          audio ??= new (window.AudioContext || window.webkitAudioContext)()
+          if (audio.state === 'suspended') audio.resume().catch(() => {})
+        } catch {}
+      }
+      // 每次碰撞仅触发一个短促、快速衰减的敲击音。
+      function chime(kind) {
+        if (!audio || muted || audio.state !== 'running') return
+        const hz = { nut: 740, gold: 1320, tea: 920, spike: 160, record: 1660 }[kind]
+        const tone = audio.createOscillator()
+        const gain = audio.createGain()
+        const start = audio.currentTime
+        const end = start + (kind === 'record' ? 0.34 : 0.16)
+        tone.type = kind === 'spike' || kind === 'nut' ? 'triangle' : 'sine'
+        tone.frequency.setValueAtTime(hz, start)
+        tone.frequency.exponentialRampToValueAtTime(hz * (kind === 'spike' ? 0.5 : 1.04), end)
+        gain.gain.setValueAtTime(0, start)
+        gain.gain.linearRampToValueAtTime(0.045, start + 0.006)
+        gain.gain.exponentialRampToValueAtTime(0.0001, end)
+        tone.connect(gain).connect(audio.destination)
+        tone.start(start)
+        tone.stop(end)
+      }
+      function paintMute() {
+        mute.textContent = muted ? '静音' : '音效'
+        mute.setAttribute('aria-pressed', String(muted))
+      }
+      paintMute()
+      function control(el, action) {
+        el.onclick = action
+        // 连续拖动后浏览器可能省略合成点击。只在原按钮内松手时执行一次。
+        el.ontouchend = (e) => {
+          if (!e.cancelable || e.touches.length || e.changedTouches.length !== 1) return
+          e.preventDefault()
+          const { clientX, clientY } = e.changedTouches[0]
+          if (document.elementFromPoint(clientX, clientY) === el) action()
+        }
+      }
+      control(mute, () => {
+        muted = !muted
+        write('muted', Number(muted))
+        paintMute()
+        armAudio()
+        chime('nut')
+        canvas.focus()
+      })
+
       const keys = new Set()
-      let x,
-        target,
-        score,
-        paused,
-        fruits,
-        sparks,
-        timer,
-        bounce,
-        t,
+      const milestones = {
+        12: '装满第一篮秋天！继续囤粮吧',
+        30: '三十颗啦，茶铺里飘起了果香',
+        60: '六十颗！整个冬天都暖了',
+      }
+      const clamp = (x) => Math.min(899, Math.max(64, x))
+      const multiplier = () => (combo >= 20 ? 3 : combo >= 10 ? 2 : combo >= 5 ? 1.5 : 1)
+      const rank = () =>
+        score >= 1800 ? '茶铺首席掌柜' : score >= 800 ? '金秋囤粮王' : score >= 200 ? '拾果好手' : '初入林间'
+      let x, target, facing, lives, score, caught, combo, maxCombo, record
+      let t, timer, cooldown, doubleUntil, banner, bounce, shake, paused
+      let fruits, sparks, trails, tags, lane, previous, spawned
+      let raf = 0,
+        last = 0
+
+      function announce(note) {
+        output.textContent = note + '，得分 ' + score + '，' + lives + ' 颗心，' + combo + ' 连击'
+      }
+      function wake() {
         last = performance.now()
+        if (!raf) raf = requestAnimationFrame(frame)
+      }
       function reset() {
-        x = 480
-        target = x
-        score = 0
-        paused = false
+        x = target = lane = 480
+        facing = 1
+        lives = 3
+        t = score = caught = combo = maxCombo = cooldown = doubleUntil = timer = bounce = shake = spawned = 0
+        banner = previous = null
+        record = paused = false
         fruits = []
         sparks = []
-        timer = 0
-        bounce = 0
-        t = 0
+        trails = []
+        tags = []
         keys.clear()
-        output.textContent = '0 / 12'
         button.textContent = '暂停'
+        announce('秋日拾果记')
+        wake()
       }
       function toggle() {
-        if (score === 12) return reset()
+        if (!lives) return reset()
         paused = !paused
         button.textContent = paused ? '继续' : '暂停'
         keys.clear()
+        announce(paused ? '暂停' : '继续')
+        wake()
       }
-      reset()
-      button.onclick = () => {
+      function direction() {
+        return (
+          Number(keys.has('ArrowRight') || keys.has('KeyD')) -
+          Number(keys.has('ArrowLeft') || keys.has('KeyA'))
+        )
+      }
+      function dash() {
+        if (paused || !lives || cooldown > 0) return
+        const dir = direction() || facing
+        const dest = clamp(x + dir * 156)
+        if (dest === x) return
+        for (let i = 0; i < 3; i++) trails.push({ x: x + ((dest - x) * i) / 3, life: 0.16 + i * 0.04 })
+        x = target = dest
+        cooldown = 1.2
+      }
+      control(button, () => {
+        armAudio()
         toggle()
         canvas.focus()
-      }
+      })
       window.addEventListener('keydown', (e) => {
-        if (e.code === 'Escape' && parent !== window)
-          parent.postMessage('kumoma:close-demo', location.origin)
-        if (!['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD', 'Space', 'KeyR'].includes(e.code)) return
+        if (e.code === 'Escape' && parent !== window) parent.postMessage('kumoma:close-demo', location.origin)
+        if (
+          ![
+            'ArrowLeft',
+            'ArrowRight',
+            'KeyA',
+            'KeyD',
+            'Space',
+            'KeyR',
+            'ShiftLeft',
+            'ShiftRight',
+            'ArrowDown',
+          ].includes(e.code)
+        )
+          return
+        if (e.code === 'Space' && e.target?.tagName === 'BUTTON') return
         e.preventDefault()
-        if (!e.repeat && e.code === 'Space') toggle()
-        if (!e.repeat && e.code === 'KeyR') reset()
-        keys.add(e.code)
+        if (e.repeat) return
+        armAudio()
+        if (e.code === 'Space') toggle()
+        else if (e.code === 'KeyR') reset()
+        else if (e.code.startsWith('Shift') || e.code === 'ArrowDown') dash()
+        else keys.add(e.code)
       })
       window.addEventListener('keyup', (e) => keys.delete(e.code))
-      document.addEventListener('visibilitychange', () => {
-        if (document.hidden && !paused && score < 12) toggle()
-      })
       window.addEventListener('blur', () => keys.clear())
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden && lives && !paused) toggle()
+      })
       function steer(e) {
         const box = canvas.getBoundingClientRect()
-        target = ((e.clientX - box.left) * 960) / box.width
+        target = clamp(((e.clientX - box.left) * 960) / box.width)
       }
       canvas.onpointerdown = (e) => {
+        armAudio()
         canvas.setPointerCapture(e.pointerId)
-        if (paused || score === 12) return toggle()
+        if (paused || !lives) return toggle()
         steer(e)
       }
       canvas.onpointermove = (e) => {
-        if (canvas.hasPointerCapture(e.pointerId)) steer(e)
+        if (canvas.hasPointerCapture(e.pointerId) && !paused && lives) steer(e)
+      }
+
+      // 同屏共用速度。相邻两颗至少隔半秒，刺壳后留一条不折返也来得及接果的安全路线。
+      function spawn(level) {
+        const roll = Math.random()
+        let kind = roll < 0.065 ? 'tea' : roll < 0.2 ? 'gold' : roll < 0.39 ? 'spike' : 'nut'
+        if (spawned < 3 || spawned === 4 || (previous === 'spike' && kind === 'spike')) kind = 'nut'
+        if (spawned === 3) kind = 'gold'
+        if (spawned === 5) kind = 'spike'
+        const reach = 405 - 195 * level
+        const step = kind === 'spike' ? 32 : previous === 'spike' ? 156 : 96 + Math.random() * (reach - 96)
+        let dir = Math.random() < 0.5 ? -1 : 1
+        if (lane + step * dir < 64 || lane + step * dir > 899) dir *= -1
+        if (spawned) lane += dir * step
+        fruits.push({ kind, x: lane, y: 62 })
+        previous = kind
+        spawned++
+        timer = 1.18 - 0.65 * level
+      }
+      function pop(text, color) {
+        tags.push({ text, color, x: Math.min(844, Math.max(116, x)), life: 0.68 })
+      }
+      function hit(kind, taken) {
+        if (!taken && kind !== 'nut') return
+        if (!taken || kind === 'spike') {
+          combo = 0
+          lives--
+          shake = 0.18
+          pop(taken ? '刺壳  −1' : '漏接  −1', '#ffb471')
+          chime('spike')
+          if (!lives) {
+            button.textContent = '重玩'
+            if (record) chime('record')
+            announce(
+              '本局结束，' +
+                rank() +
+                '，接果 ' +
+                caught +
+                ' 颗，最高连击 ' +
+                maxCombo +
+                (record ? '，新纪录' : ''),
+            )
+          } else announce('失去一颗心')
+          return
+        }
+        caught++
+        combo++
+        maxCombo = Math.max(maxCombo, combo)
+        bounce = 0.18
+        const heal = kind === 'tea' && lives < 3
+        if (heal) {
+          lives++
+          pop('暖茶  +1 心', '#bfeeb6')
+        } else {
+          const base = kind === 'tea' ? 50 : kind === 'gold' ? 30 : 10
+          const points = base * multiplier() * (t < doubleUntil ? 2 : 1)
+          score += points
+          pop('+' + points, gold)
+        }
+        if (kind === 'gold') doubleUntil = t + 5
+        if (milestones[caught]) banner = { text: milestones[caught], until: t + 2.2 }
+        if (score > best) {
+          record = true
+          best = score
+          write('best', best)
+        }
+        if (maxCombo > bestCombo) {
+          bestCombo = maxCombo
+          write('combo', bestCombo)
+        }
+        chime(kind)
+        announce(milestones[caught] || (heal ? '回了一颗心' : kind === 'gold' ? '五秒双倍' : '接到果实'))
+        for (let i = 0; i < 12; i++) {
+          sparks.push({ x, y: 449, dx: random() * 340 - 170, dy: -120 - random() * 190, life: 0.5 })
+        }
       }
       function update(dt) {
         t += dt
         timer -= dt
+        cooldown = Math.max(0, cooldown - dt)
         bounce = Math.max(0, bounce - dt)
-        const direction =
-          Number(keys.has('ArrowRight') || keys.has('KeyD')) -
-          Number(keys.has('ArrowLeft') || keys.has('KeyA'))
-        if (direction) target = x + direction * dt * 545
-        x = Math.max(
-          55,
-          Math.min(905, x + Math.sign(target - x) * Math.min(Math.abs(target - x), dt * 850)),
-        )
-        if (timer <= 0) {
-          fruits.push({
-            x: t < 1 ? 480 : 65 + random() * 830,
-            y: 26,
-            speed: 186 + random() * 48 + score * 4,
-          })
-          timer = 0.97
-        }
+        shake = Math.max(0, shake - dt)
+        if (banner && t >= banner.until) banner = null
+        const dir = direction()
+        if (dir) target = clamp(x + dir * dt * 570)
+        if (x !== target) facing = Math.sign(target - x)
+        x += Math.sign(target - x) * Math.min(Math.abs(target - x), dt * 1120)
+        const level = 1 - Math.exp(-t / 95 - score / 6200)
+        if (timer <= 0) spawn(level)
         for (const f of fruits) {
-          f.y += dt * f.speed
-          if (f.y >= 443 && f.y < 482 && Math.abs(x - f.x) < 51) {
-            score++
-            bounce = 0.18
-            output.textContent = score + ' / 12'
-            f.y = 600
-            for (let i = 0; i < 12; i++)
-              sparks.push({ x: x, y: 449, dx: random() * 340 - 170, dy: -120 - random() * 190, life: 0.5 })
-            if (score === 12) {
-              button.textContent = '重玩'
-              break
-            }
+          f.y += dt * (150 + 245 * level)
+          if (f.y < 435) continue
+          const taken = f.y < 490 && Math.abs(x - f.x) <= 53
+          if (taken || f.y >= 490) {
+            hit(f.kind, taken)
+            f.done = true
+            if (!lives) break
           }
         }
-        fruits = fruits.filter((f) => f.y < 557)
+        fruits = fruits.filter((f) => !f.done)
         for (const p of sparks) {
           p.x += dt * p.dx
           p.y += dt * p.dy
           p.dy += dt * 550
-          p.life -= dt
         }
-        sparks = sparks.filter((p) => p.life > 0)
+        for (const pool of [sparks, tags, trails]) {
+          for (let i = pool.length - 1; i >= 0; i--) {
+            if ((pool[i].life -= dt) <= 0) pool.splice(i, 1)
+          }
+        }
+      }
+
+      const wood = '#392318'
+      function plaque(x, y, w, h, color) {
+        poly(color, x + 10, y, x + w, y, x + w, y + h - 10, x + w - 10, y + h, x, y + h, x, y + 10)
+      }
+      function heart(x, y, full) {
+        const color = full ? '#e76434' : '#765343'
+        oval(x - 8, y - 4, 10, 10, color)
+        oval(x + 8, y - 4, 10, 10, color)
+        poly(color, x - 17, y, x + 17, y, x, y + 18)
+        if (full) oval(x - 9, y - 8, 4, 3, paper)
+      }
+      // 触控键距顶部 3%，至少高 36 CSS px。把安全间距换算成画布坐标，仅在缩放时计算。
+      let cardTop
+      function fitCards() {
+        const safe = 540 * 0.03 + (38 * 960) / (canvas.clientWidth || 960)
+        cardTop = Math.min(140, Math.max(104, Math.ceil(safe)))
+      }
+      fitCards()
+      window.addEventListener('resize', fitCards)
+      function hud() {
+        // 木牌左侧生命和分数，右上方留给浏览器原生触摸按钮。
+        plaque(16, 14, 568, 62, ink)
+        plaque(16, 10, 568, 62, '#ffc86e')
+        plaque(19, 13, 562, 56, wood)
+        for (let i = 0; i < 3; i++) heart(51 + i * 44, 40, i < lives)
+        rect(174, 25, 2, 32, '#865537')
+        label(String(score).padStart(6, '0'), 260, 54, 36, gold)
+        rect(345, 25, 2, 32, '#865537')
+        label(combo + ' 连击', 416, 51, 26)
+        plaque(486, 21, 83, 39, '#845326')
+        label('×' + multiplier(), 527, 50, 26, gold)
+
+        rect(0, 494, 960, 46, wood)
+        rect(0, 494, 960, 2, '#ebad59')
+        label('拾果 ' + caught, 105, 527, 26)
+        label('最佳 ' + best, 340, 527, 26, gold)
+        label('最高连击 ' + bestCombo, 604, 527, 24)
+        label(
+          cooldown ? '闪步 ' + cooldown.toFixed(1) + 's' : '闪步就绪',
+          840,
+          527,
+          24,
+          cooldown ? paper : '#bce4ae',
+        )
+        rect(768, 534, 144 * (1 - cooldown / 1.2), 3, '#a2cf91')
+        if (t < doubleUntil) {
+          c.strokeStyle = gold
+          c.lineWidth = 8
+          c.strokeRect(4, 4, 952, 532)
+          plaque(18, 83, 171, 46, wood)
+          label('2×  ' + (doubleUntil - t).toFixed(1) + 's', 103, 116, 29, gold)
+          rect(28, 124, (147 * (doubleUntil - t)) / 5, 3, gold)
+        }
+        if (banner) {
+          const left = banner.until - t
+          c.globalAlpha = Math.min(1, (2.2 - left) * 4, left * 3)
+          const y = cardTop + 8 * left
+          plaque(224, y, 512, 52, ink)
+          plaque(225, y + 1, 510, 48, '#ffda83')
+          label(banner.text, 480, y + 34, 26, ink)
+          glint(252, y + 24, 13)
+          glint(708, y + 24, 13)
+          c.globalAlpha = 1
+        }
+      }
+      function overlay() {
+        rect(0, 0, 960, 540, '#301d12a6')
+        c.save()
+        c.translate(0, cardTop - 104)
+        plaque(126, 104, 708, 342, ink)
+        plaque(130, 108, 700, 334, paper)
+        plaque(143, 121, 674, 79, wood)
+        label(lives ? '茶铺小憩' : rank(), 480, 175, 42, gold)
+        glint(234, 161, 13)
+        glint(726, 161, 13)
+        if (lives) {
+          for (const [i, kind] of ['nut', 'gold', 'tea', 'spike'].entries()) {
+            const x = 244 + i * 157
+            fruit(kind, x, 253, 0)
+            label(['漏接扣心', '双倍 5 秒', '回血或加分', '避开刺壳'][i], x, 314, 25, ink)
+          }
+          label('连击 5 / 10 / 20 颗升级倍率  ·  Shift 或 ↓ 闪步', 480, 365, 25, '#754127')
+        } else {
+          label(score + ' 分', 480, 267, 56, ink)
+          label('接果 ' + caught + ' 颗     ·     最高连击 ' + maxCombo, 480, 317, 30, ink)
+          label(
+            record
+              ? '新纪录！今天的秋天格外香甜'
+              : !score
+                ? '等风来，再接一颗吧'
+                : score === best
+                  ? '追平了自己的最佳纪录'
+                  : '距离最佳还差 ' + (best - score) + ' 分',
+            480,
+            364,
+            28,
+            '#9f481a',
+          )
+        }
+        label(lives ? '轻触画面或按空格继续' : '轻触画面或按 R 再来一局', 480, 414, 27, '#375d44')
+        c.restore()
       }
       function frame(now) {
-        const dt = Math.min(0.04, (now - last) / 1000)
+        raf = 0
+        const dt = Math.max(0, Math.min(0.04, (now - last) / 1000))
         last = now
-        if (!paused && score < 12) update(dt)
+        if (!paused && lives) update(dt)
+        c.save()
         c.drawImage(landscape, 0, 0)
+        if (shake && lives) {
+          c.translate(Math.sin(t * 107) * shake * 29, Math.cos(t * 95) * shake * 16)
+          c.drawImage(landscape, 0, 0)
+        }
         for (let i = 0; i < 22; i++) {
-          const y = (i * 127 + 35 * t) % 540
           oval(
             (i * 251 + Math.sin(t + i) * 60 + 18 * t) % 960,
-            y,
+            (i * 127 + 35 * t) % 540,
             4 + 3 * Math.cos(i + t),
             3,
             i % 2 ? gold : orange,
           )
         }
-        squirrel(x, 488, bounce * 0.8 + Math.sin(4 * t) * 0.016)
-        fruits.forEach((f) => walnut(f.x, f.y, t * 2))
-        sparks.forEach((p) => oval(p.x, p.y, 9 * p.life, 9 * p.life, gold))
-        rect(22, 20, 195, 54, ink)
-        walnut(47, 46, 0.15)
-        label(score + ' / 12', 97, 54, 22)
-        rect(143, 42, 61, 9, '#96603c')
-        rect(143, 42, (61 * score) / 12, 9, gold)
-        if (paused || score === 12) {
-          rect(0, 0, 960, 540, '#33201791')
-          rect(232, 183, 496, 165, ink)
-          rect(237, 188, 486, 155, paper)
-          label(paused ? '先歇一会儿' : '装满一篮秋天！', 480, 257, 42, ink)
-          label(paused ? '点击画面或按空格继续' : '12 / 12   ·   点击画面再玩一次', 480, 306, 24, orange)
+        for (const p of trails) {
+          c.globalAlpha = p.life * 2
+          squirrel(p.x, 488, -0.04)
         }
-        requestAnimationFrame(frame)
+        c.globalAlpha = 1
+        squirrel(x, 488, bounce * 0.8 + Math.sin(4 * t) * 0.016)
+        for (const f of fruits) fruit(f.kind, f.x, f.y, Math.sin(t * 4) * 0.42)
+        for (const p of sparks) oval(p.x, p.y, 9 * p.life, 9 * p.life, gold)
+        for (const tag of tags) {
+          const y = 286 + tag.life * 102
+          c.globalAlpha = Math.min(1, tag.life * 5)
+          const w = Math.max(90, tag.text.length * 29)
+          plaque(tag.x - w / 2, y - 32, w, 43, wood)
+          label(tag.text, tag.x, y, 30, tag.color)
+        }
+        c.restore()
+        hud()
+        if (paused || !lives) overlay()
+        else raf = requestAnimationFrame(frame)
       }
-      requestAnimationFrame(frame)
+      reset()
     </script>
   </body>
 </html>

@@ -179,7 +179,8 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
 
     const stage = stageEl
     const canvas = canvasEl
-    const ctx = canvas.getContext('2d')
+    // 小舞台优先使用 CPU 位图，降低连续点按时与全屏合成层的竞争。
+    const ctx = canvas.getContext('2d', { willReadFrequently: true, alpha: true }) ?? canvas.getContext('2d')
     if (!ctx) return
     const context = ctx
     const kumo = btnEl
@@ -224,6 +225,7 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
     let idleGlanced = false
     let smoothGroundH = 10
     let lastTime = 0
+    let frameClock = 0
     let frameFloat = 2
     let prevWalkFrame = 2
     let leanDeg = 0
@@ -238,6 +240,7 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
     let hideSqBubbleTimer = 0
     let returnTimer = 0
     let lastBrushAt = 0
+    let lastGroundAt = -Infinity
 
     // 小松鼠「小胡桃」跟随与五组互动小剧场状态
     let sqX = 24
@@ -271,6 +274,9 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
     let gradBack: CanvasGradient | null = null
     let gradFront: CanvasGradient | null = null
     const drifts: { ridge: Path2D; fill: Path2D }[] = []
+    const dentedDrifts: typeof drifts = []
+    let cachedDentX = NaN
+    let cachedDentDepth = 0
 
     function setData(el: HTMLElement, key: string, value: string) {
       if (el.dataset[key] !== value) el.dataset[key] = value
@@ -407,6 +413,7 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
       cachedGradTheme = null
       drifts[0] = driftPath(0, false)
       drifts[1] = driftPath(1, false)
+      cachedDentX = NaN
       const { min, max } = bounds()
       const sb = sqBounds()
       x = Math.max(min, Math.min(max, x))
@@ -532,7 +539,7 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
     }
 
     function drawDriftLayer(layer: 0 | 1, dark: boolean) {
-      const path = dentDepth > 0.05 ? driftPath(layer, true) : drifts[layer]
+      const path = dentDepth > 0.05 ? dentedDrifts[layer] : drifts[layer]
       context.fillStyle = (layer === 0 ? gradBack : gradFront)!
       context.fill(path.fill)
       if (layer === 1) {
@@ -571,6 +578,13 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
 
       // 2. 藏猫猫时让小胡桃真实钻到前景叶坡下面。拥抱帧同时替换两人。
       ensureGradients(dark)
+      // 同一处脚印回弹不足 0.1 CSS 像素时复用两层叶坡，换落点和缩放则立即重算。
+      if (dentDepth > 0.05 && (cachedDentX !== dentX || Math.abs(cachedDentDepth - dentDepth) >= 0.1)) {
+        dentedDrifts[0] = driftPath(0, true)
+        dentedDrifts[1] = driftPath(1, true)
+        cachedDentX = dentX
+        cachedDentDepth = dentDepth
+      }
       const diving = squirrel.lift < -0.5
       drawDriftLayer(0, dark)
       if (diving) drawSquirrel()
@@ -632,10 +646,8 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
 
     // 透明按钮仅在位置变化时按整像素跟随。呼吸、翻转与缩放均留在画布内。
     function hitArea(button: HTMLButtonElement, left: number, top: number) {
-      const px = Math.round(left) + 'px'
-      const py = Math.round(top) + 'px'
-      if (button.style.left !== px) button.style.left = px
-      if (button.style.top !== py) button.style.top = py
+      const offset = Math.round(left) + 'px, ' + Math.round(top) + 'px'
+      if (button.style.getPropertyValue('--hit-offset') !== offset) button.style.setProperty('--hit-offset', offset)
     }
 
     function walkerTop() {
@@ -678,11 +690,15 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
     function tick(now: number) {
       raf = 0
       if (!visible || signal.aborted || !particlesOn()) return
-      // 在 120Hz/144Hz 高刷屏上稳态限帧到 60fps，避免翻倍空耗核显与主线程
-      if (lastTime && now - lastTime < 15.5) {
+      // 仅发呆时降帧。保留高刷屏的余量，交互开始时下一帧即恢复正常节奏。
+      const resting = Math.abs(vx) <= 4.5 && !dashing && !sqFollowing && !activeSkit &&
+        !leaves.length && !motes.length && dentDepth <= 0.05 && now >= idleHopUntil && now >= celebrateUntil
+      const interval = 1000 / (resting ? 30 : 60)
+      if (lastTime && now - frameClock < interval - 1) {
         raf = requestAnimationFrame(tick)
         return
       }
+      frameClock = !lastTime || now - frameClock >= interval * 2 ? now : frameClock + interval
       const dt = lastTime ? Math.min(0.05, (now - lastTime) / 1000) : 0.016
       lastTime = now
 
@@ -1268,6 +1284,9 @@ import { Rss, ArrowUp, KeyRound } from 'lucide-react'
           (e.target instanceof Element && e.target.closest('[data-chibi-btn], [data-sq-btn], [data-leaf-relay]'))
         )
           return
+        const now = performance.now()
+        if (now - lastGroundAt < 100) return
+        lastGroundAt = now
         clearSkit()
         const rect = stage.getBoundingClientRect()
         const localX = e.clientX - rect.left

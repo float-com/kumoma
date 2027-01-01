@@ -1,6 +1,7 @@
 /* 鼠标高光响应精确悬停设备，不再被 Windows 系统动效设置锁死；用户可用顶栏 ✨ 一键关闭。 */
 @media (hover: hover) and (pointer: fine) {
-  .panel:not(.article, .toc)::before {
+  /* 与 motion.ts 的 surfaceSelector 对齐，长列表与工作区不建立整块追光层。 */
+  .panel:not(.article, .toc, .blog-results, .about-guestbook, .paper-desk, .guest-discussion, .detail-body, .development-log, .studio, .studio *)::before {
     content: '';
     position: absolute;
     z-index: 0;
@@ -13,7 +14,6 @@
       color-mix(in srgb, var(--accent-gold) 12%, transparent),
       transparent 96%
     );
-    mask-image: radial-gradient(350px circle at var(--mx) var(--my), black, transparent);
     opacity: 0;
   }
   .panel:not(.article, .toc)[data-lit]::before {
@@ -33,7 +33,7 @@
   .panel:not(.article, .toc)[data-lit]::after {
     opacity: 0.72;
   }
-  .panel:not(.article, .toc, .detail-body, [data-tilt])[data-lit] {
+  .panel:not(.article, .toc, .blog-results, .about-guestbook, .paper-desk, .guest-discussion, .detail-body, .development-log, .studio, .studio *, [data-tilt])[data-lit] {
     transform: translateY(-2px);
   }
   [data-tilt] {

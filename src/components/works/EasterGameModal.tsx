@@ -10,10 +10,10 @@ const game: Pick<Project, 'name' | 'play' | 'controls'> = {
   name: '小胡桃 · 秋日拾果记',
   play: '/demos/xiaohutao/index.html',
   controls: [
-    ['← → / A D', '左右移动'],
+    ['←→ / AD', '移动 · Shift 闪步'],
     ['触摸 / 鼠标', '按住拖动'],
     ['空格', '暂停或继续'],
-    ['R', '重新开始'],
+    ['R', '重开'],
   ],
 }
 
