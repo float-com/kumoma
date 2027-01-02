@@ -116,13 +116,15 @@ export type Stats = {
 export class ApiError extends Error {
   readonly status: number
   readonly data?: unknown
+  readonly retryAfter?: string | null
   get code() {
     return (this.data as { code?: string } | undefined)?.code
   }
-  constructor(message: string, status: number, data?: unknown) {
+  constructor(message: string, status: number, data?: unknown, retryAfter?: string | null) {
     super(message)
     this.status = status
     this.data = data
+    this.retryAfter = retryAfter
   }
 }
 
@@ -243,6 +245,7 @@ export async function api<T>(
             : '暂时无法连接云隙后端，请稍后重试。',
         response.status,
         structured,
+        response.headers.get('Retry-After'),
       )
     }
     return data as T

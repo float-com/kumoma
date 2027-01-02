@@ -7,7 +7,9 @@ Type=simple
 User=kumoma
 Group=www-data
 WorkingDirectory=/opt/kumoma/backend
-# app/config.py 从 /opt/kumoma/backend/.env 读取口令密文、密钥与站点根地址（kumoma 所有，0600）。
+# app/config.py 从 /opt/kumoma/backend/.env 读取口令密文与密钥（kumoma 所有，0600）。
+# 与发布前置检查共用的非敏感站点目标。必须存在，严禁放入任何密钥。
+EnvironmentFile=/opt/kumoma/backend/release.env
 # 以下显式环境变量优先于 .env。数据库路径也必须与 deploy.ps1 的 -DatabasePath 一致。
 Environment=KUMOMA_ENV=production
 Environment=PYTHONUTF8=1

@@ -11,6 +11,7 @@ import yaml
 from .config import ROOT, Settings
 from .db import post_values, timestamp
 from .models import Post, Slug
+from .release_target import verify_release
 
 _slug = TypeAdapter(Slug)
 _front = re.compile(r"^---\s*?\n([\s\S]*?)\n---[ \t]*(?:\n|$)")
@@ -126,7 +127,9 @@ def documents(source: Path):
 
 def registry(settings: Settings) -> list[dict] | None:
     built = ROOT.parent / "dist/static-posts.json"
-    if settings.manifest:
+    if settings.production:
+        entries = verify_release(settings.manifest or built, settings.mode, settings.site_url)
+    elif settings.manifest:
         entries = json.loads(settings.manifest.read_text("utf-8"))
     elif settings.mode == "personal":
         # 无构建产物时也必须同步空清单，清除旧版静态登记，不动在线正文。
@@ -140,8 +143,6 @@ def registry(settings: Settings) -> list[dict] | None:
             }
             for slug, meta, _ in documents(settings.sources)
         ]
-    elif settings.production and built.exists():
-        entries = json.loads(built.read_text("utf-8"))
     else:
         return None
     if not isinstance(entries, list):

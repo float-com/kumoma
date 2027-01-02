@@ -110,6 +110,98 @@ test('F01 个人站简历只显示在线资料，打印独立于 PDF 上传与�
   }
 })
 
+test('个人站跨源 PDF 使用原生链接，站内绝对链接仍走保存流程', async (t) => {
+  const profile = { ...defaultResume(), configured: true, name: '云岚', pdf_url: 'https://cdn.test/cv.pdf' }
+  browser(t, async (p) => Response.json(p === '/api/resume' ? profile : empty[p]))
+  location.origin = 'https://site.test'
+  const v = mount(ResumeLive)
+  const link = () => v.find((n) => n.props['data-download-resume'] !== undefined)
+  await v.flush()
+  assert.equal(link().target, '_blank')
+  assert.equal(link().onClick, undefined)
+  assert.equal(link().download, undefined)
+  assert.match(link().rel, /noopener/)
+  assert.match(text(v.draw()), /打开.*下载 PDF/)
+  profile.pdf_url = 'https://site.test/uploads/cv.pdf'
+  document.dispatchEvent(new Event('visibilitychange'))
+  await v.flush()
+  assert.equal(link().target, undefined)
+  assert.equal(link().download, '云岚-简历.pdf')
+  assert.equal(typeof link().onClick, 'function')
+})
+
+test('个人站简历后台刷新 503 保留已读资料，重试明确下架后立即清空', async (t) => {
+  let state = 'ok'
+  browser(t, async (p) => {
+    if (p !== '/api/resume' || state === 'gone') return Response.json(empty[p])
+    return state === 'ok' ? Response.json({ ...defaultResume(), configured: true, name: '林秋' })
+      : new Response(null, { status: 503 })
+  })
+  const v = mount(ResumeLive)
+  assert.match(text(await v.flush()), /林秋/)
+  state = 'offline'
+  document.dispatchEvent(new Event('visibilitychange'))
+  const cached = text(await v.flush())
+  assert.match(cached, /林秋/)
+  assert.doesNotMatch(cached, /示例/)
+  state = 'gone'
+  await v.button('重新读取').onClick()
+  const emptyView = await v.flush()
+  assert.doesNotMatch(text(emptyView), /林秋|示例/)
+  assert.ok(walk(emptyView).some((n) => n.type === RemoteNotice))
+})
+
+test('个人站简历收到明确撤回响应后，下一次读取或离线不能再显示旧资料', async (t) => {
+  const delayed = Promise.withResolvers()
+  let count = 0
+  browser(t, async (p) => {
+    if (p !== '/api/resume') return Response.json(empty[p])
+    if (++count === 1) return Response.json({ ...defaultResume(), configured: true, name: '已撤回的名字' })
+    return count === 2 ? new Response(null, { status: 404 }) : delayed.promise
+  })
+  const view = mount(ResumeLive)
+  assert.match(text(await view.flush()), /已撤回的名字/)
+  document.dispatchEvent(new Event('visibilitychange'))
+  assert.doesNotMatch(text(await view.flush()), /已撤回的名字/)
+  document.dispatchEvent(new Event('visibilitychange'))
+  assert.doesNotMatch(text(view.draw()), /已撤回的名字/)
+  delayed.resolve(new Response(null, { status: 503 }))
+  assert.doesNotMatch(text(await view.flush()), /已撤回的名字/)
+})
+
+test('个人站 Kumo 与档案柜共享一次请求，加载、空库、离线和重试后最新文章原位切换', async (t) => {
+  const { default: Dialogue } = await import('../src/components/bento/AvgDialogueBox.tsx')
+  let calls = 0
+  const response = Promise.withResolvers()
+  browser(t, async () => {
+    if (++calls === 1) return response.promise
+    return Response.json([{ title: '午后的风', slug: 'wind', status: 'published', published_at: '2026-12-01',
+      tags: [], columns: [], related_projects: [], word_count: 3 }])
+  })
+  document.documentElement = { dataset: { particles: 'off', theme: 'light' } }
+  mockGlobals(t, { MutationObserver: class { observe() {} disconnect() {} } })
+  const v = mount(() => [Dialogue(), JournalList({ posts: [] })])
+  v.button('问问 Kumo').onClick()
+  v.button('最近写了什么').onClick()
+  assert.match(text(v.draw()), /翻翻.*手记/)
+  response.resolve(new Response(null, { status: 503 }))
+  await v.flush()
+  assert.ok(v.button('收起'))
+  assert.match(text(v.draw()), /暂时.*手记/)
+  assert.ok(v.find((n) => n.props.href === '/blog/'))
+  assert.equal(calls, 1)
+  const remote = v.find((n) => n.type === RemoteNotice).remote
+  await remote.reload()
+  await v.flush()
+  assert.match(text(v.draw()), /午后的风/)
+  assert.ok(v.find((n) => n.props.href === '/blog/read/?slug=wind'))
+  remote.setData([])
+  await v.flush()
+  assert.match(text(v.draw()), /第一篇手记/)
+  assert.ok(v.button('收起'))
+  assert.equal(calls, 2)
+})
+
 test('F01 个人站简历清空经确认与版本校验，回到无示例的空白表单', async (t) => {
   const version = '2026-01-10T10:00:00Z'
   let confirmation, body

@@ -17,8 +17,15 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx astro check
-      - run: npm run build
-      - run: npm run verify
+      - name: Demo 构建与巡检
+        run: npm run build && npm run verify
+        env:
+          PUBLIC_KUMOMA_MODE: demo
+      - name: Personal 构建与巡检
+        run: npm run build && npm run verify
+        env:
+          PUBLIC_KUMOMA_MODE: personal
+          PUBLIC_KUMOMA_SITE_URL: https://pilot.kumoma.test
       - run: npm test
   api-tests:
     runs-on: ubuntu-latest

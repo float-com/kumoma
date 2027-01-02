@@ -1,8 +1,9 @@
 ﻿#requires -Version 5.1
-# 在项目根目录运行 .\deploy\deploy.ps1 -PackageOnly 可仅构建、巡检并生成本地压缩包。
+# 在项目根目录运行 .\deploy\deploy.ps1 -Mode demo -PackageOnly 可仅构建、巡检并生成本地压缩包。
 # 首次部署请先照 README 配好 Linux 目录、Python 虚拟环境、systemd、Nginx 和 SSH 密钥。
 [CmdletBinding()]
 param(
+    [ValidateSet('demo', 'personal')][string]$Mode,
     # 在命令行传参或设置本机环境变量，仓库中不保存主机、用户名或密钥。
     [string]$ServerHost = $env:KUMOMA_DEPLOY_HOST,
     [string]$ServerUser = $env:KUMOMA_DEPLOY_USER,
@@ -28,6 +29,7 @@ function Invoke-ReleaseCommand {
     if ($LASTEXITCODE -ne 0) { throw "$Program 失败，退出码 $LASTEXITCODE" }
 }
 
+if ($Mode -cnotin @('demo', 'personal')) { throw '请显式指定 -Mode demo 或 -Mode personal（含 -PackageOnly）。' }
 if (-not $PackageOnly) {
     if ($ServerHost -notmatch '\A[a-zA-Z0-9][a-zA-Z0-9.-]*\z' -or
         $ServerUser -notmatch '\A[a-zA-Z_][a-zA-Z0-9_-]*\z') {
@@ -58,8 +60,10 @@ $release = 'kumoma-' + [guid]::NewGuid().ToString('N')
 $archive = Join-Path ([IO.Path]::GetTempPath()) "$release.tar.gz"
 $helper = Join-Path $PSScriptRoot 'release.sh'
 $keep = $false
+$previousMode = $env:PUBLIC_KUMOMA_MODE
 Push-Location -LiteralPath $root
 try {
+    $env:PUBLIC_KUMOMA_MODE = $Mode
     Write-Host '[1/4] 本地构建静态网站并巡检站内链接'
     Invoke-ReleaseCommand 'npm.cmd' @('run', 'build')
     Invoke-ReleaseCommand 'npm.cmd' @('run', 'verify')
@@ -82,7 +86,7 @@ try {
             $relative
         }
     }
-    foreach ($required in @('dist/index.html', 'dist/resume/index.html', 'dist/static-posts.json',
+    foreach ($required in @('dist/index.html', 'dist/resume/index.html', 'dist/static-posts.json', 'dist/kumoma-mode.json',
                              'backend/app/main.py', 'backend/requirements.txt')) {
         if ($files -cnotcontains $required) { throw "发布包缺少 $required" }
     }
@@ -120,6 +124,7 @@ try {
     Write-Host '发布完成，服务与健康检查均已通过。'
 }
 finally {
+    $env:PUBLIC_KUMOMA_MODE = $previousMode
     Pop-Location
     if (-not $keep) { Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue }
 }

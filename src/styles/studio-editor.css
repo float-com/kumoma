@@ -325,7 +325,7 @@ html[data-studio-focus]:has(dialog[open]) {
   bottom: calc(66px + env(safe-area-inset-bottom));
 }
 [data-studio-focus] .hud-toast[data-kind='achievement'],
-[data-studio-focus] :is(.topbar, .footer, .margin-hud, .audio-capsule, .desk-header, .skip) {
+[data-studio-focus] :is(.topbar, .footer, .margin-hud, .audio-capsule, .desk-header, .desk-subtabs, .skip) {
   display: none !important;
 }
 [data-studio-focus] main.wrap {

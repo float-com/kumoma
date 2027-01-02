@@ -55,8 +55,14 @@ export default function Bookshelf({ books, category, select, children, loading }
       initial.current.manual = true
       setSwitching(false)
     }
+    // 同页筛选会在 ClientRouter 之前消费 popstate，选书面板也要跟随收起。
+    const doc = globalThis.document
+    doc?.addEventListener('kumoma:before-traverse', restore)
     window.addEventListener('popstate', restore)
-    return () => window.removeEventListener('popstate', restore)
+    return () => {
+      doc?.removeEventListener('kumoma:before-traverse', restore)
+      window.removeEventListener('popstate', restore)
+    }
   }, [])
   useEffect(() => {
     if (!switching || index < 0 || !strip.current) return

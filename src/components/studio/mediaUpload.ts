@@ -32,6 +32,8 @@ const types: Record<Exclude<UploadKind, 'image'>, Record<string, string[]>> = {
 type SignedVideo = {
   mode: 'cos'
   upload_url: string
+  expires_in: number
+  confirm_expires_in?: number
   key: string
   content_type: string
   headers: { 'Content-Type': string; 'x-cos-forbid-overwrite': 'true' }
@@ -71,12 +73,67 @@ function putVideo(target: SignedVideo, file: File, signal: AbortSignal, progress
   })
 }
 
+// 只保留当前作品的短期确认参数。签名 PUT 地址、原文件及工坊令牌不进入重试状态。
+export type VideoTicket = { key: string; filename: string; content_type: string; expiresAt: number }
+export type RememberTicket = (ticket?: VideoTicket) => void
+
+function waitToConfirm(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    signal.throwIfAborted()
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', cancel)
+      resolve()
+    }, ms)
+    function cancel() {
+      clearTimeout(timer)
+      reject(signal.reason)
+    }
+    signal.addEventListener('abort', cancel, { once: true })
+  })
+}
+
+export async function confirmVideo(
+  ticket: VideoTicket, token: string, signal: AbortSignal, remember?: RememberTicket,
+) {
+  const { key, filename, content_type, expiresAt } = ticket
+  for (let attempt = 0; ; attempt++) {
+    signal.throwIfAborted()
+    if (Date.now() >= expiresAt) {
+      remember?.()
+      throw new ApiError('确认凭据已过期，请先核对图床记录，再决定是否重新上传。', 400)
+    }
+    try {
+      const media = await api<Media>('/api/studio/media/complete', {
+        method: 'POST', token, signal, body: { key, filename, content_type }, timeout: 30000,
+      })
+      signal.throwIfAborted()
+      remember?.()
+      return media
+    } catch (err) {
+      signal.throwIfAborted()
+      const status = err instanceof ApiError ? err.status : 0
+      const retry = err instanceof ApiError ? err.retryAfter : null
+      // 只有带 Retry-After 的 503 仍持有对象。登记失败且已清理的 503 不能再次确认。
+      const transient = status === 502 || (status === 503 && !!retry)
+      if (!transient && (status === 503 || [400, 404, 409, 415, 422].includes(status))) {
+        remember?.()
+        throw err
+      }
+      const delay = Math.max(2 ** attempt, Number(retry) || 0) * 1000
+      if (!transient || attempt >= 2 || delay > 10000 || Date.now() + delay >= expiresAt)
+        throw new ApiError('视频已上传，确认尚未完成。请在当前作品中重试确认，无需重新上传。', status)
+      await waitToConfirm(delay, signal)
+    }
+  }
+}
+
 export async function uploadManaged(
   kind: UploadKind,
   file: File,
   token: string,
   signal: AbortSignal,
   progress: Progress,
+  remember?: RememberTicket,
 ) {
   if (!file.size) throw new ApiError('不能上传空文件。', 400)
   if (kind === 'image') return upload(file, token, signal)
@@ -95,6 +152,7 @@ export async function uploadManaged(
         ? String.fromCharCode(...head.slice(4, 8)) === 'ftyp'
         : [0x1a, 0x45, 0xdf, 0xa3].every((byte, index) => byte === head[index])
     if (!valid) throw new ApiError('视频文件头不匹配，请选择有效的 MP4 或 WebM 文件。', 415)
+    const started = Date.now()
     const signed = await api<SignedVideo | { mode: 'local'; max_bytes: number }>('/api/studio/media/presign', {
       method: 'POST',
       token,
@@ -107,13 +165,10 @@ export async function uploadManaged(
         throw new ApiError('视频签发信息不完整。', 400)
       await putVideo(signed, file, signal, progress)
       signal.throwIfAborted()
-      return api<Media>('/api/studio/media/complete', {
-        method: 'POST',
-        token,
-        signal,
-        body: { key: signed.key, filename, content_type },
-        timeout: 30000,
-      })
+      const seconds = signed.confirm_expires_in ?? signed.expires_in ?? 300
+      const ticket = { key: signed.key, filename, content_type, expiresAt: started + seconds * 1000 }
+      remember?.(ticket)
+      return confirmVideo(ticket, token, signal, remember)
     }
     if (signed.mode !== 'local' || file.size > Math.min(signed.max_bytes, 10 * MiB))
       throw new ApiError(localVideoLimit, 413)

@@ -202,6 +202,9 @@ tar -xzf "$archive" --no-same-owner --no-same-permissions -C "$work"
 [[ -s $work/dist/index.html && -s $work/dist/resume/index.html &&
    -s $work/dist/static-posts.json && -s $work/backend/app/main.py &&
    -s $work/backend/requirements.txt && -z $(find "$work" -type l -print -quit) ]]
+# 密钥留在服务账号私有的 .env。先验证发布包，再触碰依赖、数据库与在线目录。
+storage=$(python3 -I -S -B "$work/backend/app/release_target.py" "$backend/release.env" "$work/dist")
+[[ $storage == cos || $storage == local ]] || { echo '发布目标缺少有效存储模式' >&2; exit 1; }
 mv -T -- "$work/dist" "$assets/next"
 chmod -R u=rwX,go=rX "$assets/next" "$work/backend/app"
 chmod 644 "$work/backend/requirements.txt"
@@ -235,24 +238,10 @@ for name in previous - current:
     shutil.copy2(old / name, new / name)
 PY
 
-# 只取存储模式，不执行或输出 .env。若密钥文件仅服务账号可读，沿用现有 SDK，
-# 最终由服务在启动时按实际配置再次检查。
+# COS 由 systemd 与发布脚本共用的非敏感目标文件指定，不读取密钥或猜测当前 SDK。
 cos_ready() {
     "$1" -I -B -c 'from qcloud_cos import CosConfig, CosS3Client' 2>/dev/null
 }
-storage=local
-if [[ -r $backend/.env ]]; then
-    storage=$("$python" -I -B - "$backend/.env" <<'PY'
-import sys
-from dotenv import dotenv_values
-
-config = dotenv_values(sys.argv[1], encoding="utf-8-sig", interpolate=False)
-print((config.get("KUMOMA_MEDIA_STORAGE") or "local").strip().lower())
-PY
-    )
-elif cos_ready "$python"; then
-    storage=cos
-fi
 extra=()
 if [[ $storage == cos ]]; then extra+=(cos-python-sdk-v5); fi
 

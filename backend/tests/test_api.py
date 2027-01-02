@@ -522,6 +522,13 @@ class API(unittest.TestCase):
         self.assertEqual(import_posts(settings, root), (0, 2))
         self.assertEqual(self.client.get(url, headers=self.admin).json(), saved)
 
+    def production_settings(self, site_url="https://site.example", **changes):
+        manifest = self.settings.db.parent / "static-posts.json"
+        manifest.write_text("[]", encoding="utf-8")
+        manifest.with_name("kumoma-mode.json").write_text(
+            json.dumps({"mode": "demo", "origin": site_url.rstrip("/")}), encoding="utf-8")
+        return replace(self.settings, production=True, manifest=manifest, site_url=site_url, **changes)
+
     def test_production_load_requires_canonical_hash_and_trusted_site_origin(self):
         stored = hash_password("a test password only")
         env = {"KUMOMA_ENV": "production", "KUMOMA_ADMIN_PASSWORD": stored,
@@ -540,7 +547,7 @@ class API(unittest.TestCase):
         self.assertEqual(config(KUMOMA_ENV="development", KUMOMA_ADMIN_PASSWORD="test").password, "test")
         settings = config()
         self.assertEqual(settings.visitor_key, env["KUMOMA_VISITOR_SECRET"])
-        with TestClient(create_app(replace(self.settings, production=True, site_url=settings.site_url))) as client:
+        with TestClient(create_app(self.production_settings(settings.site_url))) as client:
             feed = client.get("/api/rss.xml", headers={"Host": "untrusted.example"})
             self.assertEqual(feed.status_code, 200)
             self.assertIn("https://trusted.example", feed.text)
@@ -565,7 +572,7 @@ class API(unittest.TestCase):
                 load(bad)
 
     def test_production_policy_and_cors(self):
-        settings = replace(self.settings, production=True, origins=("https://site.example",))
+        settings = self.production_settings(origins=("https://site.example",))
         with TestClient(create_app(settings)) as client:
             self.assertEqual(client.get("/api/docs").status_code, 404)
             for origin in ("https://site.example", "https://untrusted.example"):

@@ -24,7 +24,8 @@ import '../styles/journal.css'
       <header>
         <img src="/images/placeholders/seal.svg" width="54" height="54" alt="" />
         <h2><span>作者档案</span>{site.nickname}</h2>
-        <a class="more" href={site.links.github}>GitHub <ArrowUpRight size={15} /></a>
+        {site.links.github.trim() &&
+          <a class="more" href={site.links.github.trim()}>GitHub <ArrowUpRight size={15} /></a>}
       </header>
       <p class="directions">{site.tags.join(' · ')}</p>
       <p class="author-intro">{site.bio}</p>
@@ -61,7 +62,8 @@ import '../styles/journal.css'
           <CodeLabel code="SYS.03 // TECH STACK" />
           <h2>日常兵器谱</h2>
         </div>
-        <a class="more" href={site.links.repository}>浏览本站源代码<ArrowUpRight size={16} /></a>
+        {site.links.repository.trim() &&
+          <a class="more" href={site.links.repository.trim()}>浏览本站源代码<ArrowUpRight size={16} /></a>}
       </div>
       <div class="marquee-shell" aria-label="常用技术栈">
         {

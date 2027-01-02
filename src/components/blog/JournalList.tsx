@@ -14,9 +14,11 @@ export default function JournalList({ posts, project }: { posts: Listing[]; proj
   const all = publicJournal(posts, data)
   const [latest] = all
   useEffect(() => {
-    if (project || !latest || !data) return
-    return shareLatestPost({ title: latest.title, href: latest.href })
-  }, [project, data, latest?.title, latest?.href])
+    if (project) return
+    if (latest && data) return shareLatestPost({ title: latest.title, href: latest.href })
+    if (isPersonal)
+      return shareLatestPost({ state: remote.loading ? 'loading' : remote.error ? 'offline' : 'empty' })
+  }, [project, data, latest?.title, latest?.href, remote.loading, remote.error])
 
   if (isPersonal && !project && !all.length)
     return <RemoteNotice remote={remote} label="博客档案">第一篇文章还在写作中。</RemoteNotice>

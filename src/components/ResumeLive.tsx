@@ -49,7 +49,7 @@ const linkTarget = (url: string) => /^https?:\/\//i.test(url) ? '_blank' : undef
 
 export default function ResumeLive() {
   const remote = useLiveSetting<Snapshot<ResumeData>>('resume')
-  const { data, error, reload, loading } = remote
+  const { data, error, reload, loading, setData, status } = remote
   const works = useRemote<WorksData>('/api/works')
   const [saving, setSaving] = useState(false)
   const lock = useRef(false)
@@ -75,7 +75,12 @@ export default function ResumeLive() {
   }, [])
   const live = data?.configured ? data : undefined
   const profile = live ?? example
-  if (!profile || (isPersonal && error)) {
+  // 刷新暂时失败仍可阅读上一次成功的资料。明确下架或权限变化时立即收起。
+  const withdrawn = isPersonal && !!error && status !== undefined && status < 500
+  useEffect(() => {
+    if (withdrawn) setData(undefined)
+  }, [withdrawn, setData])
+  if (!profile || withdrawn) {
     return (
       <div className="resume-wrap">
         <section className="panel">
@@ -103,6 +108,8 @@ export default function ResumeLive() {
   } = profile
   const actions = resumeTools(live?.pdf_url)
   const pdf = actions.download
+  // 跨源附件直接交给浏览器。CDN 没有开放 CORS 时也不会先创建一个空文件。
+  const externalPdf = /^https?:\/\//i.test(pdf) && new URL(pdf).origin !== globalThis.location?.origin
   const filename = resumeName(name)
   async function download() {
     if (!pdf || loading || lock.current) return
@@ -133,20 +140,21 @@ export default function ResumeLive() {
             <a
               className="btn primary cut"
               href={pdf}
-              rel="noopener noreferrer"
-              download={filename}
+              rel={externalPdf ? 'noopener' : 'noopener noreferrer'}
+              target={externalPdf ? '_blank' : undefined}
+              download={externalPdf ? undefined : filename}
               data-download-resume=""
-              aria-disabled={loading || saving}
+              aria-disabled={!externalPdf && (loading || saving)}
               aria-busy={saving}
-              title={isDemo && actions.sample ? '保存内置示例 PDF' : '保存 PDF 简历'}
+              title={externalPdf ? '由浏览器打开或下载 PDF' : isDemo && actions.sample ? '保存内置示例 PDF' : '保存 PDF 简历'}
               referrerPolicy={imageReferrerPolicy(pdf)}
-              onClick={(e) => {
+              onClick={externalPdf ? undefined : (e) => {
                 e.preventDefault()
                 void download()
               }}
             >
               <Download size={16} />
-              {saving ? '正在保存…' : '保存 PDF'}
+              {externalPdf ? '打开 / 下载 PDF' : saving ? '正在保存…' : '保存 PDF'}
             </a>
           )}
           <button type="button" className="btn cut" data-print-resume="" onClick={() => window.print()}>
@@ -154,9 +162,9 @@ export default function ResumeLive() {
             {actions.print}
           </button>
         </div>
-        {isDemo && error && (
+        {error && (
           <small className="resume-print-hint" role="status">
-            在线简历暂时无法读取，当前展示示例资料。{' '}
+            {live ? '刷新暂时失败，正在显示上次读取的简历。' : '在线简历暂时无法读取，当前展示示例资料。'}{' '}
             <button className="more" type="button" onClick={() => void reload()} disabled={loading}>
               {loading ? '读取中…' : '重新读取'}
             </button>

@@ -16,9 +16,10 @@ class StorageStartup(unittest.TestCase):
         root = Path(self.enterContext(TemporaryDirectory()))
         local = Settings(
             password="test", secret="test", production=True, db=root / "test.db",
-            uploads=root / "uploads", manifest=root / "static-posts.json",
+            uploads=root / "uploads", manifest=root / "static-posts.json", site_url="https://site.test",
         )
         local.manifest.write_text("[]", encoding="utf-8")
+        (root / "kumoma-mode.json").write_text('{"mode":"demo","origin":"https://site.test"}')
         cos = replace(
             local, media_storage="cos", cos_bucket="test-123", cos_region="ap-shanghai",
             cos_secret_id="mock-id", cos_secret_key="mock-key", cos_cdn_base="https://example.test",

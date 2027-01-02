@@ -3,7 +3,7 @@ import { readFile, readdir } from 'node:fs/promises'
 import { gzipSync } from 'node:zlib'
 import { resolve, sep } from 'node:path'
 import { checkBlogTree } from '../src/lib/staticBlog.ts'
-import { checkEditorBudget, checkRegistry, hasAsset, linkedChunks, scanDocument } from './static-audit.mjs'
+import { checkEditorBudget, checkRegistry, checkSiteOrigin, hasAsset, linkedChunks, scanDocument } from './static-audit.mjs'
 import { navigation } from '../src/config/site.ts'
 import { columnCovers } from '../src/config/columnCovers.ts'
 import { parseKumomaMode } from '../src/config/mode.ts'
@@ -23,9 +23,10 @@ checkBlogTree('src/content/blog')
 const generated = new Map()
 const root = resolve('dist')
 const home = await readFile(resolve(root, 'index.html'), 'utf8')
-const canonical = home.match(/<link rel="canonical" href="([^"]+)"/)?.[1] ?? 'https://kumoma.invalid/'
-if (!URL.canParse(canonical)) throw Error('资源地址无效 index.html · canonical href="' + canonical + '"')
-const base = new URL(canonical)
+const canonical = home.match(/<link rel="canonical" href="([^"]+)"/)?.[1]
+const shipped = JSON.parse(await readFile(resolve(root, 'kumoma-mode.json'), 'utf8'))
+const base = checkSiteOrigin(metadata, shipped, canonical)
+console.log('发布根地址 ' + base.origin)
 const paths = new Map()
 const files = await readdir(root, { recursive: true })
 const actualNames = new Set(files)
@@ -131,11 +132,16 @@ const sitemaps = files.filter((name) => /sitemap.*\.xml$/.test(name))
 if (!sitemaps.some((name) => /sitemap-\d+\.xml$/.test(name))) throw Error('缺少站点地图')
 for (const file of sitemaps) {
   const xml = await readFile(resolve(root, file), 'utf8')
+  const locations = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)]
+  if (!locations.length || locations.some(([, href]) => new URL(href).origin !== base.origin))
+    throw Error('站点地图来源不一致 ' + file)
   if (personal && /\/(?:works|blog)\/[^<\s]/.test(xml)) throw Error('个人站地图残留详情链接 ' + file)
   if (xml.includes('/works/view/'))
     throw Error('在线作品入口不应进入站点地图')
 }
 const feed = await readFile(resolve(root, 'rss.xml'), 'utf8')
+if (feed.match(/<channel>[\s\S]*?<link>([^<]+)<\/link>/)?.[1] !== base.href)
+  throw Error('静态 RSS 频道地址与站点不一致')
 if (personal && (!/<channel>[\s\S]*<\/channel>/.test(feed) || /<item\b|\/(?:works|blog)\/[^<\s]/.test(feed)))
   throw Error('个人站静态 RSS 应仅含空频道')
 if (
@@ -148,6 +154,10 @@ for (const file of documents) {
   const body = await readFile(resolve(root, file), 'utf8')
   const { references, articles, anchors } = scanDocument(file, body, base)
   if (file.endsWith('.html') && !file.startsWith('demos' + sep)) {
+    const href = new URL(file.split(sep).join('/').replace(/index\.html$/, ''), base).href
+    if (!body.includes(`<link rel="canonical" href="${href}"`) ||
+        !body.includes(`<meta property="og:url" content="${href}"`))
+      throw Error(file + ' 的 canonical 或 og:url 与发布地址不一致')
     if (file !== 'index.html' && /<template\b[^>]*id="arrival-template"/.test(body))
       throw Error(file + ' 不应包含首页开场素材')
     const nav = body.match(/<nav\b[^>]*id="main-navigation"[^>]*>([\s\S]*?)<\/nav>/)?.[1] || ''

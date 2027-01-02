@@ -2,6 +2,7 @@
 
 from contextlib import closing
 import hashlib
+import json
 import os
 from pathlib import Path
 import pwd
@@ -70,22 +71,11 @@ with sqlite3.connect(sys.argv[1]) as db:
     [[ $FAIL != restart || $(cat "$API/app/main.py") == old ]]
 fi
 """, True)
-        # 系统 Python 无需安装 dotenv 或 COS。测试替身只读取临时配置。
-        put(self.fake / "dotenv.py", """
-import os
-def dotenv_values(path, *, encoding, interpolate):
-    assert path == os.environ["API"] + "/.env" and not interpolate
-    with open(path, encoding=encoding) as file:
-        return dict(line.split("=", 1) for line in file.read().splitlines())
-""")
         # 原子交换、哈希资产清理与健康检查解析均使用真实的 Python。
         put(self.fake / "base-python", """
 case "$1 $2" in
     '-I -c') realpath "$API/../bin/base-python" ;;
     '-I -B')
-        if [[ $3 == - ]]; then
-            PYTHONPATH="$API/../bin" exec python3 -B - "$4"
-        fi
         [[ $4 == 'from qcloud_cos import CosConfig, CosS3Client' && -f $(dirname "$0")/../cos ]] ;;
     '-m venv')
         [[ $0 != "$API/.venv/bin/python" ]] || exit 5
@@ -117,11 +107,24 @@ esac
         put(self.api / "app/main.py", "old")
         put(self.venv / "version", "one")
         put(self.api / "requirements.txt", "one")
+        self.target = self.api / "release.env"
+        self.write_target()
+
+    def write_target(self, mode="personal", storage="local", origin="https://pilot.kumoma.test"):
+        put(self.target, f"KUMOMA_MODE={mode}\nKUMOMA_SITE_URL={origin}\nKUMOMA_MEDIA_STORAGE={storage}\n")
 
     def release(self, version, deps, fail="", *, deploy_user=None):
         package = self.root / "package"
         put(package / "dist/index.html", version)
-        put(package / "dist/static-posts.json", "[]")
+        put(package / "dist/static-posts.json", "[{}]" if fail == "demo-post" else "[]")
+        metadata = package / "dist/kumoma-mode.json"
+        if fail == "no-meta":
+            metadata.unlink(missing_ok=True)
+        else:
+            put(metadata, json.dumps({"mode": "demo" if fail == "mode" else "personal",
+                                     "origin": "https://pilot.kumoma.test"}))
+        validator = SCRIPT.parents[1] / "backend/app/release_target.py"
+        put(package / "backend/app/release_target.py", validator.read_text())
         put(package / "dist/resume/index.html", version)
         put(package / "backend/app/main.py", version)
         put(package / "backend/requirements.txt", deps)
@@ -327,7 +330,27 @@ exec "$@"
             self.assertIn(str(directory), self.stderr)
         self.assertEqual(len(list(self.api.glob(".venv-release.*"))), 1)
 
+    def test_release_target_preflight_runs_before_install_snapshot_and_first_switch(self):
+        with closing(sqlite3.connect(self.db)) as db, db:
+            db.execute("CREATE TABLE posts AS SELECT 1 AS id")
+        for fail in ["no-target", "bad-target", "mode", "origin", "no-meta", "demo-post"]:
+            with self.subTest(fail=fail):
+                self.write_target()
+                if fail == "no-target":
+                    self.target.unlink()
+                if fail == "bad-target":
+                    put(self.target, "KUMOMA_MODE=personal\nKUMOMA_JWT_SECRET=never-print\n")
+                if fail == "origin":
+                    self.write_target(origin="https://another.test")
+                self.assertEqual(self.release("v2", "two", fail), [])
+                self.assertIn("发布目标", self.stderr)
+                self.assertNotIn("never-print", self.stderr)
+                self.assertEqual((self.api / "app/main.py").read_text(), "old")
+                self.assertFalse(self.snapshots.exists())
+                self.assertEqual(self.probes, [])
+
     def test_cos_deps_are_installed_and_checked_before_switch(self):
+        self.write_target(storage="cos")
         put(self.api / ".env", "\ufeffKUMOMA_MEDIA_STORAGE= COS \nKUMOMA_COS_SECRET_KEY=never-print")
         self.assertEqual(self.release("v2", "one", "missing-cos"), [])
         self.assertIn("cos-python-sdk-v5", self.stderr)
@@ -337,9 +360,10 @@ exec "$@"
         self.assertEqual((self.api / "app/main.py").read_text(), "old")
         self.assertEqual(self.release("v2", "two"), ["install", "cos", "restart v2 two"])
         self.assertEqual(self.release("v3", "two"), ["restart v3 two"])
-        # 服务配置不可见时，沿用当前 SDK。明确改为本地图床后不再安装。
+        # 密钥文件不可见时仍按同一发布目标检查 COS。切换为本地图床后不再安装。
         (self.api / ".env").unlink()
         self.assertEqual(self.release("v4", "three"), ["install", "cos", "restart v4 three"])
+        self.write_target()
         put(self.api / ".env", "KUMOMA_MEDIA_STORAGE=local")
         self.assertEqual(self.release("v5", "four"), ["install", "restart v5 four"])
         self.assertFalse((self.venv / "cos").exists())

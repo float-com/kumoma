@@ -26,13 +26,18 @@ import {
   visitGreeting,
   type Expression,
 } from '../../lib/greetings'
-import { watchLatestPost, type LatestPost } from '../../lib/latestPost'
+import { watchLatestPost, type JournalUpdate, type LatestPost } from '../../lib/latestPost'
 import { watchBookmark, type Bookmark as ReadingBookmark } from '../../lib/bookmark'
 import { watchLeafRelay } from '../../lib/leafRelay'
 import { unlock } from '../../lib/feedback'
 
 const motionOn = () => document.documentElement.dataset.particles !== 'off'
 const progressKey = 'kumoma-wind-lines'
+const journalLines = {
+  loading: '等我翻翻，最新的手记夹在哪一页呢……',
+  offline: '暂时没能取到手记，晚些时候再来看看吧。',
+  empty: '第一篇手记还在写呢。写好了，我给你夹片银杏叶。',
+}
 const ordinary = new Set<string>(site.dialogue)
 type Question = keyof typeof answers
 type Cue = { text: string; face: Expression } & (
@@ -42,7 +47,9 @@ type Cue = { text: string; face: Expression } & (
 )
 
 function useReading(latestPost?: LatestPost) {
-  const [latest, setLatest] = useState(latestPost)
+  const [journal, setLatest] = useState<JournalUpdate | undefined>(latestPost)
+  const latest = journal && 'href' in journal ? journal : undefined
+  const journalState = journal && 'state' in journal ? journal.state : 'loading'
   const [bookmark, setBookmark] = useState<ReadingBookmark | null>(null)
   const [happy, setHappy] = useState(false)
   const resetSmile = useCallback(() => setHappy(false), [])
@@ -72,11 +79,11 @@ function useReading(latestPost?: LatestPost) {
       document.removeEventListener('kumoma:achievement', reward)
     }
   }, [])
-  return { latest, bookmark, happy, resetSmile }
+  return { latest, journalState, bookmark, happy, resetSmile }
 }
 
 export default function AvgDialogueBox({ latestPost }: { latestPost?: LatestPost } = {}) {
-  const { latest, bookmark, happy, resetSmile } = useReading(latestPost)
+  const { latest, journalState, bookmark, happy, resetSmile } = useReading(latestPost)
   const [cue, setCue] = useState<Cue>({
     kind: 'greeting',
     text: '欢迎来到云隙，风把银杏叶送到了窗前。',
@@ -205,7 +212,8 @@ export default function AvgDialogueBox({ latestPost }: { latestPost?: LatestPost
   )
   const game = list.find((work) => work.playable?.play)
   const pick = game ?? (available && homeWorks(available, list).main)
-  const line = reply !== 'play' ? cue.text
+  const line = reply === 'recent' && !latest ? journalLines[journalState]
+    : reply !== 'play' ? cue.text
     : works.loading ? (hasGame ? '让我翻翻今天的游戏卡带……' : '让我翻翻今天的作品集……')
     : game ? answers.play.text
     : pick ? `今天想带你看看《${workTitle(pick)}》，要一起去吗？`
@@ -274,7 +282,7 @@ export default function AvgDialogueBox({ latestPost }: { latestPost?: LatestPost
 
   function choose(question: Question) {
     taps.current.count = 0
-    if (question === 'recent' && !latest) {
+    if (question === 'recent' && !latest && !isPersonal) {
       advanceRandom()
       trigger.current?.focus()
       return
@@ -448,9 +456,9 @@ export default function AvgDialogueBox({ latestPost }: { latestPost?: LatestPost
                     <ArrowUpRight size={15} />
                   </a>
                 )}
-                {reply === 'recent' && latest && (
-                  <a href={latest.href}>
-                    {latest.title}
+                {reply === 'recent' && (
+                  <a href={latest?.href ?? '/blog/'}>
+                    {latest?.title ?? '去博客看看'}
                     <ArrowUpRight size={15} />
                   </a>
                 )}

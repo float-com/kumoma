@@ -3,11 +3,12 @@ import { api, ApiError, errorText, type Media } from '../../lib/api'
 import { isPersonal } from '../../config/mode'
 import type { Snapshot } from '../../lib/showcase'
 import type { SettingKey, SettingsProps } from './studioTabs'
-import { uploadManaged, type UploadKind } from './mediaUpload'
+import { confirmVideo, uploadManaged, type RememberTicket, type UploadKind, type VideoTicket } from './mediaUpload'
 
 export type Transfer = {
   active?: { name: string; file: string; progress?: number }
-  start: (name: string, files: File[], kind: UploadKind, receive: (items: Media[]) => void) => void
+  start: (name: string, files: File[], kind: UploadKind, receive: (items: Media[]) => void, remember?: RememberTicket) => void
+  retryVideo: (ticket: VideoTicket, receive: (items: Media[]) => void, remember: RememberTicket) => void
   warn: (message: string) => void
 }
 type Job = 'load' | 'save' | 'upload'
@@ -162,7 +163,15 @@ export function useSiteSettings<T extends object>(
   const transfer: Transfer = {
     active,
     warn: setError,
-    start(name, files, kind, receive) {
+    retryVideo(ticket, receive, remember) {
+      void perform('upload', async (signal) => {
+        const item = await confirmVideo(ticket, token, signal, remember)
+        signal.throwIfAborted()
+        receive([item])
+        setMessage('视频已确认，保存后在公开页面生效。')
+      })
+    },
+    start(name, files, kind, receive, remember) {
       if (!files.length) return
       void perform('upload', async (signal) => {
         const result: Media[] = []
@@ -173,7 +182,7 @@ export function useSiteSettings<T extends object>(
               if (!signal.aborted) setActive({ name, file: file.name, progress })
             }
             show()
-            const media = await uploadManaged(kind, file, token, signal, show)
+            const media = await uploadManaged(kind, file, token, signal, show, remember)
             signal.throwIfAborted()
             result.push(media)
           }

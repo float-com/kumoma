@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, Search } from 'lucide-react'
 import { useRemote } from '../../lib/remote'
 import { workCategory, workTitle, workUrl, type WorksData, type AssetsData } from '../../lib/showcase'
@@ -60,7 +60,15 @@ export default function SearchModal() {
     document.addEventListener('kumoma:catalog-saved', refresh)
     return () => document.removeEventListener('kumoma:catalog-saved', refresh)
   }, [requested, setWorks, setAssets, reloadWorks, reloadAssets])
-  const catalogsFailed = !!(workList.error || assetList.error)
+  const wasOpen = useRef(false)
+  useEffect(() => {
+    const reopening = open && !wasOpen.current
+    wasOpen.current = open
+    if (!reopening) return
+    if (workList.error && !workList.loading) void reloadWorks()
+    if (assetList.error && !assetList.loading) void reloadAssets()
+  }, [open, workList.error, workList.loading, assetList.error, assetList.loading, reloadWorks, reloadAssets])
+  const catalogsFailed = (!workList.loading && !!workList.error) || (!assetList.loading && !!assetList.error)
   const loading = onlineLoading || (!index && !failed) || workList.loading || assetList.loading
   const unavailable = failed || onlineFailed || catalogsFailed
   const published = onlineFailed ? [] : data
@@ -194,8 +202,8 @@ export default function SearchModal() {
                     onClick={() => {
                       if (failed) setRetry((n) => n + 1)
                       if (onlineFailed) void reloadOnline()
-                      if (workList.error) void workList.reload()
-                      if (assetList.error) void assetList.reload()
+                      if (workList.error && !workList.loading) void workList.reload()
+                      if (assetList.error && !assetList.loading) void assetList.reload()
                     }}
                   >
                     重试

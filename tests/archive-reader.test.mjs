@@ -123,6 +123,7 @@ test('P2 公开筛选保留原参数、锚点和路由状态，后退恢复，�
   const writes = []
   const history = {
     state: { index: 7 },
+    replaceState(state) { this.state = state },
     pushState(state, _, url) {
       assert.equal(state, history.state)
       location.href = String(url)

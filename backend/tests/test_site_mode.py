@@ -1,5 +1,6 @@
 """双模式的来源选择与切换。源码、构建清单和数据库均在临时目录中生成。"""
 from contextlib import closing
+from dataclasses import replace
 import json
 import os
 from pathlib import Path
@@ -69,6 +70,55 @@ class SiteMode(unittest.TestCase):
         (config.ROOT / "external.json").unlink()
         with self.assertRaises(FileNotFoundError):
             static_posts.registry(config.Settings.load())
+
+    def test_production_checks_package_before_creating_database_or_uploads(self):
+        site = "https://pilot.kumoma.test"
+        self.built.parent.mkdir()
+        self.built.write_text("[]", encoding="utf-8")
+        meta = self.built.with_name("kumoma-mode.json")
+        settings = replace(config.Settings.load(), production=True, mode="personal",
+                           site_url=site + "/", manifest=self.built)
+        for mode, origin in [(None, site), ("demo", site), ("personal", "https://wrong.test"),
+                             ("personal", "https://example.com"), ("personal", "https://www.example.com"),
+                             ("personal", "https://example.org"), ("personal", "https://blog.example.net"),
+                             ("personal", "https://your-domain.example")]:
+            with self.subTest(mode=mode, origin=origin):
+                if mode:
+                    meta.write_text(json.dumps({"mode": mode, "origin": origin}), encoding="utf-8")
+                target = replace(settings, site_url=origin) if "example" in origin else settings
+                with self.assertRaisesRegex(ValueError, "kumoma-mode|KUMOMA_MODE|KUMOMA_SITE_URL"):
+                    initialize(target)
+                self.assertFalse(settings.db.exists())
+                self.assertFalse(settings.uploads.exists())
+
+        meta.write_text(json.dumps({"mode": "personal", "origin": site}), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "KUMOMA_MODE"):
+            initialize(replace(settings, mode="demo"))
+        self.manifest(self.built, "from-demo")
+        with self.assertRaisesRegex(ValueError, "static-posts"):
+            initialize(settings)
+        self.built.write_text("[]", encoding="utf-8")
+        self.assertFalse(settings.db.exists())
+        self.assertEqual(initialize(replace(settings, manifest=None)), {})
+
+    def test_production_rejects_unexpected_detail_pages_without_changing_existing_data(self):
+        settings = config.Settings.load()
+        initialize(settings)
+        origin = "https://pilot.kumoma.test"
+        self.built.parent.mkdir()
+        self.built.write_text("[]", encoding="utf-8")
+        self.built.with_name("kumoma-mode.json").write_text(
+            json.dumps({"mode": "personal", "origin": origin}), encoding="utf-8")
+        production = replace(settings, production=True, mode="personal", site_url=origin, manifest=self.built)
+        for path in ["works/old/index.html", "blog/old/index.html"]:
+            page = self.built.parent / path
+            page.parent.mkdir(parents=True)
+            page.write_text("old")
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "静态详情"):
+                initialize(production)
+            page.unlink()
+        with closing(connect(settings.db)) as db:
+            self.assertEqual(db.execute("SELECT status FROM posts WHERE slug='example'").fetchone()[0], "published")
 
     def test_switch_withdraws_only_static_entries_and_demo_restores_them(self):
         settings = config.Settings.load()

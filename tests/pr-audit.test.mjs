@@ -113,6 +113,48 @@ test('P0-1 与 P1-6 专注模式和组合键不打开搜索，静态索引失败
   assert.equal(calls.filter((url) => url === '/api/assets').length, 4)
 })
 
+test('持久化搜索每次重新打开只补拉失败目录，等待中不重发，成功后继续复用', async (t) => {
+  t.after(unmount)
+  const doc = Object.assign(new EventTarget(), {
+    documentElement: { dataset: {} }, getElementById: () => null, querySelector: () => null,
+  })
+  const delayed = Promise.withResolvers()
+  let works = 0, assets = 0
+  mockGlobals(t, {
+    document: doc, window: new EventTarget(),
+    fetch: async (url) => {
+      if (url === '/api/works') return ++works === 1 ? new Response(null, { status: 503 }) : delayed.promise
+      if (url === '/api/assets') return ++assets === 1 ? new Response(null, { status: 503 })
+        : Response.json({ items: [{ id: 'new', name: '云霞贴纸', category: '素材' }] })
+      return Response.json([])
+    },
+  })
+  const v = mount(SearchModal)
+  const reopen = async () => {
+    doc.dispatchEvent(new Event('astro:before-preparation'))
+    v.draw()
+    window.dispatchEvent(fire('keydown', { key: 'k', ctrlKey: true }))
+    v.draw()
+    await v.flush()
+  }
+  label(v, '站内搜索 Ctrl K').onClick()
+  v.draw()
+  await v.flush()
+  await v.flush()
+  assert.deepEqual([works, assets], [1, 1])
+  await reopen()
+  assert.deepEqual([works, assets], [2, 2])
+  assert.match(text(v.draw()), /云霞贴纸/)
+  assert.doesNotMatch(text(v.draw()), /部分作品或素材暂不可用/)
+  await reopen()
+  assert.deepEqual([works, assets], [2, 2])
+  delayed.resolve(Response.json({ items: [], hidden_static_slugs: ['old'] }))
+  await v.flush()
+  await reopen()
+  assert.deepEqual([works, assets], [2, 2])
+  assert.doesNotMatch(text(v.draw()), /暂不可用/)
+})
+
 test('P0-2 文件冲突窗跟随登录门暂停，配置引用不显示零篇文章、零条微动态', async (t) => {
   t.after(unmount)
   mockGlobals(t, { confirm: () => true, fetch: async (_, opts) => opts.method === 'GET' ?

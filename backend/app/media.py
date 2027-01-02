@@ -333,7 +333,8 @@ class CosMediaStorage:
                 self._tickets.pop(key, None)
             raise HTTPException(502, "COS 视频签名失败，请检查存储配置") from None
         return {"mode": "cos", "upload_url": url, "key": key, "public_url": public_url,
-                "content_type": mime, "headers": headers, "expires_in": VIDEO_TTL}
+                "content_type": mime, "headers": headers, "expires_in": VIDEO_TTL,
+                "confirm_expires_in": VIDEO_TTL + CONFIRM_GRACE}
 
     def _ticket(self, key: str) -> VideoTicket:
         with self._tickets_lock:
@@ -358,7 +359,7 @@ class CosMediaStorage:
         if callable(status) and str(status()) == "404":
             self._discard(ticket)
             return HTTPException(400, "云端视频不存在，请重新上传")
-        return HTTPException(502, message)
+        return HTTPException(502, message, headers={"Retry-After": "1"})
 
     def _video_header(self, ticket: VideoTicket) -> bytes:
         try:

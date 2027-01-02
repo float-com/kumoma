@@ -327,6 +327,143 @@ test('COS 视频先签发再 PUT，进度取自浏览器，直传不携带密钥
   ])
 })
 
+function videoFlow(t, responses) {
+  const calls = []
+  const delays = []
+  const content_type = 'video/mp4'
+  const signed = {
+    mode: 'cos', key: 'blog/video/202701/demo.mp4', content_type,
+    headers: { 'Content-Type': content_type, 'x-cos-forbid-overwrite': 'true' },
+    upload_url: 'https://bucket.invalid/demo.mp4?signature=not-for-storage',
+    expires_in: 300, confirm_expires_in: 420,
+  }
+  const timer = setTimeout
+  mockGlobals(t, {
+    location: { origin: 'https://site.invalid' },
+    setTimeout(fn, delay) {
+      if (delay >= 1000 && delay < 8000) {
+        delays.push(delay)
+        return timer(fn, 0)
+      }
+      return timer(fn, delay)
+    },
+    XMLHttpRequest: class {
+      upload = {}
+      open(method) { calls.push(method) }
+      setRequestHeader() {}
+      send() { this.status = 200; this.onload(); this.onloadend() }
+    },
+    fetch: async (url, init) => {
+      calls.push(url.split('/').at(-1))
+      if (url.endsWith('/presign')) return Response.json(signed)
+      assert.deepEqual(JSON.parse(init.body), { key: signed.key, filename: 'demo.mp4', content_type })
+      return responses.shift()(init)
+    },
+  })
+  return { calls, delays }
+}
+
+const busy = (status, seconds) => () => Response.json({ detail: '忙' }, {
+  status, headers: seconds ? { 'Retry-After': String(seconds) } : {},
+})
+const confirmed = () => Response.json({ url: '/uploads/demo.mp4' })
+
+test('COS 只重试确认，按 Retry-After 退避，不重复签发和 PUT', async (t) => {
+  const { calls, delays } = videoFlow(t, [busy(503, 3), busy(502, 1), confirmed])
+  const result = await send('video', video)
+  assert.equal(result.url, '/uploads/demo.mp4')
+  assert.deepEqual(calls, ['presign', 'PUT', 'complete', 'complete', 'complete'])
+  assert.deepEqual(delays, [3000, 2000])
+})
+
+test('COS 两次退避耗尽后仅保留确认参数，续登后手动补登可回填', async (t) => {
+  const { confirmVideo } = await import('../src/components/studio/mediaUpload.ts')
+  const { calls } = videoFlow(t, [busy(502, 1), busy(503, 1), busy(502, 1), (init) => {
+    assert.equal(init.headers.get('Authorization'), 'Bearer renewed')
+    return confirmed()
+  }])
+  const signal = new AbortController().signal
+  let ticket
+  const keep = (next) => { ticket = next }
+  const started = Date.now()
+  await assert.rejects(uploadManaged('video', video, token, signal, () => {}, keep), { status: 502 })
+  assert.deepEqual(Object.keys(ticket).sort(), ['content_type', 'expiresAt', 'filename', 'key'])
+  assert.ok(ticket.expiresAt >= started + 420000 && ticket.expiresAt <= Date.now() + 420000)
+  assert.equal((await confirmVideo(ticket, 'renewed', signal, keep)).url, '/uploads/demo.mp4')
+  assert.equal(ticket, undefined)
+  assert.deepEqual(calls, ['presign', 'PUT', 'complete', 'complete', 'complete', 'complete'])
+})
+
+test('COS 不重试已撤销的 503、格式错误或过期票据', async (t) => {
+  const { confirmVideo } = await import('../src/components/studio/mediaUpload.ts')
+  const { calls } = videoFlow(t, [busy(503), busy(415), busy(400)])
+  let ticket
+  const keep = (next) => { ticket = next }
+  const signal = new AbortController().signal
+  for (const status of [503, 415, 400]) {
+    await assert.rejects(uploadManaged('video', video, token, signal, () => {}, keep), { status })
+    assert.equal(ticket, undefined)
+  }
+  await assert.rejects(confirmVideo({ key: 'expired', expiresAt: 0 }, token, signal, keep), /过期/)
+  assert.equal(calls.filter((s) => s === 'complete').length, 3)
+})
+
+test('当前作品补确认时使用最新表单和续登令牌，双击不能重复登记', async (t) => {
+  let renewed = false
+  let finish = Promise.withResolvers()
+  const props = { section: 'works', token, setDirty() {}, setSaving() {},
+    setUploading(active) { if (!active) finish.resolve() } }
+  const source = { configured: true, updated_at: 'v1', items: [
+    { id: 'w_0000000000000001', name: '测试', slug: 'game', video_url: '', tags: [], highlights: [], screenshots: [] },
+  ], featured_slug: '', secondary_slug: '', hidden_static_slugs: [] }
+  const { calls } = videoFlow(t, [busy(502, 1), busy(502, 1), busy(502, 1), (init) => {
+    renewed = init.headers.get('Authorization') === 'Bearer renewed'
+    return confirmed()
+  }])
+  const upload = globalThis.fetch
+  globalThis.fetch = (path, init) => path === '/api/works' ? Response.json(source) : upload(path, init)
+  const view = mount(() => {
+    const state = useSiteSettings(props, () => source)
+    if (!state.value) return null
+    const tree = CatalogDesk({ ...state, editor: 0 })
+    const editor = walk(tree).find((node) => node.type?.name === 'WorkEditor')
+    const fields = editor.type(editor.props)
+    const videoField = walk(fields).find((node) => node.props.kind === 'video')
+    return [fields, videoField.type(videoField.props)]
+  })
+  t.after(unmount)
+  await view.flush()
+  const input = view.find((n) => n.props.name === 'video_url_upload')
+  input.onChange({ currentTarget: { files: [video], value: 'video' } })
+  await finish.promise
+  assert.ok(view.button('重试确认'))
+  props.token = 'renewed'
+  view.find((n) => n.props.name === 'name').onChange('补充标题')
+  const retry = view.button('重试确认')
+  finish = Promise.withResolvers()
+  retry.onClick()
+  retry.onClick()
+  await finish.promise
+  await view.flush()
+  assert.equal(renewed, true)
+  assert.equal(view.button('重试确认'), undefined)
+  assert.equal(view.find((n) => n.props.name === 'name').value, '补充标题')
+  assert.equal(view.find((n) => n.props.name === 'video_url').value, '/uploads/demo.mp4')
+  assert.deepEqual(calls, ['presign', 'PUT', 'complete', 'complete', 'complete', 'complete'])
+})
+
+test('COS 退避中取消立即停止，不重复上传或确认', async (t) => {
+  const { calls } = videoFlow(t, [busy(502, 1), confirmed])
+  const controller = new AbortController()
+  const timer = setTimeout
+  globalThis.setTimeout = (fn, ms) => {
+    if (ms === 1000) queueMicrotask(() => controller.abort())
+    return timer(fn, ms)
+  }
+  await assert.rejects(uploadManaged('video', video, token, controller.signal, () => {}), { name: 'AbortError' })
+  assert.deepEqual(calls, ['presign', 'PUT', 'complete'])
+})
+
 test('素材原图与预览图分流，下载图保留原始字节，拒绝伪装成图片的 SVG 扩展名', async (t) => {
   const image = new File(['fixture image'], '素材.JPEG', { type: 'image/jpeg' })
   const calls = []

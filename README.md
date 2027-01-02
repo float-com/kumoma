@@ -19,8 +19,8 @@
   <img src="https://img.shields.io/badge/Mode-Demo_%7C_Personal-7c5a3a?style=flat-square" alt="Demo / Personal 双运行模式" />
   <img src="https://img.shields.io/badge/CodeMirror_6-公开页_0_B-c87d32?style=flat-square" alt="CodeMirror 6 公开页 0 B" />
   <img src="https://img.shields.io/badge/KaTeX-按需_0_B-8b6d3c?style=flat-square" alt="KaTeX 按需 0 B" />
-  <img src="https://img.shields.io/badge/Tests-625_Passing-2e7d32?style=flat-square" alt="625 项自动化测试通过" />
-  <img src="https://img.shields.io/badge/Release_Drills-11_Passing-5d4037?style=flat-square" alt="11 项 Linux 发布演练通过" />
+  <img src="https://img.shields.io/badge/Tests-670_Passing-2e7d32?style=flat-square" alt="670 项自动化测试通过" />
+  <img src="https://img.shields.io/badge/Release_Drills-12_Passing-5d4037?style=flat-square" alt="12 项 Linux 发布演练通过" />
 </p>
 
 <p>
@@ -56,7 +56,7 @@
 | **📖 宽屏目录抽屉 × 深度排版引擎** | 静态与在线阅读器统一支持 **4 种日夜自适应纸面**（暖茶宣纸 / 典藏书笺 / 机能简报 / 手账便签）、顶栏下方 3 px 暖金进度线、目录平滑滚动与 600 ms 暖金扫光；`941–1599px` 宽屏阅读提供**右侧滑出半透明目录抽屉**（零滚动漂移、`Esc` 归还焦点），`≥1600px` 超宽屏提供**可折叠右侧目录栏**（正文 `78ch` 舒适行宽 + 代码块/表格/Mermaid/KaTeX 满幅展示）。 |
 | **🎛️ 五标签可视 CMS × 站点装修向导** | 登录 `/studio/` 顶部配备可折叠的 **「站点装修 · CUSTOMIZE」7 入口快捷向导**（统一接入 `confirmSwitch` 未保存离页拦截、全屏写作自动隐藏），零代码维护 **文章库与专栏书架 · 作品集与演示视频 · 素材画廊 · 在线简历与原版 PDF · 留言图床与备份**；内置每 **15 秒自动同步**的实时站点观测台。 |
 | **🔀 Demo / Personal 双运行模式** | 单公开代码仓 + 私有运行数据架构。前后端通过单一事实源 `PUBLIC_KUMOMA_MODE` / `KUMOMA_MODE` 切换：`demo` 保留完整开源演示数据；`personal` 在构建期彻底剔除静态示例页、示例 PDF、示例搜索与示例回退，前后台明确区分加载 / `503` 离线重试 / 空态，无缝承接个人正式站。 |
-| **⚡ 2 核 4 GB 轻量架构 × 625 项测试** | Astro 5.18 静态公开层 + React 19 Islands，公开入口与未登录写作台对 CodeMirror 6（gzip `108 KB`）、KaTeX 与 5 大管理面板初始引入均为 **0 B**；单 Worker FastAPI + SQLite WAL（8 张业务表、两阶段删图锁、ASGI 前置鉴权、热备份轮转），常驻内存 **35–60 MB**；CI 覆盖 **625 项**前后端自动化测试与 **11 项** Linux 双身份原子发布演练。 |
+| **⚡ 2 核 4 GB 轻量架构 × 670 项测试** | Astro 5.18 静态公开层 + React 19 Islands，公开入口与未登录写作台对 CodeMirror 6（gzip `108 KB`）、KaTeX 与 5 大管理面板初始引入均为 **0 B**；单 Worker FastAPI + SQLite WAL（8 张业务表、两阶段删图锁、ASGI 前置鉴权、热备份轮转），常驻内存 **35–60 MB**；本地验收覆盖 **670 项**前后端自动化测试，另以两种身份分别执行 **12 项** Linux 原子发布演练。 |
 
 ---
 
@@ -208,7 +208,7 @@ flowchart LR
 | **可视 CMS 模块** | 专栏书架、作品集、素材库、在线简历与观测台按需拆包，公开页与未登录写作台初始引入均为 **0 B** |
 | **后端与数据库** | Python **3.12** + FastAPI + 单 Worker Uvicorn + SQLite WAL（**8 张业务表**、外键约束、常驻内存 **35–60 MB**，单 CTE 统计中位数 `< 1 ms`） |
 | **代码量与测试占比** | 共计 **58,323 行**手工代码（核心工程 `41,745` 行：前端 `36,356` + 后端 `3,883` + 运维脚本 `1,506`；测试 `16,578` 行，**测试占比 28.4%**；追踪 `368` 个文件） |
-| **自动化测试与巡检** | 前端 **`411`** + 后端 **`214`** = **`625` 项自动化测试全通过**（0 跳过），另有 **`11` 项 Linux 双身份（`root` / `nobody`）发布演练**通过 |
+| **自动化测试与巡检** | 前端 **`454`** + 后端 **`216`** = **`670` 项自动化测试全通过**（0 跳过），另有 **`12` 项 Linux 双身份（`root` / `nobody`）发布演练**通过 |
 
 <details>
 <summary><strong>展开查看：仓库目录结构总览</strong></summary>
@@ -229,11 +229,11 @@ kumoma/
 ├── backend/
 │   ├── app/             # FastAPI 路由、ASGI 鉴权网关、KUMOMA_MODE 静态清单隔离、SQLite WAL（8 表）、单 CTE 观测台、双引擎媒体与热备份
 │   ├── scripts/         # 本地初始化、静态迁移、CSDN 归档安全预演、scrypt 密码哈希
-│   └── tests/           # 214 项隔离后端、双模式、并发锁、撤回门控与安全回归测试
+│   └── tests/           # 216 项隔离后端、双模式、并发锁、撤回门控与安全回归测试
 ├── public/              # 15 张 Kumo 4:5 专栏封面（images/columns/kumo/）、A4 示例 resume.pdf、配乐 komorebi.m4a、大厅视频、小胡桃彩蛋 Demo
 ├── deploy/              # Linux systemd、Nginx/Caddy 安全模板、release.sh 热快照与 Windows 原子发布脚本
 ├── scripts/             # dev:full 联动启动、双模式产物硬巡检 verify-dist、CSDN 迁移脚本
-└── tests/               # 411 项前端单测与 11 项 Linux 双身份发布演练脚本
+└── tests/               # 454 项前端单测与 12 项 Linux 双身份发布演练脚本
 ```
 
 </details>
@@ -281,15 +281,15 @@ npm run dev:full
 
 ```powershell
 npm run check                                                        # Astro 与 TypeScript 类型检查（0 错误/警告）
-npm run build                                                        # 构建静态产物（默认 demo；设 PUBLIC_KUMOMA_MODE=personal 构建个人版）
+npm run build                                                        # 默认 demo，个人版同时设置构建模式和站点根地址
 npm run verify                                                       # 双模式产物硬巡检：站内地址、15 张 Kumo 封面、重型分块 0 B 门禁
-npm test                                                             # 411 项前端自动化测试，Linux 额外执行 11 项发布演练
+npm test                                                             # 454 项前端自动化测试，Linux 额外执行 12 项发布演练
 Push-Location backend
-& .\.venv\Scripts\python.exe -B -m unittest discover -s tests -v     # 214 项隔离后端与双模式/并发安全测试
+& .\.venv\Scripts\python.exe -B -m unittest discover -s tests -v     # 216 项隔离后端与双模式/并发安全测试
 Pop-Location
 ```
 
-推送至 `main` 时，[GitHub Actions](.github/workflows/ci.yml) 会自动执行完整构建、产物巡检、**625 项**前后端测试及 Linux 发布演练。
+推送至 `main` 时，[GitHub Actions](.github/workflows/ci.yml) 会自动执行 Demo 和 Personal 双模式构建、产物巡检、**670 项**前后端测试及 Linux 发布演练。
 
 ---
 
@@ -306,11 +306,11 @@ Pop-Location
 
 ### 三步切入个人正式模式
 
-1. **前端构建期**：在项目根目录本地 `.env`（或构建环境变量）设置 `PUBLIC_KUMOMA_MODE=personal`，重新执行 `npm run build` 与 `node scripts/verify-dist.mjs`（构建模式自动记录在 `.astro/kumoma-mode.json` 供巡检验真）。
-2. **后端运行期**：在 `backend/.env` 中同步设置 `KUMOMA_MODE=personal` 并重启服务（显式指定的 `KUMOMA_STATIC_MANIFEST` 优先，切勿指向旧演示版清单；切换模式不会删除数据库中的在线稿件）。
-3. **配置域名并录入数据**：在 [src/config/site.ts](src/config/site.ts) 中将 `url` 从 `https://example.com` 改为实际域名，并可按需定制 `techStack`、`bio` 与 `links`；随后登录 `/studio/` 借助顶部 **「站点装修」7 入口向导** 录入作品、文章、专栏封面与在线简历。
+1. **构建**　在构建环境或根目录本地 `.env` 设置 `PUBLIC_KUMOMA_MODE=personal` 和 `PUBLIC_KUMOMA_SITE_URL=https://你的实际域名`。运行 `npm run build` 后执行 `npm run verify`。`dist/kumoma-mode.json` 随包发布，`.astro/` 保存本机的巡检依据。Personal 巡检与生产 API 会拦截 `example.com`、`example.org`、`example.net` 及其子域，也会拦截文档中的 `.example` 占位地址。
+2. **运行**　本地 API 在 `backend/.env` 设置 `KUMOMA_MODE=personal`。生产服务和发布脚本共用下文的 `release.env`，启动时核对模式、站点根地址和静态文章清单。Personal 清单必须为 `[]`，且不得包含静态示例详情页。切换模式不会清空已有在线数据。
+3. **录入资料**　按需定制 [src/config/site.ts](src/config/site.ts) 的 `techStack`、`bio` 与 `links`，留空的社交链接不会显示。登录 `/studio/` 通过「站点装修」向导录入作品、文章、专栏封面与在线简历。
 
-> 两个模式变量均仅接受 `demo` 或 `personal`（非法值或前后端错配均快速失败拦截）。正式部署时仍需通过反代将 `/rss.xml` 代理至后端 `/api/rss.xml` 以动态聚合在线文章。
+> 两个模式变量只接受 `demo` 和 `personal`。构建环境只填公开值，密钥仅保存在服务端。反代需将 `/rss.xml` 代理至 `/api/rss.xml`，以聚合在线文章。
 
 ### 方式一：通过 `/studio/` 零代码可视化维护（推荐）
 
@@ -414,8 +414,8 @@ backend\.venv\Scripts\python.exe -B $cli @inputs --stage-a-preview --workspace "
 | `KUMOMA_VISITOR_SECRET` | 可选，签发撤回凭证并计算访客与点赞标识。留空沿用 JWT 密钥 |
 | `KUMOMA_DB_PATH` | SQLite 路径（默认 `data/kumoma.db`，启动自动建表、WAL 与版本升级） |
 | `KUMOMA_UPLOAD_DIR` | 本机图床目录（默认 `uploads/`，按 `YYYYMM/<uuid>` 归档） |
-| `KUMOMA_STATIC_MANIFEST` | 生产环境指向 `dist/static-posts.json` 绝对路径 |
-| `KUMOMA_SITE_URL` | 生产站点根地址（含协议），需与 `src/config/site.ts` 一致 |
+| `KUMOMA_STATIC_MANIFEST` | 生产环境指向 `dist/static-posts.json` 绝对路径，同一目录必须有此次构建的 `kumoma-mode.json` |
+| `KUMOMA_SITE_URL` | 生产站点根地址（含协议），须与 `PUBLIC_KUMOMA_SITE_URL` 生成的根地址一致 |
 | `KUMOMA_WEBHOOK_URL` | 可选公网 HTTPS 留言通知（内置 SSRF 防护、禁重定向与 3 秒总预算） |
 | `KUMOMA_MEDIA_STORAGE` | `local`（默认）或 `cos`（腾讯云 COS 私有桶 + CDN 回源） |
 
@@ -424,11 +424,12 @@ backend\.venv\Scripts\python.exe -B $cli @inputs --stage-a-preview --workspace "
 
 ```sh
 python -m pip install cos-python-sdk-v5
-# 在 .env 中设置 KUMOMA_MEDIA_STORAGE=cos 后重启 API
+# 本机在 backend/.env 中设 KUMOMA_MEDIA_STORAGE=cos，systemd 部署时在 release.env 设置，重启 API
 ```
 
 - 前端上传零改动，历史本机 `/uploads/` 图片与新上传 COS 图片可无缝共存、统一管理与防误删校验。
-- 启用 30 MiB 浏览器视频直传时：COS 桶 CORS 需放行站点来源与 `PUT` 方法，允许头包含 `Content-Type,x-cos-forbid-overwrite`；服务账号对目标前缀需具备 `GetObject`（供后端 Range 校验前 12 字节视频魔数）、上传、Head 与删除权限；CDN 建议保留附件下载的 `Content-Disposition`。签发记录驻留于当前单 Worker 进程，签名过期后留有 120 秒确认宽限期，写库遇短暂 SQLite 忙锁会自动有限重试并保护待确认对象不被误清理。
+- 30 MiB 浏览器视频直传需在 COS 桶 CORS 中放行站点来源、`PUT` 方法与 `Content-Type,x-cos-forbid-overwrite` 请求头。服务账号需对配置的 `KUMOMA_COS_PREFIX` 对象前缀拥有上传、Head、删除及 `GetObject` 权限（视频头部读取前 12 字节）。CDN 请保留 PDF 附件的 `Content-Disposition`。
+- 视频签发记录保留在单 Worker 进程内，5 分钟签名有效期后另有 120 秒确认时间。上传成功后，如确认接口返回 `502` 或携带 `Retry-After` 的可恢复 `503`，页面最多自动重试两次。仍未成功时，可在当前作品点击「重试确认」，只重发确认请求。刷新页面、退出编辑或服务重启可能丢失临时凭据，过期后先查图床再决定是否重传。
 
 </details>
 
@@ -438,7 +439,7 @@ python -m pip install cos-python-sdk-v5
 - **零横跳音乐胶囊（《木漏れ日》）**：固定停靠右下角，展开抽屉向左伸缩，滚动遇交互控件带 24 px 滞回平滑收折为 54 px 小唱片，绝不左右横跳；素材试听与背景音乐自动互斥压低，横屏图床留出安全触控间距。默认指向 32 秒原创循环音频 `public/audio/komorebi.m4a`；输入框、密码框、菜单箭头与直达 `/resume/` 绝不误播；站内播放中切入 `/resume/` 自动收起黑胶并无缝续播。
 - **宽屏目录阅读与书签**：文章页顶栏下方常驻 3 px 暖金阅读进度线，目录点击平滑滚动至精确章节并闪过 600 ms 暖金扫光（关闭动效直达）；`941–1599px` 开启「宽屏阅读」后可在顶栏打开右侧半透明目录抽屉（零滚动漂移、`Esc` 归还焦点），`≥1600px` 超宽屏默认展示可折叠右侧目录栏，普通段落限宽 `78ch`、代码/表格/Mermaid/公式满幅显示，`≤940px` 移动端自动隐藏宽屏按钮并保留顶部折叠目录；点击「夹入书签」可将文章与当前章节记在本机，首页「问问 Kumo」与「云隙银杏手账」均可一键续读。
 - **《小胡桃》隐藏彩蛋与 H5 试玩台**：默认试玩位于 [public/demos/xiaohutao/index.html](public/demos/xiaohutao/index.html)（支持方向键 / A·D / 触屏拖动、空格暂停、R 重开）。在 Demo 模式作为示例作品展示，在 Personal 模式下退出正式作品集并作为隐藏彩蛋由全局懒加载宿主 `EasterGameModal` 承载（触发前零网络请求）：通过「问问 Kumo → 今天想摸鱼一下……」或连续逗弄页脚小松鼠即可进入，首次通过彩蛋打开解锁第 7 枚隐藏成就「秋日摸鱼专家」。
-- **双按钮简历（「保存 PDF」+「打印简历」）**：点击「保存 PDF」优先在桌面 Chrome / Edge 调用系统「另存为」窗口直存（支持校验 `%PDF-` 魔数），Safari / Firefox 与手机端无缝回退标准文件下载；Demo 模式未配置时提供内置 [A4 矢量示例 PDF](public/files/resume.pdf)，Personal 模式未上传 PDF 时自动隐藏下载按钮、仅保留「打印简历」。点击「打印简历」自动展开折叠项目并隐藏交互控件，输出清爽 A4 单页。
+- **在线简历**　同源 PDF 优先调用系统「另存为」并校验 `%PDF-`，不支持的浏览器走普通下载。跨源 PDF 由「打开 / 下载 PDF」直接打开，浏览器按 CDN 响应头决定预览或下载，无需前端跨域读取文件。Demo 保留[内置样例](public/files/resume.pdf)，Personal 未上传时仅提供打印。短暂刷新失败会注明仍在展示上次成功读取的简历，确认下架后立即收起。打印时展开折叠项目并隐藏交互控件。
 - **留言墙与动态 RSS**：`/guestbook/` 与 `/about/#guestbook` 共用留言墙，离线自动切回本机预览且恢复联网需显式确认；全站日期统一东八区（UTC+8）展示，阅读时长按 350 阅读单位/分钟持久化；`/rss.xml` 生产反代优先走 `/api/rss.xml` 动态合并（最近 50 篇），后端离线无缝回退静态 `dist/rss.xml`。
 
 </details>
@@ -450,14 +451,14 @@ python -m pip install cos-python-sdk-v5
 
 ### ① 全新服务器首次初始化（Fresh Install）
 
-以 Ubuntu 24.04 为例。提前准备域名、证书、已核验主机指纹的 SSH 账号 `deploy`（同名主组）和 Python 3.12。首次安装需要管理员协助创建服务账号、配置权限和安装服务。静态站在本机构建（正式个人站构建前请先设置 `PUBLIC_KUMOMA_MODE=personal`）。下面的地址、账号及路径请按实际环境替换。
+以 Ubuntu 24.04 为例。提前准备实际域名、证书、已核验主机指纹的 SSH 账号 `deploy`（同名主组）和 Python 3.12。管理员负责创建服务账号、配置权限和安装服务。下例按 Personal + COS 编写，请替换地址、账号和路径。
 
 **本机准备首版**　在仓库根目录执行。`-PackageOnly` 会构建并巡检。密钥、数据库、上传目录和初始化工具均不在发布包里，所以首次还要单独传模板与工具。
 
 ```powershell
-# 正式个人站请先启用 personal 模式（演示站可省略下行）
-$env:PUBLIC_KUMOMA_MODE = 'personal'
-.\deploy\deploy.ps1 -PackageOnly
+# 必须显式选择 -Mode personal 或 -Mode demo。个人站请把下方地址换成实际站点根地址。
+$env:PUBLIC_KUMOMA_SITE_URL = 'https://your-domain.example'
+.\deploy\deploy.ps1 -Mode personal -PackageOnly
 # 用上一步打印的完整路径替换下行示例
 $bundle = 'C:\path\to\kumoma-xxx.tar.gz'
 ssh deploy@your-host.example 'mkdir -p -m 700 ~/kumoma-first'
@@ -481,6 +482,15 @@ sudo install -d -o kumoma -g www-data -m 0750 /var/www/kumoma/uploads
 sudo install -o root -g root -m 0755 release.sh /usr/local/libexec/kumoma-release
 umask 022
 tar -xzf site.tar.gz --no-same-owner
+# 仅允许以下三项，不加引号，不放密钥。改用本机存储时将 cos 改成 local。
+sudo tee /opt/kumoma/backend/release.env >/dev/null <<'TARGET'
+KUMOMA_MODE=personal
+KUMOMA_SITE_URL=https://your-domain.example
+KUMOMA_MEDIA_STORAGE=cos
+TARGET
+sudo chown root:root /opt/kumoma/backend/release.env
+sudo chmod 0644 /opt/kumoma/backend/release.env
+storage=$(python3 -I -S -B backend/app/release_target.py /opt/kumoma/backend/release.env "$PWD/dist")
 cp -R dist /var/www/kumoma/
 cp -R backend/app backend/requirements.txt /opt/kumoma/backend/
 install -D -m 0644 hash_password.py /opt/kumoma/backend/scripts/hash_password.py
@@ -488,8 +498,10 @@ chmod -R u=rwX,go=rX /var/www/kumoma/dist /opt/kumoma/backend/app
 cd /opt/kumoma/backend
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
-# 仅 COS 模式执行下一行
-# .venv/bin/python -m pip install cos-python-sdk-v5
+if [ "$storage" = cos ]; then
+    .venv/bin/python -m pip install cos-python-sdk-v5
+    .venv/bin/python -I -B -c 'from qcloud_cos import CosConfig, CosS3Client'
+fi
 .venv/bin/python -m pip check
 .venv/bin/python scripts/hash_password.py
 .venv/bin/python -c 'import secrets; print(secrets.token_urlsafe(48))'  # 为每个独立密钥各运行一次
@@ -497,7 +509,7 @@ sudo install -o kumoma -g kumoma -m 0600 "$HOME/kumoma-first/.env.example" /opt/
 sudo nano /opt/kumoma/backend/.env
 ```
 
-`app/config.py` 直接读取 **`/opt/kumoma/backend/.env`**。填写 `KUMOMA_ENV=production`、`KUMOMA_MODE=personal`（或 `demo`）、密码脚本输出的完整 `KUMOMA_ADMIN_PASSWORD=scrypt$…$…` 行、独立随机 `KUMOMA_JWT_SECRET` 和实际 `KUMOMA_SITE_URL=https://your-domain.example`。新站可另填 `KUMOMA_VISITOR_SECRET`。不要在 shell 里 source 此文件。模板中的 systemd 环境变量优先，数据库、上传和静态清单路径分别指向 `/var/lib/kumoma/kumoma.db`、`/var/www/kumoma/uploads`、`/var/www/kumoma/dist/static-posts.json`。此时再启动服务。
+`app/config.py` 从 **`/opt/kumoma/backend/.env`** 读取私密配置。填入 `KUMOMA_ENV=production`、脚本输出的完整 `KUMOMA_ADMIN_PASSWORD=scrypt$…$…` 行和独立随机的 `KUMOMA_JWT_SECRET`。新站可另填 `KUMOMA_VISITOR_SECRET`。启用 COS 时在此补全上文的 `KUMOMA_COS_*` 参数。不要用 shell 加载此文件。systemd 从 `release.env` 读取的三项目标值优先于 `.env`，建议移除 `.env` 中重复的三项。数据库、上传与清单路径分别为 `/var/lib/kumoma/kumoma.db`、`/var/www/kumoma/uploads` 和 `/var/www/kumoma/dist/static-posts.json`。
 
 ```bash
 cd "$HOME/kumoma-first"
@@ -521,7 +533,9 @@ curl -fsS https://your-domain.example/rss.xml
 
 ### ② 后续日常原子升级（Upgrade）
 
-**老站第一次升级前**　按首次安装步骤单独上传 `hash_password.py` 与 `release.sh`，部署包不含这两个文件。若仍使用明文，从 `/opt/kumoma/backend` 执行 `.venv/bin/python scripts/hash_password.py`，用完整输出行替换旧值。填好站点根地址，核对服务文件，并安装 root 持有的 `/usr/local/libexec/kumoma-release`。升级快照逻辑更新时也要重新安装此固定命令。已有站点保留访客密钥回退行为，轮换 JWT 前应先将原值固定到 `KUMOMA_VISITOR_SECRET`。
+**老站第一次升级前**　按首次安装步骤准备三项值的 `release.env`，同步更新服务文件的 `EnvironmentFile` 并执行 `sudo systemctl daemon-reload`。在同一次发布准备好匹配的 `dist` 和 API。不要提前重启指向旧产物的新服务。单独上传 `hash_password.py` 与 `release.sh`，重新安装 root 持有的 `/usr/local/libexec/kumoma-release`。若仍使用明文，从 `/opt/kumoma/backend` 运行 `.venv/bin/python scripts/hash_password.py` 并用完整输出行替换旧值。轮换 JWT 前将原值固定到 `KUMOMA_VISITOR_SECRET`。
+
+发布脚本会在安装依赖、备份数据库和交换目录之前验证包与服务端目标。COS 模式更换虚拟环境时会一并安装已有可选 SDK。复用旧环境时会检查 SDK 是否可导入，缺失则中止，请先按上文补装。脚本不会替你修改 `release.env` 或密钥。若更换模式或域名，回滚时还需人工恢复与上一版匹配的服务端配置。
 
 **授权与预检**　用 `visudo` 为部署账号仅放行下列命令对应的免交互权限（以本机命令绝对路径及实际服务名为准）。快照命令限定以 `kumoma` 身份执行并固定完整参数。不要授予任意 Python 或 shell 的 sudo 权限。
 
@@ -536,7 +550,8 @@ sudo -n -u kumoma /usr/local/libexec/kumoma-release --snapshot /var/lib/kumoma/k
 ```powershell
 $env:KUMOMA_DEPLOY_HOST = 'your-host.example'
 $env:KUMOMA_DEPLOY_USER = 'deploy'
-.\deploy\deploy.ps1 -SshPort 22 -IdentityFile "$HOME\.ssh\id_ed25519" -DatabasePath '/var/lib/kumoma/kumoma.db'
+$env:PUBLIC_KUMOMA_SITE_URL = 'https://your-domain.example'
+.\deploy\deploy.ps1 -Mode personal -SshPort 22 -IdentityFile "$HOME\.ssh\id_ed25519" -DatabasePath '/var/lib/kumoma/kumoma.db'
 ```
 
 `-DatabasePath` 必须与服务的 `KUMOMA_DB_PATH` 指向同一绝对路径。若服务仍在运行或无法确认已停止，找不到目标库时脚本会在首次交换前中止。若服务异常强杀留有未恢复的 `-wal`，升级前先重启服务或完成 WAL 恢复，勿直接删除旁文件。

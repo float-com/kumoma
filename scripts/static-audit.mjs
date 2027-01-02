@@ -4,6 +4,18 @@ import { stat } from 'node:fs/promises'
 import { relative, resolve } from 'node:path'
 import { staticSlug } from '../src/lib/articles.ts'
 
+export function checkSiteOrigin(metadata, shipped, canonical) {
+  const { mode, origin } = metadata
+  if (shipped?.mode !== mode || shipped?.origin !== origin)
+    throw Error('dist/kumoma-mode.json 与本次构建不一致')
+  const url = new URL(canonical)
+  if (!/^https?:$/.test(url.protocol) || url.origin !== origin || url.href !== origin + '/')
+    throw Error('首页 canonical 与发布根地址不一致')
+  if (mode === 'personal' && /(^|\.)example(?:\.(?:com|org|net))?\.*$/i.test(url.hostname))
+    throw Error('personal 请设置 PUBLIC_KUMOMA_SITE_URL，不能发布 example.com 等占位域名')
+  return url
+}
+
 const assets = new Set(['href', 'src', 'poster', 'component-url', 'renderer-url'])
 
 // 候选 URL 读到空白为止，不能直接按逗号分割 data: URI 和带逗号的文件名。
@@ -55,7 +67,10 @@ export function scanDocument(file, body, base) {
       if (name === 'srcset' || name === 'imagesrcset') {
         for (const url of srcsetCandidates(value)) add(url, name)
       }
-      if (name === 'href' && node.tagName === 'a') anchors.add(value)
+      if (name === 'href' && node.tagName === 'a') {
+        if (!value.trim()) throw Error(file + ' 存在空链接')
+        anchors.add(value)
+      }
       if (name === 'style') css(value)
       if (name === 'data-static-post') {
         if (!node.childNodes.some((child) => child.tagName || child.value?.trim()))

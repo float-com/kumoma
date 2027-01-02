@@ -583,7 +583,7 @@ export default function CatalogDesk({ value, original, edit, transfer, editor, o
           </button>
         </div>
         {works ? (
-          <WorkEditor data={value} original={original} edit={edit} index={editor} transfer={transfer} />
+          <WorkEditor key={value.items[editor].id ?? editor} data={value} original={original} edit={edit} index={editor} transfer={transfer} />
         ) : (
           <AssetEditor data={value} edit={edit} index={editor} transfer={transfer} />
         )}

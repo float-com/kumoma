@@ -244,6 +244,7 @@ class UploadTests(unittest.TestCase):
         self.assertRegex(result["key"], r"^demo/video/\d{6}/[a-f0-9]{32}\.webm$")
         self.assertEqual(result["public_url"], self.store.settings.cos_cdn_base + "/" + result["key"])
         self.assertEqual(result["expires_in"], 300)
+        self.assertEqual(result["confirm_expires_in"], 420)
         self.assertEqual(result["upload_url"], self.cos.get_presigned_url.return_value)
         self.cos.get_presigned_url.assert_called_once_with(
             Bucket="sample-123", Key=result["key"], Method="PUT", Expired=300, SignHost=True,
@@ -315,6 +316,7 @@ class UploadTests(unittest.TestCase):
         self.cos.get_object.side_effect = [TimeoutError("never echo SDK details"), {"Body": BytesIO(binary)}]
         first = self.complete(key, **video)
         self.assertEqual(first.status_code, 502)
+        self.assertEqual(first.headers["Retry-After"], "1")
         self.assertNotIn("never echo", first.text)
         self.assertEqual(self.media(), [])
         self.cos.delete_object.assert_not_called()
@@ -531,6 +533,9 @@ class UploadTests(unittest.TestCase):
         self.assertEqual(self.raw("sample.ogg", "audio/ogg", b"OggS", "audio").status_code, 503)
         self.cos.delete_object.assert_called_once_with(Bucket="sample-123", Key=self.cos.put_object.call_args.kwargs["Key"])
         key = self.presign().json()["key"]
-        self.assertEqual(self.complete(key).status_code, 503)
+        terminal = self.complete(key)
+        self.assertEqual(terminal.status_code, 503)
+        self.assertNotIn("Retry-After", terminal.headers)
+        self.assertEqual(self.complete(key).status_code, 400)
         self.cos.delete_object.assert_called_with(Bucket="sample-123", Key=key)
         self.assertEqual(self.media(), [])

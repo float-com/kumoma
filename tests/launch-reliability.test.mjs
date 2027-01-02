@@ -162,7 +162,7 @@ test('M6 行键跟随重排和删除，单行编辑不丢焦点或将客户端�
 test('M7 书架异步换序只复位冷启动首屏，保护触摸、滚轮、历史恢复和后续刷新', (t) => {
   const root = { dataset: {} }
   mockGlobals(t, {
-    document: { documentElement: root }, window: new EventTarget(), matchMedia: () => ({ matches: true }),
+    document: Object.assign(new EventTarget(), { documentElement: root }), window: new EventTarget(), matchMedia: () => ({ matches: true }),
   })
   for (const intent of ['cold', 'touch', 'native-scroll', 'wheel', 'history', 'popstate']) {
     root.dataset = intent === 'history' ? { historyRestore: 'true' } : {}
@@ -221,7 +221,7 @@ test('E1 硬后退只标记首个文档，随后的 push 和 replace 可复位�
 })
 
 test('E1 轻触、微小抖动和竖向滚动不锁定书架，真实横向意图仍被保留', (t) => {
-  mockGlobals(t, { document: { documentElement: { dataset: {} } }, window: new EventTarget(),
+  mockGlobals(t, { document: Object.assign(new EventTarget(), { documentElement: { dataset: {} } }), window: new EventTarget(),
     matchMedia: () => ({ matches: true }) })
   for (const [dx, dy, keep] of [[0, 0, false], [9, 0, false], [16, 46, false], [40, 6, true]]) {
     const props = { books: [{ name: '甲' }], category: '', loading: true }

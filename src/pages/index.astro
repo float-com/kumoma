@@ -20,7 +20,7 @@ const portals = [
   { name: '哔哩哔哩', url: site.links.bilibili, icon: TvMinimalPlay },
   { name: 'CSDN 归档', url: site.links.csdn, icon: FileText },
   { name: 'RSS 订阅', url: '/rss/', icon: Rss },
-]
+].filter(({ url }) => url.trim())
 ---
 
 <BaseLayout>
@@ -37,7 +37,7 @@ const portals = [
       <div class="destinations">
         {
           portals.map(({ name, url, icon: Icon }) => (
-            <a href={url}>
+            <a href={url.trim()}>
               <Icon size={17} />
               {name}
               <ArrowUpRight size={14} />
@@ -45,7 +45,7 @@ const portals = [
           ))
         }
       </div>
-      {site.links.email && <CopyValue client:visible email label="邮箱" text={site.links.email} />}
+      {site.links.email.trim() && <CopyValue client:visible email label="邮箱" text={site.links.email.trim()} />}
     </section>
     <section class="panel archive">
       <CodeLabel code="ACT.05 // JOURNAL" />

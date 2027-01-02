@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, Plus, Trash2, Upload } from 'lucide-react'
 import { imageReferrerPolicy } from '../../lib/mediaPolicy'
 import { validArticleUrl } from '../../lib/articles'
 import type { Media } from '../../lib/api'
-import { accept, type UploadKind } from './mediaUpload'
+import { accept, type UploadKind, type VideoTicket } from './mediaUpload'
 import type { Transfer } from './useSiteSettings'
 
 export function replaceAt<T>(list: T[], index: number, item: T) {
@@ -133,6 +133,8 @@ export function UploadField({
   maxFiles?: number
   hint?: string
 }) {
+  // 仅当前作品的上传控件持有票据。续登保留，切换作品或退出时销毁，不缓存旧表单回调。
+  const [pending, setPending] = useState<VideoTicket>()
   const [drag, setDrag] = useState(false)
   const current = transfer.active?.name === name ? transfer.active : undefined
   function select(files: FileList | null) {
@@ -143,9 +145,9 @@ export function UploadField({
     }
     const type =
       kind === 'attachment' ? (/\.(mp3|wav|ogg|m4a)$/i.test(files[0].name) ? 'audio' : 'original') : kind
-    transfer.start(name, Array.from(files), type, receive)
+    transfer.start(name, Array.from(files), type, receive, type === 'video' ? setPending : undefined)
   }
-  return (
+  const picker = (
     <label
       className="desk-upload"
       data-drag={drag}
@@ -184,6 +186,16 @@ export function UploadField({
         </span>
       )}
     </label>
+  )
+  if (!pending || transfer.active) return picker
+  return (
+    <>
+      {picker}
+      <button type="button" className="more" onClick={() => transfer.retryVideo(pending, receive, setPending)}>
+        重试确认
+      </button>
+      <small>「{pending.filename}」已传完，请在离开当前作品前完成确认。</small>
+    </>
   )
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { navigate } from 'astro:transitions/client'
 import { Search, Shuffle } from 'lucide-react'
 import { isDemo, isPersonal } from '../../config/mode'
@@ -50,6 +50,8 @@ export default function BlogFilter({ posts: staticPosts }: { posts: Post[] }) {
         : mergePosts(staticPosts, data),
     [viewingPrivate, privateEntries, staticPosts, data],
   )
+  const group = useRef('')
+  const restoreScroll = useRef<ScrollToOptions | null>(null)
   const [shown, setShown] = useState(batch)
   const [filter, setFilter] = useState({ category: '', tags: [] as string[] })
   const [query, setQuery] = useState('')
@@ -70,9 +72,42 @@ export default function BlogFilter({ posts: staticPosts }: { posts: Post[] }) {
     const restore = () => switchView()
     restore()
     if (typeof window === 'undefined') return
+    // 只接管同一次进入列表后产生的筛选历史。跨页、其它参数或锚点变化仍交给 Astro。
+    const base = location.href && filterUrl(location.href, '', []).href
+    group.current = globalThis.history?.state?.kumomaBlog || ''
+    let pending: DocumentEventMap['astro:before-preparation'] | undefined
+    function preparing(event: DocumentEventMap['astro:before-preparation']) {
+      pending = event
+    }
+    function local(event: Event) {
+      // 如果文章仍在加载，允许 Astro 取消该次导航，避免迟到的页面覆盖回退结果。
+      if (pending && !pending.defaultPrevented && !pending.signal.aborted) return
+      const state = history.state
+      if (
+        event.defaultPrevented ||
+        !group.current ||
+        state?.kumomaBlog !== group.current ||
+        filterUrl(location.href, '', []).href !== base
+      ) return
+      event.preventDefault()
+      restoreScroll.current = { top: state.scrollY, left: state.scrollX, behavior: 'instant' }
+      restore()
+    }
+    const doc = globalThis.document
+    doc?.addEventListener('astro:before-preparation', preparing)
+    doc?.addEventListener('kumoma:before-traverse', local)
     window.addEventListener('popstate', restore)
-    return () => window.removeEventListener('popstate', restore)
+    return () => {
+      doc?.removeEventListener('astro:before-preparation', preparing)
+      doc?.removeEventListener('kumoma:before-traverse', local)
+      window.removeEventListener('popstate', restore)
+    }
   }, [])
+  useLayoutEffect(() => {
+    if (!restoreScroll.current) return
+    window.scrollTo(restoreScroll.current)
+    restoreScroll.current = null
+  }, [filter])
   useEffect(() => {
     if (privateOnly && !viewingPrivate) switchView()
   }, [privateOnly, viewingPrivate])
@@ -83,7 +118,13 @@ export default function BlogFilter({ posts: staticPosts }: { posts: Post[] }) {
     // 私密专栏及标签不进入 URL。退出后从原网址恢复公开筛选。
     if (privateOnly || typeof history === 'undefined') return
     const url = filterUrl(location.href, category, tags)
-    if (url.href !== location.href) history.pushState(history.state, '', url)
+    if (url.href === location.href) return
+    // 同组共享 Astro 的页面索引，不伪造新路由，也不把筛选词写入 state。
+    group.current ||= crypto.randomUUID?.() ?? String(performance.timeOrigin + performance.now())
+    history.replaceState({
+      ...history.state, kumomaBlog: group.current, scrollX: window.scrollX, scrollY: window.scrollY,
+    }, '')
+    history.pushState(history.state, '', url)
   }
   return (
     <>

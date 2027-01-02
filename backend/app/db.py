@@ -309,13 +309,14 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
 def initialize(settings: Settings) -> dict[str, dict]:
     from .static_posts import registry
 
+    # 包与目标不一致时，在创建目录、打开 SQLite 或变更旧登记前中止。
+    entries = registry(settings)
     settings.db.parent.mkdir(parents=True, exist_ok=True)
     settings.uploads.mkdir(parents=True, exist_ok=True)
     with closing(connect(settings.db)) as conn:
         conn.execute("PRAGMA journal_mode=WAL")
         _ensure_schema(conn)
         # NULL 仅表示由 Astro 提供正文的静态文章，点赞和评论仍使用同一主键。
-        entries = registry(settings)
         if entries is None:
             return {}
         with conn:

@@ -8,10 +8,11 @@ import tailwindcss from '@tailwindcss/vite'
 import { site } from './src/config/site'
 import { parseKumomaMode } from './src/config/mode'
 
-// Astro 配置先于应用环境加载。只读取公开的模式键，前后两次打包统一内联。
-const mode = parseKumomaMode(
-  loadEnv(process.env.NODE_ENV ?? 'production', process.cwd(), 'PUBLIC_KUMOMA_MODE').PUBLIC_KUMOMA_MODE,
-)
+// 只读取公开配置。站点根地址也可由打包环境提供，无需修改开源示例。
+const published = loadEnv(process.env.NODE_ENV ?? 'production', process.cwd(), 'PUBLIC_KUMOMA_')
+const mode = parseKumomaMode(published.PUBLIC_KUMOMA_MODE)
+const siteUrl = published.PUBLIC_KUMOMA_SITE_URL ?? site.url
+let origin = new URL(siteUrl).origin
 
 // 在 Rollup 仍知道模块来源时记录依赖关系，避免靠压缩后的变量名猜测。
 // 只保存相对文件名和包名，清单留在 .astro，不进入公开目录。
@@ -56,13 +57,20 @@ const editorAudit: Plugin = {
 }
 
 export default defineConfig({
-  site: site.url,
+  site: siteUrl,
   output: 'static',
   integrations: [
     react(),
     {
       name: 'kumoma-site-mode',
       hooks: {
+        'astro:config:done'({ config }) {
+          // 同时覆盖命令行 --site。禁止路径、凭据、查询串和片段。
+          const url = new URL(config.site ?? siteUrl)
+          if (!/^https?:$/.test(url.protocol) || url.href !== url.origin + '/')
+            throw Error('PUBLIC_KUMOMA_SITE_URL 必须是 HTTP(S) 站点根地址')
+          origin = url.origin
+        },
         'astro:build:done'({ dir }) {
           // Astro 默认复制 public。只排除构建输出里的演示附件，保留独立彩蛋游戏。
           if (mode === 'personal') {
@@ -74,7 +82,9 @@ export default defineConfig({
             ]
             for (const file of examples) rmSync(new URL(file, dir), { force: true })
           }
-          writeFileSync('.astro/kumoma-mode.json', JSON.stringify({ mode }))
+          const target = JSON.stringify({ mode, origin })
+          writeFileSync('.astro/kumoma-mode.json', target)
+          writeFileSync(new URL('kumoma-mode.json', dir), target)
         },
       },
     },

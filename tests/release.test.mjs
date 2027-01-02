@@ -6,6 +6,35 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { hasAsset, linkedChunks, scanDocument } from '../scripts/static-audit.mjs'
 
+test('个人站巡检对齐本地记录、发布清单和 canonical，拒绝占位来源', async () => {
+  const { checkSiteOrigin } = await import('../scripts/static-audit.mjs')
+  const target = { mode: 'personal', origin: 'https://pilot.kumoma.test' }
+  assert.equal(checkSiteOrigin(target, target, target.origin + '/').origin, target.origin)
+  const allowed = { ...target, origin: 'https://notexample.org' }
+  assert.equal(checkSiteOrigin(allowed, allowed, allowed.origin + '/').origin, allowed.origin)
+  for (const origin of [
+    'https://example.com', 'https://www.example.com', 'https://example.com.',
+    'https://example.org', 'https://www.example.net', 'https://your-domain.example',
+    'ftp://host.test', 'https://host.test/sub',
+  ]) {
+    const meta = { ...target, origin }
+    assert.throws(() => checkSiteOrigin(meta, meta, origin + '/'))
+  }
+  for (const other of [{ ...target, mode: 'demo' }, { ...target, origin: 'https://other.test' }])
+    assert.throws(() => checkSiteOrigin(target, other, target.origin + '/'))
+  assert.throws(() => checkSiteOrigin(target, target, 'https://other.test/'))
+  assert.throws(() => checkSiteOrigin(target, target, undefined))
+  const demo = { mode: 'demo', origin: 'https://example.com' }
+  assert.equal(checkSiteOrigin(demo, demo, demo.origin + '/').origin, demo.origin)
+})
+
+test('静态巡检拒绝可点击空链接，保留无 href 的具名锚和有效片段', () => {
+  const base = new URL('https://pilot.kumoma.test/')
+  for (const href of ['', '  ', '&#32;'])
+    assert.throws(() => scanDocument('about/index.html', '<a href="' + href + '">源码</a>', base), /空链接/)
+  assert.doesNotThrow(() => scanDocument('index.html', '<a id="top"></a><a href="#top">顶部</a>', base))
+})
+
 test('巡检 srcset 与响应式预加载的全部本地候选，保留 URL 中的逗号', () => {
   const page = `
     <link rel="preload" as="image" imagesrcset="/images/hero.webp 800w, /images/wide.webp 1600w">
